@@ -51,17 +51,15 @@ const number = (value: number, digits: number) =>
     maximumFractionDigits: digits,
   }).format(value);
 
-/** "14 → 6" in the unit of the source, or what a missing side means. */
+/** "14 → 6" in the unit of the source; nothing without both values. */
 function movementText(row: MoverRow) {
   const { source, before, after } = row;
 
+  if (before === null || after === null) return null;
+
   if (source === "serp") {
-    if (before === null) return "neu in den Top 100";
-    if (after === null) return "aus Top 100";
     return `Position ${number(before, 0)} → ${number(after, 0)}`;
   }
-
-  if (before === null || after === null) return null;
 
   return source === "gsc"
     ? `Position ${number(before, 1)} → ${number(after, 1)}`

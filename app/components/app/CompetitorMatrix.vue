@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { unknownRankLabel } from "~/utils/unknown-rank";
 import {
   classifyCompetitorCell,
   type CompetitorCellState,
@@ -14,13 +15,19 @@ type Matrix = {
   }[];
   domains: string[];
   cells: (number | null)[][];
+  unknown: boolean[][];
 };
 
 type SortMode = "gap" | "volume" | "alpha";
 
-const props = defineProps<{ matrix: Matrix; projectId: string }>();
+const props = defineProps<{
+  matrix: Matrix;
+  projectId: string;
+  measurementDepth: number;
+}>();
 
 const localePath = useLocalePath();
+const { t } = useI18n();
 
 const sortMode = ref<SortMode>("gap");
 const onlyLosing = ref(false);
@@ -29,6 +36,7 @@ const rows = computed(() =>
   props.matrix.keywords.map((keyword, keywordIndex) => {
     const positions = props.matrix.cells[keywordIndex] ?? [];
     const ownPosition = positions[0] ?? null;
+    const unknown = props.matrix.unknown[keywordIndex] ?? [];
     return {
       cuid: keyword.cuid,
       keyword: keyword.keyword,
@@ -37,15 +45,18 @@ const rows = computed(() =>
       cells: positions.map((position, columnIndex) => ({
         position,
         columnIndex,
+        unknown: unknown[columnIndex] ?? false,
         // The own column is the anchor; it is outlined, never classified
-        // against itself.
+        // against itself. Against an unknown position there is no verdict.
         state:
           columnIndex === 0
             ? ("own" as const)
-            : (classifyCompetitorCell(
-                ownPosition,
-                position,
-              ) as CompetitorCellState),
+            : unknown[0] || unknown[columnIndex]
+              ? ("unknown" as const)
+              : (classifyCompetitorCell(
+                  ownPosition,
+                  position,
+                ) as CompetitorCellState),
       })),
     };
   }),
@@ -75,7 +86,9 @@ const visibleRows = computed(() => {
  * The own column reports coverage instead — it has no opponent to score.
  */
 const columnSummaries = computed(() => {
+  /* A duel needs both positions; unknown ones are null and drop out. */
   const ownPositions = props.matrix.cells.map((row) => row[0] ?? null);
+  const knownOwn = props.matrix.unknown.filter((row) => !row[0]).length;
 
   return props.matrix.domains.map((domain, columnIndex) => {
     if (columnIndex === 0) {
@@ -85,6 +98,7 @@ const columnSummaries = computed(() => {
         record: null,
         rankedCount: ownPositions.filter((position) => position !== null)
           .length,
+        total: knownOwn,
       };
     }
 
@@ -96,6 +110,7 @@ const columnSummaries = computed(() => {
         props.matrix.cells.map((row) => row[columnIndex] ?? null),
       ),
       rankedCount: 0,
+      total: 0,
     };
   });
 });
@@ -107,6 +122,7 @@ const cellClass = (state: string) => {
     behind: "bg-red-bg text-red",
     tie: "bg-raised text-muted-foreground",
     absent: "text-fg-3",
+    unknown: "text-fg-3",
   };
   return classes[state] ?? "";
 };
@@ -177,7 +193,7 @@ const keywordHref = (cuid: string) =>
                 {{
                   $t("serp.competitors.matrix.coverageOf", {
                     count: column.rankedCount,
-                    total: matrix.keywords.length,
+                    total: column.total,
                   })
                 }}
               </span>
@@ -217,7 +233,10 @@ const keywordHref = (cuid: string) =>
               class="rounded-sm px-1 py-1.5 text-center tabular-nums"
               :class="cellClass(cell.state)"
             >
-              {{ cell.position ?? "—" }}
+              <span v-if="cell.unknown" class="text-fg-3">
+                {{ unknownRankLabel(t) }}
+              </span>
+              <template v-else>{{ cell.position ?? "—" }}</template>
             </td>
           </tr>
         </tbody>
@@ -250,7 +269,15 @@ const keywordHref = (cuid: string) =>
             aria-hidden="true"
             >—</span
           >
-          {{ $t("serp.competitors.matrix.legend.absent") }}
+          {{
+            $t("serp.competitors.matrix.legend.absent", {
+              depth: measurementDepth,
+            })
+          }}
+        </li>
+        <li class="flex items-center gap-1.5">
+          <span class="text-fg-3">{{ unknownRankLabel(t) }}</span>
+          {{ $t("serp.competitors.matrix.legend.unknown") }}
         </li>
         <li class="flex items-center gap-1.5">
           <span class="size-3.5 rounded-sm ring-1 ring-inset ring-primary/50" />

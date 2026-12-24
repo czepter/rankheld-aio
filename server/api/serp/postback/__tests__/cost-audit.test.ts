@@ -99,6 +99,8 @@ function buildPayload(overrides: { cost?: number; tag?: string } = {}) {
         id: "task-123",
         tag: overrides.tag ?? "run-abc:42",
         cost: overrides.cost ?? 0.006,
+        // one page asked for, so the one result below is a complete list
+        data: { depth: 10 },
         result: [
           {
             keyword: "seo tool",
@@ -153,8 +155,8 @@ describe("POST /api/serp/postback/[secret] cost audit", () => {
         providerTaskId: "task-123",
         status: "ok",
         projectEventType: "serp-measurement-complete",
-        depthFetched: 20,
-        depthRequested: 20,
+        depthFetched: 10,
+        depthRequested: 10,
         failedPages: [],
         errorCode: null,
         retryCount: 0,

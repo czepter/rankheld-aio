@@ -3,6 +3,7 @@ import {
   getVisibilityFigures,
   visibilityChange,
 } from "#server/services/serp/competitor-board";
+import { serpDepthOfProject } from "#server/services/serp/depth";
 import {
   getProjectSerpLatestDayBreakdown,
   getProjectSerpTrend,
@@ -93,7 +94,8 @@ export async function buildOverviewView(
       .slice(0, MOVER_LIMIT);
 
   const now = buckets(current.rankBuckets);
-  const tracking = Object.values(now).reduce((sum, n) => sum + n, 0);
+  /* Not the sum of the buckets: a keyword with an unknown position is in none. */
+  const tracking = new Set(active.map((row) => row.serpKeywordId)).size;
   /* As the app's headline figures: a day with an unknown result is skipped,
      so a failed measurement does not look like a lost ranking. */
   const basis = trend.findLast(
@@ -107,7 +109,7 @@ export async function buildOverviewView(
   const own = visibility.shares.find((row) => row.own);
   const ownBefore = visibilityBefore.shares.find((row) => row.own);
   const visibilityDelta =
-    own && ownBefore
+    own?.known && ownBefore
       ? visibilityChange(own.visibility, ownBefore.visibility, ownBefore.ranked)
       : null;
   const deltas = latestDayDeltas(trend, trendBefore);
@@ -115,6 +117,7 @@ export async function buildOverviewView(
   return {
     updatedAt,
     data: {
+      measurementDepth: await serpDepthOfProject(projectId),
       trend: trend.map((point) => ({
         date: point.date,
         /* Weighted by search volume, as the app's chart. */

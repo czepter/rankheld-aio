@@ -9,6 +9,7 @@ export function fixLeftTop10(facts: RuleFacts): RuleOutput {
         state.measuredAt !== null &&
         state.previousRank !== null &&
         state.previousRank <= 10 &&
+        state.rankKnown &&
         (state.rank === null || state.rank > 10),
     )
     // The deepest fall first: it is the example the sentence names.

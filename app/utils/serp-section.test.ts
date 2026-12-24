@@ -171,6 +171,7 @@ const boardOf = (
     competitorCount: domains.length,
     keywordCount: 20,
     lastMeasuredAt: dates.at(-1) ?? null,
+    measurementDepth: 50,
   },
   series: ["own.example", ...domains].map((domain) => ({
     domain,
@@ -186,7 +187,7 @@ const boardOf = (
     ...domains.map((domain) => boardRow(domain, false)),
     boardRow("own.example", true),
   ],
-  matrix: { keywords: [], domains: [], cells: [] },
+  matrix: { keywords: [], domains: [], cells: [], unknown: [] },
   ...extra,
 });
 
@@ -238,7 +239,12 @@ describe("visibility lines", () => {
 
   it("has nothing to draw without a measurement", () => {
     const unmeasured = boardOf(["a.example"], dates, {
-      meta: { competitorCount: 1, keywordCount: 20, lastMeasuredAt: null },
+      meta: {
+        competitorCount: 1,
+        keywordCount: 20,
+        lastMeasuredAt: null,
+        measurementDepth: 50,
+      },
     });
     for (const chart of [
       visibilityLines(unmeasured, window),
@@ -377,7 +383,12 @@ describe("SERP KPI strip", () => {
 
   it("shows no visibility of zero for a period without a measurement", () => {
     const unmeasured = boardOf([], [], {
-      meta: { competitorCount: 0, keywordCount: 5, lastMeasuredAt: null },
+      meta: {
+        competitorCount: 0,
+        keywordCount: 5,
+        lastMeasuredAt: null,
+        measurementDepth: 50,
+      },
     });
     unmeasured.ranking = [
       boardRow("own.example", true, { visibility: 0, visibilityDelta: 0 }),
@@ -545,6 +556,12 @@ describe("keyword list views", () => {
     const moves = [
       keyword("slipped", { previousPosition: 10, position: 11 }),
       keyword("gone", { previousPosition: 4, position: null }),
+      keyword("cut early", {
+        previousPosition: 4,
+        position: null,
+        positionUnknown: true,
+        checkedDepth: 8,
+      }),
       keyword("stayed", { previousPosition: 4, position: 10 }),
       keyword("outside", { previousPosition: 11, position: 30 }),
       keyword("new", { previousPosition: null, position: 20 }),

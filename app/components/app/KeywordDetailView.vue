@@ -754,6 +754,8 @@ const canEditTargetPage = computed(
               :ai-overview-days="detail.aiOverview"
               :own-profile-urls="ownProfileUrls"
               :business-name="googleBusinessName"
+              :position-unknown="detail.positionUnknown"
+              :checked-depth="detail.checkedDepth"
               @track-competitor="onTrackCompetitor"
             />
             <AppDetailState

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { unknownRankHint, unknownRankLabel } from "~/utils/unknown-rank";
 import type {
   KeywordRankingDetail,
   SerpSnapshot,
@@ -84,7 +85,15 @@ async function track(query: string) {
             <span v-else class="text-fg-2">{{ row.query }}</span>
           </dt>
           <dd class="shrink-0 text-right">
-            <span v-if="row.tracked" class="text-fg">{{
+            <span
+              v-if="
+                row.tracked?.position === null && row.tracked.positionUnknown
+              "
+              class="text-fg-2"
+              :title="unknownRankHint(t, row.tracked.checkedDepth)"
+              >{{ unknownRankLabel(t) }}</span
+            >
+            <span v-else-if="row.tracked" class="text-fg">{{
               row.tracked.position === null
                 ? t("serp.detail.relatedSearches.unranked")
                 : t("detail.keyword.rail.shortPosition", {

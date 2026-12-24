@@ -17,8 +17,8 @@ export type MoverRow = {
   current: string;
   /**
    * The two values the movement lies between, in the unit of the row: an
-   * average position (gsc), a rank (serp, null outside the top 100) or LCP
-   * seconds (onpage).
+   * average position (gsc), a rank (serp, always both: a change needs two
+   * known positions) or LCP seconds (onpage).
    */
   before: number | null;
   after: number | null;

@@ -5,6 +5,7 @@ exports[`GET /api/projects/:cuid/tracked-keywords/:id/snapshot characterization 
   "adsPresent": false,
   "aiOverviewSections": [],
   "checkUrl": null,
+  "comparedDepth": null,
   "competitors": [],
   "featureItems": [],
   "featureOwnership": {},

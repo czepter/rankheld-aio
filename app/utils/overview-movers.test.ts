@@ -87,13 +87,15 @@ describe("presentMover", () => {
     );
   });
 
-  it("names entering and leaving the top 100", () => {
+  /* The server only sends a SERP mover with both positions (movers.test.ts):
+     a missing side may as well be unknown, so it says nothing. */
+  it("claims no entering or leaving for a missing position", () => {
     expect(
       presentMover(row("serp", 5, { before: null, after: 90 })).secondary,
-    ).toBe("SERP Tracking · neu in den Top 100");
+    ).toBe("SERP Tracking");
     expect(
       presentMover(row("serp", -5, { before: 96, after: null })).secondary,
-    ).toBe("SERP Tracking · aus Top 100");
+    ).toBe("SERP Tracking");
   });
 
   it("writes an LCP movement with the project-relative path", () => {

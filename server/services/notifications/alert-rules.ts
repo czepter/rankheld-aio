@@ -155,7 +155,8 @@ function detectMovementAlerts(
   measuredOn: string,
   history: readonly (number | null)[],
 ): RankingAlertItem[] {
-  if (keyword.pending) return [];
+  // Unknown is not lost, and there is no position to compare (RANKH-115).
+  if (keyword.pending || keyword.positionUnknown) return [];
 
   const previous = keyword.previousPosition;
   const current = keyword.position;

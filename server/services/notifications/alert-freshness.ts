@@ -52,10 +52,9 @@ export type AlertRow = {
   /** When the row was last written; an overwrite moves it. */
   fetchedAt: Date;
   /**
-   * The row may be compared: its measurement is `ok` or `unknown_legacy`, or
-   * there is no measurement row (data from before serp_measurements). A
-   * `partial` row is not: past the depth fetched without gaps, the keyword's
-   * own absence means nothing.
+   * The row may be compared: its position is known (`isPositionKnown`), that
+   * is, the own page is in the list or the list reaches the measurement depth.
+   * Past the end of a shorter list, the own absence means nothing.
    */
   eligible: boolean;
 };

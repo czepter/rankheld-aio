@@ -89,7 +89,16 @@ const rows = computed(() =>
             </span>
           </td>
           <td class="text-right">
-            {{ row.pending ? "—" : (row.position ?? "—") }}
+            <AppKeywordRankCell
+              v-if="!row.pending && row.positionUnknown"
+              :position="row.position"
+              :pending="row.pending"
+              :position-unknown="row.positionUnknown"
+              :checked-depth="row.checkedDepth"
+            />
+            <template v-else>{{
+              row.pending ? "—" : (row.position ?? "—")
+            }}</template>
           </td>
           <td class="text-right"><AppRankDeltaCell :change="row.change" /></td>
           <td class="text-right">

@@ -45,15 +45,22 @@ export function matchKeywordCompetitors(
   });
 }
 
-/** URLs that entered or left the SERP since the previous measured day. */
+/**
+ * URLs that entered or left the SERP since the previous measured day.
+ * `depth` is how far both lists were checked (RANKH-115): below it, a URL
+ * neither entered nor left.
+ */
 export function computeSerpMovement(
-  items: readonly Pick<SerpResultItem, "url">[],
-  previousItems: readonly Pick<SerpResultItem, "url">[],
+  items: readonly Pick<SerpResultItem, "url" | "rank">[],
+  previousItems: readonly Pick<SerpResultItem, "url" | "rank">[],
+  depth = Number.POSITIVE_INFINITY,
 ): SerpMovement {
   if (previousItems.length === 0) return { entered: 0, left: 0 };
 
-  const now = new Set(items.map((i) => i.url));
-  const before = new Set(previousItems.map((i) => i.url));
+  const urls = (list: typeof items) =>
+    new Set(list.filter((i) => i.rank <= depth).map((i) => i.url));
+  const now = urls(items);
+  const before = urls(previousItems);
 
   let entered = 0;
   for (const url of now) if (!before.has(url)) entered += 1;

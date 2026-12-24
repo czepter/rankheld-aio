@@ -195,6 +195,8 @@ const point = (
   bestRankRolling: null,
   worstRankRolling: null,
   rankRangeRolling: null,
+  rankUnknown: false,
+  checkedDepth: 100,
   compareSitesOnPage: onPage,
   compareSitesBlockPosition: block,
   compareSitesOwnPosition: own,
@@ -275,5 +277,36 @@ describe("buildCompareSitesTrack", () => {
     expect(adjacentMeasuredDate(slots, "2026-03-04", -1)).toBe("2026-03-02");
     expect(adjacentMeasuredDate(slots, "2026-02-27", -1)).toBe("2026-02-27");
     expect(adjacentMeasuredDate(slots, "2026-03-05", 1)).toBe("2026-03-05");
+  });
+});
+
+describe("an early-ending list in the track", () => {
+  const slot = (checkedDepth: number | null, rankUnknown = true) =>
+    buildCompareSitesTrack([
+      {
+        date: "2026-12-01",
+        exactRank: null,
+        rankUnknown,
+        checkedDepth,
+        compareSitesOnPage: false,
+        compareSitesOwnPosition: null,
+      } as RankHistoryPoint,
+    ])[0];
+
+  it("does not claim the page is not ranking", () => {
+    expect(slot(30)).toMatchObject({
+      presenceText: {
+        key: "serp.compareSites.track.presence.unknown",
+        params: { depth: 30 },
+      },
+    });
+    expect(slot(null)).toMatchObject({
+      presenceText: {
+        key: "serp.compareSites.track.presence.unknownNoDepth",
+      },
+    });
+    expect(slot(100, false)).toMatchObject({
+      presenceText: { key: "serp.compareSites.track.presence.none" },
+    });
   });
 });

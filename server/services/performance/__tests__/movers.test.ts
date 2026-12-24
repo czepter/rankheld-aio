@@ -81,6 +81,23 @@ describe("getProjectMovers", () => {
     ]);
   });
 
+  // RANKH-115: the list DTO has no change unless both positions are known,
+  // so an unknown position is neither a winner nor a loser.
+  it("lists no SERP mover for a keyword without a change", async () => {
+    mocks.listTrackedKeywordDtos.mockResolvedValue([
+      {
+        id: "kw",
+        keyword: "kw",
+        position: null,
+        positionUnknown: true,
+        previousPosition: 11,
+        change: null,
+      },
+    ]);
+
+    expect(await movers()).toEqual([]);
+  });
+
   it("links no page for a query without a keyword_queries row", async () => {
     mocks.getProjectOverview.mockResolvedValue({
       topQueries: [topQuery({ id: "serp tracking" })],

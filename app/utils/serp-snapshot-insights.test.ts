@@ -10,6 +10,7 @@ import {
   summarizeLocalPack,
   type DomainMatchers,
 } from "./serp-snapshot-insights";
+import { isNewResult } from "./serp-snapshot-insights";
 import { germanT } from "../test/locale-t";
 import type {
   SerpFeatureItem,
@@ -357,5 +358,19 @@ describe("own hit labels", () => {
         "Website",
       ),
     ).toEqual(["Website", "Instagram"]);
+  });
+});
+
+describe("isNewResult", () => {
+  const previous = new Set(["https://a.de/"]);
+
+  it("is new when the previous list did not hold the URL", () => {
+    expect(isNewResult("https://b.de/", 4, previous, null)).toBe(true);
+    expect(isNewResult("https://a.de/", 4, previous, null)).toBe(false);
+  });
+
+  it("is not new below the depth the previous list was checked to", () => {
+    expect(isNewResult("https://b.de/", 31, previous, 30)).toBe(false);
+    expect(isNewResult("https://b.de/", 30, previous, 30)).toBe(true);
   });
 });

@@ -59,3 +59,11 @@ describe("CompetitorMatrix column headers", () => {
     expect(source).toContain("serp.competitors.matrix.legend.yours");
   });
 });
+
+describe("CompetitorMatrix unknown positions", () => {
+  it("says unknown instead of not in the top depth, with its own legend", () => {
+    expect(source).toContain("serp.competitors.matrix.legend.unknown");
+    expect(source).toContain("cell.unknown");
+    expect(source).toMatch(/legend\.absent", \{\s*depth: measurementDepth/);
+  });
+});

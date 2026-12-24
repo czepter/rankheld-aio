@@ -7,6 +7,8 @@ import {
 type DuelRow = {
   own: { position: number | null };
   rival: { position: number | null };
+  ownUnknown?: boolean;
+  rivalUnknown?: boolean;
 };
 
 const TOP_TEN = 10;
@@ -47,6 +49,9 @@ export type GapBar = {
  * scale, so the bar fills its half.
  */
 export function gapBar(row: DuelRow, maxDistance: number): GapBar {
+  if (row.ownUnknown || row.rivalUnknown) {
+    return { state: "unknown", side: null, width: 0, places: null };
+  }
   const state = classifyCompetitorCell(row.own.position, row.rival.position);
   const places =
     row.own.position !== null && row.rival.position !== null

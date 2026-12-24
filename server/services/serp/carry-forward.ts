@@ -4,6 +4,7 @@ import {
   serpFetchFrequencyOn,
   type SerpFrequencyChange,
 } from "~~/shared/utils/serp-fetch-frequency";
+import { isShortList } from "~~/shared/utils/serp-measurement";
 
 /**
  * Keywords of one project are measured daily, weekly or monthly. Counted day by
@@ -24,13 +25,17 @@ const key = (unit: number, date: string) => `${unit}|${date}`;
  * before `startDate`; the result covers `[startDate, endDate]` only, oldest
  * first. Only days that something was measured on are filled, so no day is
  * invented. A day with a measurement of its own (also a failed one) is never
- * filled, and only a complete result is carried. How long it stands depends on
+ * filled, and only a result `isSource` accepts is carried: by default a
+ * complete one or a list that merely ended early. How long it stands depends on
  * the unit's cadence on the day being filled, so `frequencyChanges` must hold
  * every switch from `startDate` on.
  */
 export function carryForwardRankings<
   Row extends UnitDay,
-  Measurement extends UnitDay & { status: string },
+  Measurement extends UnitDay & {
+    status: string;
+    failedPages?: readonly number[] | null;
+  },
 >({
   rows,
   measurements,
@@ -38,6 +43,10 @@ export function carryForwardRankings<
   frequencyChanges,
   startDate,
   endDate,
+  isSource = (_row, measurement) =>
+    measurement === undefined ||
+    measurement.status === "ok" ||
+    isShortList(measurement),
 }: {
   rows: readonly Row[];
   measurements: readonly Measurement[];
@@ -45,6 +54,7 @@ export function carryForwardRankings<
   frequencyChanges: readonly SerpFrequencyChange[];
   startDate: string;
   endDate: string;
+  isSource?: (row: Row, measurement: Measurement | undefined) => boolean;
 }): { rows: Row[]; measurements: Measurement[] } {
   const inWindow = (entry: UnitDay) =>
     entry.date >= startDate && entry.date <= endDate;
@@ -70,11 +80,11 @@ export function carryForwardRankings<
     }
 
     const complete = rows
-      .filter((row) => {
-        if (row.serpKeywordId !== unit.id) return false;
-        const status = measurementByKey.get(key(unit.id, row.date))?.status;
-        return status === undefined || status === "ok";
-      })
+      .filter(
+        (row) =>
+          row.serpKeywordId === unit.id &&
+          isSource(row, measurementByKey.get(key(unit.id, row.date))),
+      )
       .sort((a, b) => a.date.localeCompare(b.date));
 
     for (const date of dates) {

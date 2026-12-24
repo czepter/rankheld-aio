@@ -37,6 +37,9 @@ const db = vi.hoisted(() => ({
   openTaskUnits: new Set<number>(),
 }));
 
+vi.mock("#server/repositories/account-quota.repo", () => ({
+  findSerpDepthByProjectIds: async () => new Map(),
+}));
 vi.mock("#server/repositories/dataforseo-location.repo", () => ({
   listByCodes: async () => [],
 }));

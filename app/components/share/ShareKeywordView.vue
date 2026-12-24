@@ -6,6 +6,11 @@ import {
   sharePath,
 } from "~/utils/share-view";
 import {
+  unknownRankHint,
+  unknownRankLabel,
+  unknownRankText,
+} from "~/utils/unknown-rank";
+import {
   DELTA_TONE_CLASS,
   deltaTone,
   formatPointNumber,
@@ -59,6 +64,28 @@ const measured = computed(
 const ranked = computed(() =>
   props.data.history.some((point) => point.position !== null),
 );
+const notRanked = computed(() =>
+  t("sharePage.notRanked", { depth: props.data.measurementDepth }),
+);
+/* Why the chart is empty. A day whose list ended early is no proof that the
+   page was not ranking. */
+const unrankedText = computed(() => {
+  if (props.data.history.length === 0) {
+    return t("sharePage.noMeasurementInPeriod");
+  }
+  const open = props.data.history.findLast((point) => point.unknown);
+  return open ? unknownRankText(t, open.checkedDepth) : notRanked.value;
+});
+const positionValue = computed(() => {
+  if (props.data.position !== null) return String(props.data.position);
+  return props.data.positionUnknown ? unknownRankLabel(t) : "—";
+});
+const positionNote = computed(() => {
+  const { position, positionUnknown, checkedDepth, lastMeasuredOn } =
+    props.data;
+  if (position !== null || !lastMeasuredOn) return undefined;
+  return positionUnknown ? unknownRankHint(t, checkedDepth) : notRanked.value;
+});
 const bestOn = computed(() => {
   const best = props.data.bestPosition;
   /* Without one, `find` would name the first day without a position. */
@@ -101,12 +128,8 @@ const series = computed(() => [
       <template #cells>
         <RhKpi
           :label="t('sharePage.position')"
-          :value="data.position === null ? '—' : String(data.position)"
-          :note="
-            data.position === null && data.lastMeasuredOn
-              ? t('sharePage.notRanked')
-              : undefined
-          "
+          :value="positionValue"
+          :note="positionNote"
         />
         <RhKpi
           :label="t('sharePage.change')"
@@ -132,13 +155,7 @@ const series = computed(() => [
         {{ t("sharePage.position") }}
       </h2>
       <p v-if="!ranked" class="text-sm text-fg-2">
-        {{
-          t(
-            data.history.length === 0
-              ? "sharePage.noMeasurementInPeriod"
-              : "sharePage.notRanked",
-          )
-        }}
+        {{ unrankedText }}
       </p>
       <template v-else>
         <RhLineChart
@@ -172,7 +189,14 @@ const series = computed(() => [
           <tbody>
             <tr v-for="point in data.history" :key="point.date">
               <th scope="row">{{ shareDay(point.date, locale) }}</th>
-              <td>{{ point.position ?? t("sharePage.notRanked") }}</td>
+              <td>
+                {{
+                  point.position ??
+                  (point.unknown
+                    ? unknownRankText(t, point.checkedDepth)
+                    : notRanked)
+                }}
+              </td>
             </tr>
           </tbody>
         </table>

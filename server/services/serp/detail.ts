@@ -12,7 +12,9 @@ import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
 import type { KeywordRankingDetail } from "~~/shared/types/serp-rankings";
 import { subtractDaysIso, toIsoDate } from "./clock";
 import { summarizeAiOverview } from "./ai-overview";
+import { isPositionKnown } from "~~/shared/utils/serp-coverage";
 import { summarizeCompareSites } from "./compare-sites";
+import { loadCoverage } from "./coverage";
 import {
   loadTrackedKeywordGroupsWithRules,
   resolveTrackedKeywordGroup,
@@ -96,11 +98,28 @@ export async function getTrackedKeywordDetail(
     groups,
   );
 
+  const loadedDates = [
+    ...comparisonRows,
+    ...windowRows,
+    ...(latest ? [latest] : []),
+  ]
+    .map((row) => row.date)
+    .sort();
+  const { coverage } = await loadCoverage(
+    projectId,
+    [unit.id],
+    loadedDates[0] ?? filters.startDate,
+    loadedDates.at(-1) ?? filters.endDate,
+  );
+  // Best, worst, average and change speak of known days only: a list that
+  // ended early without the page is not a day on which it was not found.
   const toHistoryRows = (rows: typeof windowRows): RankHistoryRow[] =>
-    rows.map((row) => ({
-      date: row.date,
-      rank: ownRankForDomain(toItems(row.items), domain),
-    }));
+    rows.flatMap((row) => {
+      const rank = ownRankForDomain(toItems(row.items), domain);
+      return isPositionKnown(rank, coverage(row))
+        ? [{ date: row.date, rank }]
+        : [];
+    });
 
   const agg = aggregateRankHistory(toHistoryRows(windowRows));
   const comparisonAgg = aggregateRankHistory(toHistoryRows(comparisonRows));
@@ -178,6 +197,11 @@ export async function getTrackedKeywordDetail(
     }
   }
 
+  const position = latest
+    ? ownRankForDomain(toItems(latest.items), domain)
+    : null;
+  const latestCoverage = latest ? coverage(latest) : null;
+
   return {
     id: tracked.cuid,
     keyword: tracked.keyword,
@@ -200,7 +224,10 @@ export async function getTrackedKeywordDetail(
     fetchFrequency: isSerpFetchFrequency(tracked.fetchFrequency)
       ? tracked.fetchFrequency
       : "medium",
-    position: latest ? ownRankForDomain(toItems(latest.items), domain) : null,
+    position,
+    positionUnknown:
+      latestCoverage !== null && !isPositionKnown(position, latestCoverage),
+    checkedDepth: latestCoverage?.checkedDepth ?? null,
     bestPosition: agg.bestPosition,
     bestPositionDate: agg.bestPositionDate,
     worstPosition: agg.worstPosition,

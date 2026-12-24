@@ -109,6 +109,35 @@ describe("classifyParsedPayload", () => {
     expect(result.errorMessage).toContain("[2]");
   });
 
+  // RANKH-115: on 2026-12-16/17 lists asked for 50 ended at position 30 and
+  // were stored as ok with depth 50, so a page on 31-50 read as "not found".
+  it("stores the delivered depth of a list that ends before the requested depth", () => {
+    const result = classifyParsedPayload({
+      items: items(range(1, 30)),
+      depthRequested: 50,
+    });
+    expect(result.classification).toMatchObject({
+      status: "partial",
+      depthRequested: 50,
+      depthFetched: 30,
+      pagesRequested: 5,
+      pagesOk: 3,
+      failedPages: [],
+    });
+  });
+
+  it("counts a list whose last page is short as delivered to the depth", () => {
+    // Google shows fewer than ten organic results on many pages.
+    const result = classifyParsedPayload({
+      items: items(range(1, 46)),
+      depthRequested: 50,
+    });
+    expect(result.classification).toMatchObject({
+      status: "ok",
+      depthFetched: 50,
+    });
+  });
+
   it("falls back to the configured depth when the payload does not echo one", () => {
     const result = classifyParsedPayload({
       items: items(range(1, 20)),

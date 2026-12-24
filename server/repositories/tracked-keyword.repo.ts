@@ -685,6 +685,10 @@ export type TrackedKeywordRankState = {
   /** Organic results from position 5 up to the own rank. */
   aboveCount: number | null;
   localPack: boolean | null;
+  serpKeywordId: number;
+  /** Of the newest measured day: they say how far its list reached. */
+  resultCount: number | null;
+  seResultsCount: number | null;
 };
 
 /** How far back the rank states look for a measurement. */
@@ -730,6 +734,9 @@ export async function listRankStates(
       t.cuid,
       t.keyword,
       cur.date::text AS "measuredAt",
+      t.serp_keyword_id AS "serpKeywordId",
+      cur.result_count AS "resultCount",
+      cur.se_results_count AS "seResultsCount",
       cr.rank AS rank,
       pr.rank AS "previousRank",
       wr.rank AS "weekAgoRank",
@@ -741,7 +748,8 @@ export async function listRankStates(
         ELSE cur.features @> ARRAY['local_pack']::text[] END AS "localPack"
     FROM tracked_keywords t
     LEFT JOIN LATERAL (
-      SELECT r.date, r.items, r.features FROM serp_rankings r
+      SELECT r.date, r.items, r.features, r.result_count, r.se_results_count
+      FROM serp_rankings r
       WHERE r.serp_keyword_id = t.serp_keyword_id
         AND r.date >= ${since}::date
         AND jsonb_array_length(r.items) > 0

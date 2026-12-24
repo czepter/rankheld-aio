@@ -283,18 +283,21 @@ const KEYS = {
       "language",
       "lastMeasuredOn",
       "location",
+      "measurementDepth",
       "position",
+      "positionUnknown",
       "rankingUrl",
       "results",
+      "checkedDepth",
     ]),
-    ...under("data.history[]", ["date", "position"]),
+    ...under("data.history[]", ["checkedDepth", "date", "position", "unknown"]),
     ...under("data.features[]", ["flag", "owned", "rank"]),
     ...under("data.results[]", ["domain", "isOwn", "position", "title", "url"]),
     ...under("data.competitors[]", ["domain", "position"]),
   ].sort(),
   group: [
     ...ENVELOPE,
-    ...under("data", ["name", "rows", "summary"]),
+    ...under("data", ["measurementDepth", "name", "rows", "summary"]),
     ...under("data.summary", [
       "averagePosition",
       "keywordCount",
@@ -305,11 +308,13 @@ const KEYS = {
     ]),
     ...under("data.rows[]", [
       "change",
+      "checkedDepth",
       "device",
       "keyword",
       "lastMeasuredOn",
       "location",
       "position",
+      "positionUnknown",
       "rankingUrl",
     ]),
   ].sort(),
@@ -321,6 +326,7 @@ const KEYS = {
       "counts",
       "distribution",
       "losers",
+      "measurementDepth",
       "trend",
       "winners",
     ]),
@@ -391,8 +397,8 @@ describeIntegration("shared view payloads", () => {
         rankingUrl: `https://${a.own}/r3`,
         lastMeasuredOn: day(1),
         history: [
-          { date: day(2), position: 8 },
-          { date: day(1), position: 3 },
+          { date: day(2), position: 8, unknown: false, checkedDepth: null },
+          { date: day(1), position: 3, unknown: false, checkedDepth: null },
         ],
         /* The row carries no feature items: presence only. */
         features: [{ flag: "local_pack", owned: null, rank: null }],
@@ -438,6 +444,8 @@ describeIntegration("shared view payloads", () => {
         location: null,
         device: "desktop",
         position: null,
+        positionUnknown: false,
+        checkedDepth: null,
         change: null,
         rankingUrl: null,
         lastMeasuredOn: null,
@@ -967,6 +975,7 @@ describeIntegration("shared view payloads", () => {
       const bare = await payload<ShareOverviewData>(overview);
       expect(bare.updatedAt).toBeNull();
       expect(bare.data).toEqual({
+        measurementDepth: expect.any(Number),
         trend: [],
         changes: {
           visibility: null,
@@ -993,6 +1002,7 @@ describeIntegration("shared view payloads", () => {
       );
       expect(emptyGroup.data).toEqual({
         name: "Empty",
+        measurementDepth: expect.any(Number),
         summary: {
           keywordCount: 0,
           averagePosition: null,
@@ -1024,6 +1034,9 @@ describeIntegration("shared view payloads", () => {
         language: "de",
         device: "desktop",
         position: null,
+        positionUnknown: false,
+        checkedDepth: null,
+        measurementDepth: expect.any(Number),
         change: null,
         bestPosition: null,
         rankingUrl: null,
