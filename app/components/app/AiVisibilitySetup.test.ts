@@ -347,6 +347,18 @@ describe("AI visibility setup", () => {
     expect(page.calls.at(-1)!.body).not.toHaveProperty("confirmed");
   });
 
+  it("says the limit is too low without its amount while project amounts are hidden", async () => {
+    const page = await filled({ fits: false, prices: "hidden" });
+    await page.press("Prüfung einschalten");
+
+    expect(page.text()).toContain("Das Ausgabenlimit reicht nicht.");
+    expect(page.text()).not.toContain("Frei im Ausgabenlimit");
+    expect(page.text()).not.toContain("0,01 $");
+    expect(page.text()).toContain("0,03 $");
+    expect(isDisabled(page.confirmButton()!)).toBe(true);
+    expect(page.calls).toEqual([]);
+  });
+
   it("cannot be confirmed when the price comes without dollars", async () => {
     const page = await filled({ prices: "missing" });
     await page.press("Prüfung einschalten");
