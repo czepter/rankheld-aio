@@ -2,7 +2,11 @@ import { eq } from "drizzle-orm";
 import { expect, it } from "vitest";
 
 import { db } from "#server/db";
-import { serpMeasurements, trackedKeywords } from "#server/db/schema.postgres";
+import {
+  accountQuotas,
+  serpMeasurements,
+  trackedKeywords,
+} from "#server/db/schema.postgres";
 import type { RankingAlertProps } from "#server/emails/templates/rankingAlert";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import { runRankingAlertsForProject } from "#server/services/notifications/ranking-alerts";
@@ -97,6 +101,10 @@ describeIntegration("ranking alert freshness", () => {
         .update(trackedKeywords)
         .set({ alertEvaluatedThrough: "2026-10-25" })
         .where(eq(trackedKeywords.id, tracking.id));
+      // Position 25 needs a depth of at least 30 to be seen (RANKH-106).
+      await db
+        .insert(accountQuotas)
+        .values({ userId: owner.id, serpDepth: 30 });
       await makeSerpRanking({
         serpKeywordId: unit.id,
         date: "2026-10-25",
@@ -113,10 +121,10 @@ describeIntegration("ranking alert freshness", () => {
         serpKeywordId: unit.id,
         date: "2026-11-02",
         status: "ok",
-        depthRequested: 20,
-        depthFetched: 20,
-        pagesRequested: 1,
-        pagesOk: 1,
+        depthRequested: 30,
+        depthFetched: 30,
+        pagesRequested: 3,
+        pagesOk: 3,
         startedAt: new Date("2026-11-02T03:59:00.000Z"),
         finishedAt: new Date("2026-11-02T04:00:00.000Z"),
       });

@@ -6,6 +6,7 @@ import {
   spendGuard,
   type RankCheckReservation,
 } from "#server/services/spend/guard";
+import { instanceSerpDepth, serpDepthsOfAccounts } from "./depth";
 import { spendPeriods } from "#server/services/spend/limits";
 import type { SpendScope } from "#server/services/spend/errors";
 import {
@@ -29,14 +30,18 @@ const log = componentLogger("serpEnqueueSpend");
  * - A unit nobody can pay for is not posted and not stamped, so it is due again
  *   on the first run that fits; the reason is stored in `spend_skips`.
  * - Every project within its limit is charged the full price of the task at its
- *   own depth; nothing depends on the other trackers.
+ *   owner's depth (RANKH-106); nothing depends on the other trackers.
+ * - The task is posted with the largest depth among the projects that pay for it.
  */
 
+/** A project that pays for a task, with the depth of its owner. */
+export type RankCheckPayer = TaskPayer & { depth: number };
+
 export type RankCheckBatchPlan = {
-  /** Inputs the provider may be asked for. */
+  /** Inputs the provider may be asked for, at the depth to post them with. */
   postable: SerpFetchInput[];
   /** unit id → projects that pay for its task. Undefined: everybody (no guard). */
-  payingProjects: ReadonlyMap<number, readonly TaskPayer[]> | undefined;
+  payingProjects: ReadonlyMap<number, readonly RankCheckPayer[]> | undefined;
   /**
    * Writes the days the projects that are not paying for a unit may not see
    * (`serp_day_withheld`). Call it before posting.
@@ -120,6 +125,13 @@ function unitIdOf(input: SerpFetchInput): number {
   return Number(input.tag.split(":")[1]);
 }
 
+/** The largest depth any of them needs; the instance depth without any. */
+function deepestOf(payers: readonly RankCheckPayer[]): number {
+  return payers.length === 0
+    ? instanceSerpDepth()
+    : Math.max(...payers.map((payer) => payer.depth));
+}
+
 /**
  * Reserves one batch (class `scheduled`) and says what may be posted.
  * `requested` marks a first measurement or retry: the account cap then keeps
@@ -133,26 +145,34 @@ export async function planRankCheckBatch(
   const unitIds = batch.map(unitIdOf).filter(Number.isFinite);
   const trackers =
     await trackedKeywordRepo.listActiveTrackersBySerpKeywordIds(unitIds);
-  const trackersByUnit = new Map<number, TaskPayer[]>();
+  // Read on every batch: a changed account value applies from this post on.
+  const depths = await serpDepthsOfAccounts(
+    trackers.map((tracker) => tracker.ownerId),
+  );
+  const trackersByUnit = new Map<number, RankCheckPayer[]>();
   for (const tracker of trackers) {
     const list = trackersByUnit.get(tracker.serpKeywordId) ?? [];
-    list.push({ projectId: tracker.projectId, ownerId: tracker.ownerId });
+    list.push({
+      projectId: tracker.projectId,
+      ownerId: tracker.ownerId,
+      depth: depths.get(tracker.ownerId)!,
+    });
     trackersByUnit.set(tracker.serpKeywordId, list);
   }
 
   const items = batch.map((input) => {
     const unitId = unitIdOf(input);
-    // One instance depth for every project until RANKH-46 makes it per tracking.
-    const chargedUsd = serpTaskUsd({
-      depth: input.depth,
-      hasOperator: hasSerpOperator(input.keyword),
-    });
+    const unitTrackers = trackersByUnit.get(unitId) ?? [];
+    const hasOperator = hasSerpOperator(input.keyword);
     return {
       unitId,
-      actualUsd: chargedUsd,
-      charges: (trackersByUnit.get(unitId) ?? []).map((payer) => ({
-        ...payer,
-        chargedUsd,
+      // Who is admitted is not known yet, so the instance limits hold the
+      // price of the deepest task this unit could be posted with.
+      actualUsd: serpTaskUsd({ depth: deepestOf(unitTrackers), hasOperator }),
+      charges: unitTrackers.map(({ projectId, ownerId, depth }) => ({
+        projectId,
+        ownerId,
+        chargedUsd: serpTaskUsd({ depth, hasOperator }),
       })),
     };
   });
@@ -164,7 +184,7 @@ export async function planRankCheckBatch(
   );
 
   const postable: SerpFetchInput[] = [];
-  const payingProjects = new Map<number, TaskPayer[]>();
+  const payingProjects = new Map<number, RankCheckPayer[]>();
   const refusedByUnit = new Map<number, number[]>();
   for (const input of batch) {
     const unitId = unitIdOf(input);
@@ -179,13 +199,11 @@ export async function planRankCheckBatch(
       }
       continue;
     }
-    postable.push(input);
-    payingProjects.set(
-      unitId,
-      (trackersByUnit.get(unitId) ?? []).filter((payer) =>
-        decision.payers.includes(payer.projectId),
-      ),
+    const payers = (trackersByUnit.get(unitId) ?? []).filter((payer) =>
+      decision.payers.includes(payer.projectId),
     );
+    postable.push({ ...input, depth: deepestOf(payers) });
+    payingProjects.set(unitId, payers);
     if (decision.refused.length > 0) {
       refusedByUnit.set(
         unitId,

@@ -2,7 +2,6 @@ import { createId } from "@paralleldrive/cuid2";
 
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpTaskLogRepo from "#server/repositories/serp-task-log.repo";
-import { DEFAULT_SERP_DEPTH } from "#server/services/serp/constants";
 import {
   ProviderError,
   allTasksRefusedError,
@@ -18,6 +17,7 @@ import {
   planRankCheckBatch,
   type RankCheckBatchPlan,
 } from "./enqueue-spend";
+import { instanceSerpDepth } from "./depth";
 import { deferToFollowUp, type FollowUpOptions } from "./follow-up";
 import {
   isSerpKeywordDue,
@@ -34,7 +34,6 @@ import { componentLogger } from "#server/infra/logger";
 
 const log = componentLogger("serpEnqueue");
 
-const DEFAULT_DEPTH = DEFAULT_SERP_DEPTH;
 const BATCH_SIZE = 100;
 
 export type SerpEnqueueResult = {
@@ -161,7 +160,9 @@ export async function enqueueSerpTasks(
     locationCode: row.locationCode,
     languageCode: row.languageCode,
     device: row.device === "mobile" ? "mobile" : "desktop",
-    depth: DEFAULT_DEPTH,
+    // A placeholder: `planRankCheckBatch` sets the depth that is posted, from
+    // the accounts that pay for the unit.
+    depth: instanceSerpDepth(),
     tag: `${runCuid}:${row.id}`,
   }));
 
@@ -402,6 +403,17 @@ async function stampUnits(unitIds: number[], at: Date): Promise<void> {
   }
 }
 
+/** The depth each payer of a unit is charged for: its own, not the posted one. */
+function payerDepth(
+  plan: RankCheckBatchPlan,
+  unitId: number,
+  postedDepth: number,
+): (projectId: number) => number {
+  const payers = plan.payingProjects?.get(unitId) ?? [];
+  return (projectId) =>
+    payers.find((payer) => payer.projectId === projectId)?.depth ?? postedDepth;
+}
+
 /**
  * The tasks of a batch are posted and billed: the log rows, one ledger entry
  * with the provider's cost per task, and a charge for every project that pays
@@ -446,8 +458,7 @@ async function recordPostedBatch(
       costUsd: row.costUsd,
       serpKeywordId: row.serpKeywordId,
       hasOperator: row.hasOperator,
-      // One instance depth for every project until RANKH-46.
-      depthForProject: () => row.depth,
+      depthForProject: payerDepth(plan, row.serpKeywordId, row.depth),
     })),
     plan.payingProjects,
     plan.settle,
@@ -483,9 +494,10 @@ async function recordUnconfirmedBatch(
   await stampUnits(unitIds, postedAt);
   const ledger = await recordUnconfirmedSerpTasks(
     plan.postable.map((input) => ({
-      serpKeywordId: Number(input.tag.split(":")[1]),
+      serpKeywordId: unitIdOf(input),
       hasOperator: hasSerpOperator(input.keyword),
-      depthForProject: () => input.depth,
+      depth: input.depth,
+      depthForProject: payerDepth(plan, unitIdOf(input), input.depth),
     })),
     plan.payingProjects,
     plan.settle,
