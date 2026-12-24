@@ -113,6 +113,35 @@ export function accountFreeState(
   };
 }
 
+/**
+ * The owner's cap stops every task by its size, not by what was used: not even
+ * the cheapest one fits an empty month (a cap of 0 $, or a few cents). The
+ * wording "used up" would then be wrong, so the reader is told the limit is
+ * too small. Only meaningful once the cap is the reached limit.
+ *
+ * `spentCounts` is for the owner, who also sees whether anything was used: a
+ * cap that is reached by spending keeps the "used up" wording. A member must
+ * not learn what the owner spent, so for them the size of the cap alone
+ * decides, the same fact a refused request already tells them.
+ */
+export function accountCapTooSmall(
+  account: AccountStanding | null,
+  scope: SpendScope | null,
+  depth: number,
+  settings: SpendSettings,
+  spentCounts: boolean,
+): boolean {
+  if (scope !== "account_month" || account === null) return false;
+  const stopsEmptyMonth = !fits(
+    0,
+    smallestTaskUsd(depth),
+    account.limitUsd,
+    "scheduled",
+    settings.adhocCeilingPercent,
+  );
+  return stopsEmptyMonth && (!spentCounts || account.spentUsd <= EPSILON);
+}
+
 /** A limit of a project's own owner, as opposed to the instance's. */
 export type FreeLimit = "project" | "account";
 
@@ -310,6 +339,13 @@ export async function getProjectSpend(
       free?.usedUp && reached.scope !== "account_month"
         ? { resumesOn: free.resumesOn }
         : null,
+    accountTooSmall: accountCapTooSmall(
+      account,
+      reached.scope,
+      depth,
+      settings,
+      project.userId === userId,
+    ),
     skips: mergeSkips(skipRows),
   };
 }
@@ -326,6 +362,8 @@ export type ProjectMonthSummary = {
   reached: boolean;
   /** Which one, the project's first; null while none does. */
   reachedScope: SpendScope | null;
+  /** The owner's cap is the reached one and too small for any task. */
+  accountTooSmall: boolean;
   /** When a reached limit ends by waiting, `YYYY-MM-DD`; else null. */
   endsOn: string | null;
 };
@@ -373,6 +411,13 @@ export async function getProjectMonthSummaries(
         freeLimit: freeInLimits(limit.limitUsd, spentUsd, account).limit,
         reached: reached.scope !== null,
         reachedScope: reached.scope,
+        accountTooSmall: accountCapTooSmall(
+          account,
+          reached.scope,
+          effectiveSerpDepth(depths.get(projectId)),
+          settings,
+          true,
+        ),
         endsOn: reached.endsOn,
       };
       return [projectId, summary] as const;

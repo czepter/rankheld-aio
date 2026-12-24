@@ -520,6 +520,7 @@ const limitNotice = computed(() =>
     : {
         title: t("research.shared.limit.title"),
         text: t("research.shared.limit.text"),
+        help: false,
       },
 );
 const submitLabel = computed(() =>
@@ -731,6 +732,7 @@ const TEXT_LINK =
         :title="limitNotice.title"
         :text="limitNotice.text"
       >
+        <AppAiVisibilityLimitHelp v-if="limitNotice.help" />
         <NuxtLink :to="link('/settings/costs')" :class="TEXT_LINK">
           {{ t("research.shared.limit.action") }}
         </NuxtLink>

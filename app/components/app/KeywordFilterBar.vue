@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, onMounted, ref } from "vue";
+
+import { relativeDayLabel } from "~/utils/relative-day";
 
 type StatusFilter = "active" | "paused" | "all";
 type FrequencyFilter = "all" | "low" | "medium" | "high";
@@ -25,7 +27,7 @@ const emit = defineEmits<{
   reset: [];
 }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 const statusOptions = computed(() => [
   {
@@ -62,23 +64,28 @@ const activeFilterCount = computed(
   () => (props.group === "all" ? 0 : 1) + (props.frequency === "all" ? 0 : 1),
 );
 
-// Hardcoded "de-DE" matches the rest of the codebase's Intl formatters
-// (see app/utils/prototype-format.ts) —
-// not locale-aware yet, but consistent with existing convention rather than
-// a one-off fix here.
-const relativeTime = new Intl.RelativeTimeFormat("de-DE", { numeric: "auto" });
+/*
+ * "Today" depends on the reader's time zone, which the server (UTC) does not
+ * know. The label therefore appears once the page runs in the browser: the
+ * markup of both sides stays equal while it hydrates.
+ */
+const readerClock = ref<{ now: Date; timeZone: string } | null>(null);
+onMounted(() => {
+  readerClock.value = {
+    now: new Date(),
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  };
+});
 
 const lastMeasuredLabel = computed(() => {
-  if (!props.lastMeasuredAt) {
+  const then = props.lastMeasuredAt ? new Date(props.lastMeasuredAt) : null;
+  if (!then || Number.isNaN(then.getTime())) {
     return t("serp.keywordsPage.filterBar.neverMeasured");
   }
-  const then = new Date(props.lastMeasuredAt).getTime();
-  if (Number.isNaN(then)) {
-    return t("serp.keywordsPage.filterBar.neverMeasured");
-  }
-  const days = Math.round((then - Date.now()) / 86_400_000);
+  const clock = readerClock.value;
+  if (!clock) return null;
   return t("serp.keywordsPage.filterBar.lastMeasured", {
-    relative: relativeTime.format(days, "day"),
+    relative: relativeDayLabel(then, clock.now, clock.timeZone, locale.value),
   });
 });
 </script>
@@ -171,7 +178,7 @@ const lastMeasuredLabel = computed(() => {
             total: totalCount,
           })
         }}
-        · {{ lastMeasuredLabel }}
+        <template v-if="lastMeasuredLabel"> · {{ lastMeasuredLabel }}</template>
       </div>
     </div>
 

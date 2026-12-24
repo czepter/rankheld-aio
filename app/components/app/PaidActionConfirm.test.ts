@@ -40,6 +40,7 @@ const SPEND: ProjectSpend = {
   adhocCeilingPercent: 90,
   features: [],
   accountFreeUsedUp: null,
+  accountTooSmall: false,
   skips: [],
 };
 
@@ -574,6 +575,76 @@ describe("PaidActionConfirm at the account cap", () => {
       "Das Monatsbudget des Kontos ist verbraucht. Weiter ab 01.01.2027.",
     );
     expect(text()).not.toContain(PLANNED);
+  });
+});
+
+/* RANKH-133: a cap of 0 $ with nothing spent is not "used up". */
+describe("PaidActionConfirm at an account cap that is too small", () => {
+  const CAP_ZERO: ProjectSpend = {
+    ...SPEND,
+    state: "reached",
+    scope: "account_month",
+    accountTooSmall: true,
+  };
+
+  it.each([
+    [
+      "de",
+      "Das Ausgabenlimit reicht nicht.",
+      "Nur ein Rankheld-Admin kann das Ausgabenlimit ändern.",
+      "Das Monatsbudget des Kontos ist verbraucht.",
+    ],
+    [
+      "en",
+      "The spend limit is too low.",
+      "Only a Rankheld admin can change the spend limit.",
+      "The account's monthly budget is used up.",
+    ],
+  ] as const)(
+    "%s: reads like the limit that is too low, with whom to ask",
+    async (locale, title, ask, used) => {
+      language = locale;
+      const { paid, open, text, button } = await setup({ spend: CAP_ZERO });
+
+      expect(paid.blocked).toMatchObject({
+        kind: "accountMonth",
+        tooSmall: true,
+      });
+      await open();
+
+      expect(text()).toContain(title);
+      expect(text()).toContain(ask);
+      expect(text()).not.toContain(used);
+      expect(text()).not.toMatch(/Pausiere|Pause keywords/);
+      /* The block itself is unchanged: nothing paid starts. */
+      expect(button("Für höchstens 0,05 $ suchen")).toBeUndefined();
+    },
+  );
+
+  it("offers an admin the way to change it", async () => {
+    isAdmin = true;
+    const { open, button } = await setup({ spend: CAP_ZERO });
+
+    await open();
+
+    expect(button("Ausgabenlimit ändern")).toBeDefined();
+  });
+
+  it("keeps the used-up text once something was spent", async () => {
+    const { open, text } = await setup({
+      spend: { ...CAP_ZERO, accountTooSmall: false },
+    });
+
+    await open();
+
+    expect(text()).toContain("Das Monatsbudget des Kontos ist verbraucht.");
+    expect(text()).toContain("Pausiere Keywords");
+    expect(text()).not.toContain("Das Ausgabenlimit reicht nicht.");
+  });
+
+  it("still blocks the trigger, whatever the wording", async () => {
+    const { paid } = await setup({ spend: CAP_ZERO });
+    expect(paid.blocked).not.toBeNull();
   });
 });
 

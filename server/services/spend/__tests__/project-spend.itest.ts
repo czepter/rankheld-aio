@@ -41,7 +41,9 @@ const {
   setProjectSpendLimit,
   smallestTaskUsd,
 } = await import("../project-spend");
-const { setAccountSpendLimit } = await import("../account-spend");
+const { getAccountStanding, setAccountSpendLimit } =
+  await import("../account-spend");
+const { spendGuard } = await import("../guard");
 
 const NOW = new Date("2026-12-10T12:00:00Z");
 const ADMIN = "ps-admin";
@@ -386,6 +388,80 @@ describeIntegration(
       },
     );
 
+    /* RANKH-135: both limits are broken into with real bookings, and the cap
+       leaves less than the project's own limit. */
+    it("is the rest of the cap when project and cap are both partly used and the cap leaves less", async () => {
+      await withCleanDb(async () => {
+        const { owner, project } = await arrange({ project: 2, cap: 1 });
+        const other = await makeProject({ userId: owner.id });
+        const book = async (projectId: number, usd: number, day: string) => {
+          await db.insert(providerCostDaily).values({
+            day,
+            projectId,
+            provider: "dataforseo",
+            feature: "paa_live",
+            chargedUsd: usd,
+            calls: 1,
+          });
+          await db.insert(accountSpendDaily).values({
+            day,
+            userId: owner.id,
+            chargedUsd: usd,
+          });
+        };
+        // 0.30 $ in this project, 0.20 $ in another project of the owner, and
+        // 0.10 $ held for a request that is still running in this one.
+        await book(project.id, 0.3, "2026-12-04");
+        await book(other.id, 0.2, "2026-12-05");
+        await spendGuard.reserve(
+          {
+            projectId: project.id,
+            ownerId: owner.id,
+            userId: owner.id,
+            actorReason: null,
+            feature: "paa_live",
+          },
+          { expectedUsd: 0.1, maxUsd: 0.1, units: 1, assumptions: [] },
+          { class: "adhoc" },
+        );
+
+        // The project has 2 - 0.40 = 1.60 $ left, the cap 1 - 0.60 = 0.40 $.
+        expect(await getAccountStanding(owner.id, NOW)).toMatchObject({
+          spentUsd: 0.6,
+          freeUsd: 0.4,
+        });
+        expect(
+          await getProjectSpend(owner.id, project.cuid, NOW),
+        ).toMatchObject({
+          monthSpentUsd: 0.4,
+          monthLimitUsd: 2,
+          monthFreeUsd: 0.4,
+          freeLimit: "account",
+        });
+
+        // A cap of 3 $ leaves 2.40 $: now the project's 1.60 $ is the rest.
+        await setAccountSpendLimit(ADMIN, owner.id, 3);
+        expect(
+          await getProjectSpend(owner.id, project.cuid, NOW),
+        ).toMatchObject({ monthFreeUsd: 1.6, freeLimit: "project" });
+
+        // A member of the project reads neither the cap nor what is left of it.
+        await setAccountSpendLimit(ADMIN, owner.id, 1);
+        const member = await makeUser();
+        await makeProjectMember({
+          projectId: project.id,
+          userId: member.id,
+          role: "editor",
+        });
+        const seen = await getProjectSpend(member.id, project.cuid, NOW);
+        expect(seen).toMatchObject({
+          monthFreeUsd: null,
+          freeLimit: "project",
+        });
+        expect(JSON.stringify(seen)).not.toMatch(/0\.6\b|"account"/);
+      });
+    });
+
     it("says when the limit is the instance default", async () => {
       await withCleanDb(async () => {
         const { owner, project } = await arrange({});
@@ -476,6 +552,139 @@ describeIntegration(
     });
   },
 );
+
+/* RANKH-133: "used up" is wrong for a cap that nothing fits under to begin with. */
+describeIntegration("an account cap too small for any task", () => {
+  async function arrange(cap: number, spent = 0) {
+    await admin();
+    const owner = await makeUser();
+    const project = await makeProject({ userId: owner.id });
+    await setAccountSpendLimit(ADMIN, owner.id, cap);
+    if (spent > 0) {
+      await db.insert(accountSpendDaily).values({
+        day: "2026-12-02",
+        userId: owner.id,
+        chargedUsd: spent,
+      });
+    }
+    const member = await makeUser();
+    await makeProjectMember({
+      projectId: project.id,
+      userId: member.id,
+      role: "editor",
+    });
+    return { owner, project, member };
+  }
+
+  it.each([
+    ["0 $", 0],
+    ["less than the cheapest task", SMALLEST / 2],
+  ])("says so for the owner at %s with nothing spent", async (_, cap) => {
+    await withCleanDb(async () => {
+      const { owner, project } = await arrange(cap);
+
+      expect(await getProjectSpend(owner.id, project.cuid, NOW)).toMatchObject({
+        state: "reached",
+        scope: "account_month",
+        limitEndsOn: null,
+        accountTooSmall: true,
+      });
+      expect(
+        (await getProjectMonthSummaries([project.id], NOW, null)).get(
+          project.id,
+        )?.accountTooSmall,
+      ).toBe(false);
+    });
+  });
+
+  it("reports it on the account overview from the owner's own standing", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await arrange(0);
+      const standing = await getAccountStanding(owner.id, NOW);
+
+      expect(
+        (await getProjectMonthSummaries([project.id], NOW, standing)).get(
+          project.id,
+        ),
+      ).toMatchObject({
+        reached: true,
+        reachedScope: "account_month",
+        accountTooSmall: true,
+      });
+    });
+  });
+
+  it("keeps the used-up wording when the cap was reached by spending", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await arrange(1, 1);
+      const standing = await getAccountStanding(owner.id, NOW);
+
+      expect(await getProjectSpend(owner.id, project.cuid, NOW)).toMatchObject({
+        state: "reached",
+        scope: "account_month",
+        limitEndsOn: "2027-01-01",
+        accountTooSmall: false,
+      });
+      expect(
+        (await getProjectMonthSummaries([project.id], NOW, standing)).get(
+          project.id,
+        )?.accountTooSmall,
+      ).toBe(false);
+    });
+  });
+
+  it("keeps the used-up wording for an owner who spent before the cap was lowered", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await arrange(0, 0.5);
+
+      expect(await getProjectSpend(owner.id, project.cuid, NOW)).toMatchObject({
+        scope: "account_month",
+        accountTooSmall: false,
+      });
+    });
+  });
+
+  it("gives a member the same answer whether or not the owner spent anything", async () => {
+    await withCleanDb(async () => {
+      const unused = await arrange(0);
+      const used = await arrange(0, 0.5);
+      const seen = async ({ member, project }: typeof unused) =>
+        getProjectSpend(member.id, project.cuid, NOW);
+
+      expect((await seen(unused)).accountTooSmall).toBe(true);
+      expect((await seen(used)).accountTooSmall).toBe(true);
+      // A cap that was reached by spending is not too small: still no difference
+      // between the two readers' views of the owner's use.
+      const reached = await arrange(1, 1);
+      expect((await seen(reached)).accountTooSmall).toBe(false);
+      const memberView = JSON.stringify(await seen(used));
+      expect(memberView).not.toMatch(/0\.5\b/);
+    });
+  });
+
+  it("does not change the block: nothing paid starts at 0 $", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await arrange(0);
+
+      await expect(
+        spendGuard.check(
+          {
+            projectId: project.id,
+            ownerId: owner.id,
+            userId: owner.id,
+            actorReason: null,
+            feature: "paa_live",
+          },
+          { maxUsd: 0.01 },
+          "adhoc",
+        ),
+      ).rejects.toMatchObject({
+        statusCode: 402,
+        data: { code: "spend_limit_reached", scope: "account_month" },
+      });
+    });
+  });
+});
 
 describeIntegration("spend-limited days of a keyword", () => {
   it("lists the withheld days without the rank of that day", async () => {

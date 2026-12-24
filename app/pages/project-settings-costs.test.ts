@@ -26,6 +26,7 @@ const SPEND: ProjectSpend = {
   adhocCeilingPercent: 90,
   features: [{ feature: "rank_tracking", calls: 312, amountUsd: 3 }],
   accountFreeUsedUp: null,
+  accountTooSmall: false,
   skips: [],
 };
 
@@ -80,6 +81,9 @@ async function open({
     (app) => {
       uiKit(app);
       app.config.globalProperties.$t = localeT(locale) as never;
+      app.component("AppAiVisibilityLimitHelp", {
+        render: () => vue.h("p", { "data-ask-admin": "" }, "ask the admin"),
+      } as Component);
       app.component("AppProjectSpendHistory", {
         props: ["projectId"],
         setup: (props: unknown) => () =>
@@ -212,6 +216,25 @@ describe("project cost page", () => {
     expect(page.text()).toContain(germanT("cost.limit.accountReachedTitle"));
     expect(page.text()).toContain(germanT("cost.limit.accountHelp"));
     expect(page.text()).not.toContain(germanT("cost.project.reached"));
+  });
+
+  it("does not call a cap of 0 $ with nothing spent used up", async () => {
+    const page = await open({
+      spend: {
+        ...SPEND,
+        state: "reached",
+        scope: "account_month",
+        limitEndsOn: null,
+        accountTooSmall: true,
+      },
+    });
+
+    expect(page.text()).toContain(germanT("cost.limit.tooSmallTitle"));
+    expect(page.has((props) => "data-ask-admin" in props)).toBe(true);
+    expect(page.text()).not.toContain(
+      germanT("cost.limit.accountReachedTitle"),
+    );
+    expect(page.text()).not.toContain(germanT("cost.limit.accountHelp"));
   });
 
   describe("which limit holds", () => {
