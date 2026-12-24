@@ -1,4 +1,5 @@
 import type { AiVisibilitySource } from "~~/shared/types/ai-visibility";
+import type { AiVisibilityEngineKey } from "~~/shared/utils/ai-visibility";
 
 export type AiTaskInput = {
   question: string;
@@ -25,7 +26,7 @@ export type AiParseResult =
 
 /** One AI answer engine, asked through the provider's task queue. */
 export type AiEngine = {
-  key: string;
+  key: AiVisibilityEngineKey;
   taskPostPath: string;
   taskGetPath(id: string): string;
   buildTask(input: AiTaskInput): Record<string, unknown>;

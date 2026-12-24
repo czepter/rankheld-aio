@@ -1,13 +1,12 @@
 import * as resultRepo from "#server/repositories/ai-visibility-result.repo";
 import * as runRepo from "#server/repositories/ai-visibility-run.repo";
 import type { Actor } from "#server/services/context";
-import { requireProjectAccess } from "#server/services/projects/access";
 import type {
   AiVisibilityResultDto,
   AiVisibilityResultsDto,
 } from "~~/shared/types/ai-visibility";
 
-import { assertAiVisibilityEnabled } from "./gate";
+import { requireAiVisibilityProject } from "./gate";
 
 type ResultListRow = Awaited<ReturnType<typeof resultRepo.listLatest>>[number];
 
@@ -32,8 +31,7 @@ export async function getAiVisibilityResults(
   actor: Actor,
   projectCuid: string,
 ): Promise<AiVisibilityResultsDto> {
-  await assertAiVisibilityEnabled();
-  const project = await requireProjectAccess(
+  const project = await requireAiVisibilityProject(
     actor,
     projectCuid,
     "project.read",

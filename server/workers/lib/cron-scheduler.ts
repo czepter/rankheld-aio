@@ -1,4 +1,4 @@
-import { isAiVisibilityEnabled } from "#server/services/ai-visibility/gate";
+import { getAiVisibilityAccess } from "#server/services/ai-visibility/gate";
 import { gateOfSource } from "#server/services/analytics/gate";
 import {
   requeueGaBackfill,
@@ -221,14 +221,14 @@ export async function scheduleWeeklyAiVisibility() {
 }
 
 /**
- * Queues nothing while the instance switch is off. No audit events of its own:
+ * Queues nothing while the access tier is off. No audit events of its own:
  * the queue's job events already record what runs every few minutes.
  */
 export async function scheduleAiVisibilitySweep() {
   const log = scheduleLogger("ai-visibility-sweep", AI_VISIBILITY_SWEEP_CRON);
   const cron = new Cron(AI_VISIBILITY_SWEEP_CRON, async () => {
     try {
-      if (!(await isAiVisibilityEnabled())) return;
+      if ((await getAiVisibilityAccess()) === "off") return;
       const jobId = `ai-visibility-sweep-cron-${Date.now()}`;
       await queues.aiVisibilitySweep.add(jobId, {
         triggeredBy: "five-minute-cron",

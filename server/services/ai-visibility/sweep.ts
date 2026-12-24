@@ -14,7 +14,7 @@ import { getDataForSeoTask } from "#server/workers/lib/serp/dataforseo-tasks";
 
 import { isLinked, isMentioned } from "./detection";
 import { findAiEngine } from "./engines";
-import { isAiVisibilityEnabled } from "./gate";
+import { getAiVisibilityAccess } from "./gate";
 import { sanitizeAnswerText, sanitizeSources, sanitizeUrl } from "./sanitize";
 
 const log = componentLogger("aiVisibility");
@@ -144,7 +144,8 @@ export async function sweepAiVisibility(
     timedOut: 0,
     runsClosed: 0,
   };
-  if (!(await isAiVisibilityEnabled())) return summary;
+  // Paid answers are fetched for every project, whoever the tier leaves in.
+  if ((await getAiVisibilityAccess()) === "off") return summary;
 
   if (isDataForSeoConfigured()) {
     const due = await resultRepo.listAwaiting(

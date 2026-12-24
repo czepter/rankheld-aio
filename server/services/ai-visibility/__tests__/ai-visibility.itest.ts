@@ -12,6 +12,8 @@ import {
   type DataForSeoTransport,
 } from "#server/infra/provider/dataforseo-http";
 import * as projectSpendLimitRepo from "#server/repositories/project-spend-limit.repo";
+import * as userRepo from "#server/repositories/user.repo";
+import { listProjectsForUser } from "#server/services/projects/list";
 import { setSpendGuard } from "#server/services/provider/spend-guard";
 import { updateInstanceSettings } from "#server/services/settings/instance-settings";
 import { SpendLimitReachedError } from "#server/services/spend/errors";
@@ -37,6 +39,7 @@ import {
   updateAiVisibilityQuestion,
 } from "../questions";
 import { getAiVisibilityResults } from "../results";
+import { decideAiVisibility } from "../gate";
 import { fanOutAiVisibilityRuns, runAiVisibility } from "../run";
 import {
   getAiVisibilityCostPreview,
@@ -47,6 +50,10 @@ import { sweepAiVisibility } from "../sweep";
 import chatgptAnswer from "./fixtures/chatgpt-task-get.json";
 import geminiAnswer from "./fixtures/gemini-task-get.json";
 import aiModeAnswer from "./fixtures/google-ai-mode-task-get.json";
+import type {
+  AiVisibilityAccess,
+  AiVisibilityEngineKey,
+} from "~~/shared/utils/ai-visibility";
 
 vi.mock("#server/utils/auth", () => ({
   auth: { api: { getSession: vi.fn() } },
@@ -151,7 +158,7 @@ const SETTINGS = {
   ...CONSENT,
 };
 
-async function setup(options: { flag?: boolean } = {}) {
+async function setup(options: { access?: AiVisibilityAccess } = {}) {
   await makeDataforseoLocation({
     locationCode: 2276,
     locationName: "Germany",
@@ -166,7 +173,7 @@ async function setup(options: { flag?: boolean } = {}) {
     rootUrl: "https://www.argos.co.uk",
   });
   await updateInstanceSettings(owner.id, {
-    "aiVisibility.enabled": options.flag ?? true,
+    "aiVisibility.access": options.access ?? "everyone",
   });
   return { owner, project };
 }
@@ -826,9 +833,9 @@ describeIntegration("AI visibility (RANKH-110)", () => {
     ).rejects.toMatchObject({ statusCode: 403 });
   });
 
-  it("does nothing while the instance switch is off", async () => {
+  it("does nothing while the access tier is off", async () => {
     const { owner, project } = await enabledProject();
-    await updateInstanceSettings(owner.id, { "aiVisibility.enabled": false });
+    await updateInstanceSettings(owner.id, { "aiVisibility.access": "off" });
 
     expect(await fanOutAiVisibilityRuns(NOW)).toEqual({ due: 0 });
     expect(await runAiVisibility(project.cuid, "weekly", NOW)).toEqual({
@@ -873,5 +880,257 @@ describeIntegration("AI visibility (RANKH-110)", () => {
           ),
         ),
     ).toEqual([]);
+  });
+
+  describe("access tiers", () => {
+    const TIERS = ["off", "admins", "everyone"] as const;
+    /** Who owns the project, and who asks: the owner or an invited member. */
+    const CASES = [
+      { name: "an admin's own project", ownerAdmin: true, member: null },
+      { name: "a normal user's own project", ownerAdmin: false, member: null },
+      {
+        name: "a member without the role in an admin's project",
+        ownerAdmin: true,
+        member: { admin: false },
+      },
+      {
+        name: "an admin as member in a normal user's project",
+        ownerAdmin: false,
+        member: { admin: true },
+      },
+    ] as const;
+    const MATRIX = TIERS.flatMap((tier) =>
+      CASES.map((entry) => ({
+        tier,
+        ...entry,
+        // Routes and the list: both sides. Jobs: the owner alone.
+        sees:
+          tier === "everyone" ||
+          (tier === "admins" && entry.ownerAdmin && entry.member === null),
+        runs: tier === "everyone" || (tier === "admins" && entry.ownerAdmin),
+      })),
+    );
+    const access = (userId: string, tier: AiVisibilityAccess) =>
+      updateInstanceSettings(userId, { "aiVisibility.access": tier });
+
+    it.each(MATRIX)(
+      "$tier: $name",
+      async ({ tier, ownerAdmin, member, sees, runs: posted }) => {
+        const { owner, project, questions } = await enabledProject();
+        const question = questions[0]!.cuid;
+        if (ownerAdmin) await userRepo.promoteToAdmin(owner.id);
+        let actor = owner.id;
+        if (member) {
+          actor = (await makeUser()).id;
+          if (member.admin) await userRepo.promoteToAdmin(actor);
+          await makeProjectMember({
+            projectId: project.id,
+            userId: actor,
+            role: "editor",
+          });
+        }
+        await access(owner.id, tier);
+
+        const reads = [
+          () => getAiVisibilitySettings(actor, project.cuid),
+          () => getAiVisibilityResults(actor, project.cuid),
+          () => listAiVisibilityQuestions(actor, project.cuid),
+          () => getAiVisibilityQuestion(actor, project.cuid, question),
+          () => getAiVisibilityCostPreview(actor, project.cuid, 1),
+        ];
+        const writes = [
+          () => saveAiVisibilitySettings(actor, project.cuid, SETTINGS),
+          () =>
+            createAiVisibilityQuestion(actor, project.cuid, {
+              text: "Noch eine?",
+              ...CONSENT,
+            }),
+          () =>
+            updateAiVisibilityQuestion(actor, project.cuid, question, {
+              state: "paused",
+            }),
+          () => deleteAiVisibilityQuestion(actor, project.cuid, question),
+        ];
+        for (const call of [...reads, ...writes]) {
+          if (sees) await call();
+          else await expect(call()).rejects.toMatchObject({ statusCode: 404 });
+        }
+        const [listed] = await listProjectsForUser(actor);
+        expect(listed!.aiVisibility).toBe(sees);
+
+        // The writes above deleted the question: the job needs one.
+        if (sees) {
+          await createAiVisibilityQuestion(actor, project.cuid, {
+            text: "Fuer den Lauf?",
+            ...CONSENT,
+          });
+        }
+        expect(await fanOutAiVisibilityRuns(NOW)).toEqual({
+          due: posted ? 1 : 0,
+        });
+        expect(await runAiVisibility(project.cuid, "weekly", NOW)).toEqual({
+          state: posted ? "posted" : "disabled",
+        });
+        expect(posts()).toHaveLength(posted ? 3 : 0);
+        expect(await runs()).toHaveLength(posted ? 1 : 0);
+      },
+    );
+
+    it.each(TIERS)(
+      "%s: a stranger gets the 404 of a missing project",
+      async (tier) => {
+        const { owner, project } = await enabledProject();
+        await userRepo.promoteToAdmin(owner.id);
+        const stranger = await makeUser();
+        await userRepo.promoteToAdmin(stranger.id);
+        await access(owner.id, tier);
+
+        for (const cuid of [project.cuid, "no-such-project"]) {
+          await expect(
+            getAiVisibilitySettings(stranger.id, cuid),
+          ).rejects.toMatchObject({
+            statusCode: 404,
+            message: "Project not found",
+          });
+        }
+      },
+    );
+
+    it("answers 404, not 403, to a viewer without the feature", async () => {
+      const { owner, project } = await enabledProject();
+      await userRepo.promoteToAdmin(owner.id);
+      const viewer = await makeUser();
+      await makeProjectMember({
+        projectId: project.id,
+        userId: viewer.id,
+        role: "viewer",
+      });
+      await access(owner.id, "admins");
+
+      await expect(
+        createAiVisibilityQuestion(viewer.id, project.cuid, { text: "Neu?" }),
+      ).rejects.toMatchObject({ statusCode: 404 });
+    });
+
+    it.each(["demoted", "banned"] as const)(
+      "posts nothing for a job queued before the owner was %s",
+      async (change) => {
+        const { owner, project } = await enabledProject();
+        await userRepo.promoteToAdmin(owner.id);
+        await access(owner.id, "admins");
+        queue.add.mockClear();
+        expect(await fanOutAiVisibilityRuns(NOW)).toEqual({ due: 1 });
+        expect(queue.add).toHaveBeenCalledTimes(1);
+
+        await userRepo.updateById(owner.id, {
+          ...(change === "demoted"
+            ? { role: "user" as const }
+            : { bannedAt: new Date() }),
+          updatedAt: new Date(),
+        });
+
+        expect(await runAiVisibility(project.cuid, "weekly", NOW)).toEqual({
+          state: "disabled",
+        });
+        expect(posts()).toHaveLength(0);
+        expect(await runs()).toHaveLength(0);
+      },
+    );
+
+    it("fetches paid answers of every project while the tier is not off", async () => {
+      const { owner, project } = await enabledProject();
+      await runAiVisibility(project.cuid, "weekly", NOW);
+      await access(owner.id, "admins");
+      answerFor = documented;
+
+      expect(await sweepAiVisibility(later(3))).toMatchObject({ done: 3 });
+    });
+
+    it("decides from the tier, the owner and who asks", () => {
+      for (const ownerIsAdmin of [true, false]) {
+        for (const actorIsAdminOrSystem of [true, false]) {
+          const input = { ownerIsAdmin, actorIsAdminOrSystem };
+          expect(decideAiVisibility({ access: "off", ...input })).toBe(false);
+          expect(decideAiVisibility({ access: "everyone", ...input })).toBe(
+            true,
+          );
+          expect(decideAiVisibility({ access: "admins", ...input })).toBe(
+            ownerIsAdmin && actorIsAdminOrSystem,
+          );
+        }
+      }
+    });
+  });
+
+  describe("AI searches switched off", () => {
+    const only = (userId: string, engines: AiVisibilityEngineKey[]) =>
+      updateInstanceSettings(userId, { "aiVisibility.engines": engines });
+
+    it("are not posted and not priced", async () => {
+      const { owner, project } = await enabledProject();
+      await updateInstanceSettings(owner.id, {
+        "spend.ownersSeeAmounts": true,
+      });
+      // Stored in another order: the answer keeps the registry's.
+      await only(owner.id, ["google_ai_mode", "chatgpt"]);
+      const engines = ["chatgpt", "google_ai_mode"];
+
+      const view = await getAiVisibilitySettings(owner.id, project.cuid);
+      expect(view.engines).toEqual(engines);
+      expect(view.estimate.maxUsd).toBeCloseTo(2 * PRICE * 6, 8);
+      expect(view.maxEstimate.maxUsd).toBeCloseTo(10 * 2 * PRICE * 6, 8);
+      const preview = await getAiVisibilityCostPreview(
+        owner.id,
+        project.cuid,
+        4,
+      );
+      expect(preview.engines).toEqual(engines);
+      expect(preview.perRun.maxUsd).toBeCloseTo(8 * PRICE, 8);
+      expect(preview.perMonth.maxUsd).toBeCloseTo(8 * PRICE * 6, 8);
+      // The consent to one more question is to two searches.
+      await createAiVisibilityQuestion(owner.id, project.cuid, {
+        text: "Noch eine?",
+        maxCostUsd: 12 * PRICE,
+      });
+
+      await runAiVisibility(project.cuid, "weekly", NOW);
+      expect(posts().map((call) => call.path)).toEqual([
+        "/v3/ai_optimization/chat_gpt/llm_scraper/task_post",
+        "/v3/serp/google/ai_mode/task_post",
+      ]);
+      expect(await results()).toHaveLength(4);
+    });
+
+    it("keep their results, and their paid answers are still fetched", async () => {
+      const { owner, project, questions } = await enabledProject();
+      await runAiVisibility(project.cuid, "weekly", NOW);
+      await only(owner.id, ["chatgpt"]);
+      answerFor = documented;
+
+      expect(await sweepAiVisibility(later(3))).toMatchObject({ done: 3 });
+
+      const view = await getAiVisibilityResults(owner.id, project.cuid);
+      expect(view.results.map((row) => row.engine)).toContain("gemini");
+      const detail = await getAiVisibilityQuestion(
+        owner.id,
+        project.cuid,
+        questions[0]!.cuid,
+      );
+      expect(
+        detail.results.find((row) => row.engine === "gemini"),
+      ).toMatchObject({ state: "done", answerText: expect.any(String) });
+    });
+
+    it("skip the week when every remaining one is refused", async () => {
+      const { owner, project } = await enabledProject();
+      await only(owner.id, ["gemini"]);
+      await projectSpendLimitRepo.upsert(project.id, 0, owner.id);
+
+      expect(await runAiVisibility(project.cuid, "weekly", NOW)).toMatchObject({
+        state: "skipped",
+        reason: expect.stringMatching(/^spend_limit:/),
+      });
+      expect(await results()).toHaveLength(0);
+    });
   });
 });

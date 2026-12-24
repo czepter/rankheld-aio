@@ -12,7 +12,7 @@ import {
   type AnalyticsAccess,
 } from "#server/services/analytics/connect-access";
 import { getProjectSyncStatuses } from "#server/services/projects/sync-status";
-import { isAiVisibilityEnabled } from "#server/services/ai-visibility/gate";
+import { ownersWithAiVisibility } from "#server/services/ai-visibility/gate";
 import { isTeamsEnabled } from "#server/services/teams/gate";
 import { subtractDaysIso } from "#server/utils/date-window";
 import type { ProjectRole } from "~~/shared/utils/project-capabilities";
@@ -89,8 +89,8 @@ export type ProjectListItem = {
   /** Whether the analytics areas are drawn, and what they offer (RANKH-111). */
   analytics: AnalyticsAccess;
   /**
-   * Whether the AI visibility area exists on this instance
-   * (`aiVisibility.enabled`, RANKH-110). Off: every route of it answers 404.
+   * Whether the caller has the AI visibility area in this project
+   * (`aiVisibility.access`, RANKH-110). False: every route of it answers 404.
    */
   aiVisibility: boolean;
   /**
@@ -234,7 +234,10 @@ export async function listProjectsForUser(
   const analyticsByProject = await listAnalyticsAccess(userId, projectIds);
 
   const teamsEnabled = await isTeamsEnabled();
-  const aiVisibility = await isAiVisibilityEnabled();
+  const aiVisibilityOwners = await ownersWithAiVisibility(
+    userId,
+    userProjects.map((project) => project.userId),
+  );
   const ownTeams = new Map(
     (teamsEnabled ? await teamRepo.listForUser(userId) : []).map(({ team }) => [
       team.id,
@@ -282,7 +285,7 @@ export async function listProjectsForUser(
       signals: signalsByProject.get(project.id) ?? null,
       card: cardOf(project.id),
       analytics: analyticsByProject.get(project.id)!,
-      aiVisibility,
+      aiVisibility: aiVisibilityOwners.has(project.userId),
       team: ownerNames && {
         role: project.role,
         ownerName: ownerNames.get(project.userId) ?? "",

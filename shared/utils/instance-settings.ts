@@ -1,5 +1,11 @@
 import { z } from "zod";
 
+import {
+  AI_VISIBILITY_ACCESS_TIERS,
+  AI_VISIBILITY_ENGINE_KEYS,
+  type AiVisibilityEngineKey,
+} from "./ai-visibility";
+
 /**
  * The typed registry of instance-wide settings (RANKH-43). One store for all of
  * them (`instance_settings`, `server/services/settings/instance-settings.ts`):
@@ -16,6 +22,8 @@ import { z } from "zod";
 
 /** A USD amount with at most 2 decimals, or null for "no limit". */
 const usdLimit = z.number().min(0).max(1_000_000).multipleOf(0.01).nullable();
+
+const ALL_AI_ENGINES: AiVisibilityEngineKey[] = [...AI_VISIBILITY_ENGINE_KEYS];
 
 export const INSTANCE_SETTINGS = {
   /** Most the instance may pay the provider per UTC day. */
@@ -64,10 +72,29 @@ export const INSTANCE_SETTINGS = {
    */
   "analytics.connectForEveryone": { schema: z.boolean(), default: false },
   /**
-   * AI visibility (RANKH-110, ADR-015). Off: every route answers 404, the
-   * cron and the jobs do nothing and nothing is posted to the provider.
+   * Who has AI visibility (RANKH-110, ADR-015). `off`: every route answers
+   * 404, the cron and the jobs do nothing and nothing is posted to the
+   * provider. `admins`: only projects owned by an instance admin, seen by
+   * instance admins. `everyone`: all projects. A missing or invalid value
+   * means off.
    */
-  "aiVisibility.enabled": { schema: z.boolean(), default: false },
+  "aiVisibility.access": {
+    schema: z.enum(AI_VISIBILITY_ACCESS_TIERS),
+    default: "off",
+  },
+  /**
+   * The AI searches that are asked (ADR-015). One that is switched off is not
+   * posted and not priced; its stored results stay readable.
+   */
+  "aiVisibility.engines": {
+    schema: z
+      .array(z.enum(AI_VISIBILITY_ENGINE_KEYS))
+      .min(1)
+      .refine((keys) => new Set(keys).size === keys.length, {
+        message: "Each AI search may be named once",
+      }),
+    default: ALL_AI_ENGINES,
+  },
 } as const;
 
 export type InstanceSettingKey = keyof typeof INSTANCE_SETTINGS;

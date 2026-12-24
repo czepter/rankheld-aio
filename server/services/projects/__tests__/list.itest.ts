@@ -189,7 +189,9 @@ describeIntegration("listProjectsForUser", () => {
       const [off] = await listProjectsForUser(owner.id, NOW);
       expect(off!.aiVisibility).toBe(false);
 
-      await updateInstanceSettings(owner.id, { "aiVisibility.enabled": true });
+      await updateInstanceSettings(owner.id, {
+        "aiVisibility.access": "everyone",
+      });
       const [on] = await listProjectsForUser(owner.id, NOW);
       expect(on!.aiVisibility).toBe(true);
     });

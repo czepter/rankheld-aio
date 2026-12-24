@@ -1,3 +1,5 @@
+import type { AiVisibilityEngineKey } from "~~/shared/utils/ai-visibility";
+
 import { chatgptEngine } from "./chatgpt";
 import { geminiEngine } from "./gemini";
 import { googleAiModeEngine } from "./google-ai-mode";
@@ -10,12 +12,10 @@ export const AI_ENGINES = {
   chatgpt: chatgptEngine,
   gemini: geminiEngine,
   google_ai_mode: googleAiModeEngine,
-} satisfies Record<string, AiEngine>;
-
-export type AiEngineKey = keyof typeof AI_ENGINES;
+} satisfies Record<AiVisibilityEngineKey, AiEngine>;
 
 export function findAiEngine(key: string): AiEngine | undefined {
   return Object.hasOwn(AI_ENGINES, key)
-    ? AI_ENGINES[key as AiEngineKey]
+    ? AI_ENGINES[key as AiVisibilityEngineKey]
     : undefined;
 }

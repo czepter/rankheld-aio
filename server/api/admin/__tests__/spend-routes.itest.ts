@@ -8,6 +8,7 @@ import {
 } from "#server/db/schema.postgres";
 import { callEndpoint, installNitroGlobals } from "#server/test/endpoint";
 import { makeProject, makeUser } from "#server/test/factories";
+import { updateInstanceSettings } from "#server/services/settings/instance-settings";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
 
 installNitroGlobals();
@@ -100,6 +101,43 @@ describeIntegration("spend settings and limits routes", () => {
     });
   });
 
+  it("refuses an impossible list of AI searches and reads one as all", async () => {
+    await withCleanDb(async () => {
+      await makeAdmin();
+      for (const engines of [
+        [],
+        ["chatgpt", "chatgpt"],
+        ["chatgpt", "bing"],
+        "chatgpt",
+      ]) {
+        await expect(
+          callEndpoint(patchSettings, {
+            method: "PATCH",
+            body: { "aiVisibility.engines": engines },
+          }),
+        ).rejects.toMatchObject({ statusCode: 400 });
+      }
+      await expect(
+        callEndpoint(patchSettings, {
+          method: "PATCH",
+          body: { "aiVisibility.access": "members" },
+        }),
+      ).rejects.toMatchObject({ statusCode: 400 });
+
+      await updateInstanceSettings("admin-1", {
+        "aiVisibility.engines": [],
+        "aiVisibility.access": "members" as never,
+      });
+      expect(await callEndpoint(getSettings)).toMatchObject({
+        values: {
+          "aiVisibility.access": "off",
+          "aiVisibility.engines": ["chatgpt", "gemini", "google_ai_mode"],
+        },
+        invalid: ["aiVisibility.access", "aiVisibility.engines"],
+      });
+    });
+  });
+
   it("returns the defaults, patches a subset and rejects bad input", async () => {
     await withCleanDb(async () => {
       await makeAdmin();
@@ -117,7 +155,8 @@ describeIntegration("spend settings and limits routes", () => {
           "teams.enabled": false,
           "registration.inviteOnly": true,
           "analytics.connectForEveryone": false,
-          "aiVisibility.enabled": false,
+          "aiVisibility.access": "off",
+          "aiVisibility.engines": ["chatgpt", "gemini", "google_ai_mode"],
         },
         invalid: [],
       });

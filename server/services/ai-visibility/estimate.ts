@@ -3,14 +3,14 @@ import type { SpendContext } from "#server/services/provider/spend-guard";
 import { aiVisibilityMonthlyEstimate } from "~~/shared/utils/ai-visibility";
 import type { CostEstimate } from "~~/shared/utils/cost-estimate";
 
-import { AI_ENGINES } from "./engines";
+import type { AiEngine } from "./engines";
 
 /** The monthly cost of the weekly runs with `activeQuestions` active questions. */
-export function estimateFor(activeQuestions: number): CostEstimate {
-  return aiVisibilityMonthlyEstimate({
-    activeQuestions,
-    engines: Object.values(AI_ENGINES),
-  });
+export function estimateFor(
+  activeQuestions: number,
+  engines: readonly AiEngine[],
+): CostEstimate {
+  return aiVisibilityMonthlyEstimate({ activeQuestions, engines });
 }
 
 /** Who would pay, as the spend guard takes it. */

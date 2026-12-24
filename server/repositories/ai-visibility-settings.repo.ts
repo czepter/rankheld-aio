@@ -35,9 +35,11 @@ export async function upsert(
 }
 
 /** Projects the weekly run is for: switched on, confirmed, with a question. */
-export async function listRunnable(): Promise<{ id: number; cuid: string }[]> {
+export async function listRunnable(): Promise<
+  { id: number; cuid: string; userId: string }[]
+> {
   return db
-    .select({ id: projects.id, cuid: projects.cuid })
+    .select({ id: projects.id, cuid: projects.cuid, userId: projects.userId })
     .from(aiVisibilitySettings)
     .innerJoin(projects, eq(projects.id, aiVisibilitySettings.projectId))
     .where(

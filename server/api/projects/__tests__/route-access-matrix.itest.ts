@@ -192,7 +192,7 @@ describeIntegration("project routes: access by role", () => {
       // off; the matrix asks what the roles may do once it is on.
       await updateInstanceSettings(owner, {
         "teams.enabled": true,
-        "aiVisibility.enabled": true,
+        "aiVisibility.access": "everyone",
       });
       const project = await makeProject({ userId: owner, cuid: "ram-project" });
       for (const [userId, role] of [

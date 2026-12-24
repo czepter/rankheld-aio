@@ -20,9 +20,14 @@ import { postDataForSeoTasks } from "#server/workers/lib/serp/dataforseo-tasks";
 import { isoWeekStart } from "~~/shared/utils/ai-visibility";
 import { roundLedgerUsd } from "~~/shared/utils/cost-estimate";
 
-import { AI_ENGINES, type AiEngine } from "./engines";
+import type { AiEngine } from "./engines";
+import { listEnabledAiEngines } from "./engines/enabled";
 import { enqueueAiVisibilityRun } from "./enqueue";
-import { isAiVisibilityEnabled } from "./gate";
+import {
+  getAiVisibilityAccess,
+  hasAiVisibility,
+  ownersWithAiVisibility,
+} from "./gate";
 
 const log = componentLogger("aiVisibility");
 
@@ -37,8 +42,13 @@ export type AiVisibilityRunOutcome =
 export async function fanOutAiVisibilityRuns(
   now: Date = new Date(),
 ): Promise<{ due: number }> {
-  if (!(await isAiVisibilityEnabled())) return { due: 0 };
-  const due = await settingsRepo.listRunnable();
+  if ((await getAiVisibilityAccess()) === "off") return { due: 0 };
+  const runnable = await settingsRepo.listRunnable();
+  const owners = await ownersWithAiVisibility(
+    asSystem("ai-visibility-run"),
+    runnable.map((project) => project.userId),
+  );
+  const due = runnable.filter((project) => owners.has(project.userId));
   for (const project of due) {
     await enqueueAiVisibilityRun(project, "weekly", now);
   }
@@ -165,12 +175,17 @@ export async function runAiVisibility(
   trigger: "weekly" | "initial",
   now: Date = new Date(),
 ): Promise<AiVisibilityRunOutcome> {
-  if (!(await isAiVisibilityEnabled())) return { state: "disabled" };
+  if ((await getAiVisibilityAccess()) === "off") return { state: "disabled" };
+  const system = asSystem("ai-visibility-run");
   const project = await requireProjectAccess(
-    asSystem("ai-visibility-run"),
+    system,
     projectCuid,
     "project.spend",
   );
+  // Asked again here: the owner may have lost the role since the job queued.
+  if (!(await hasAiVisibility(system, project.userId))) {
+    return { state: "disabled" };
+  }
   const run = await runRepo.claim({
     projectId: project.id,
     periodStart: isoWeekStart(now),
@@ -189,7 +204,7 @@ export async function runAiVisibility(
   if (!isDataForSeoConfigured()) return skip(run, "provider_not_configured");
 
   const refused: { engine: AiEngine; scope: SpendScope }[] = [];
-  const engines = Object.values(AI_ENGINES) as AiEngine[];
+  const engines = await listEnabledAiEngines();
   for (const engine of engines) {
     try {
       await postEngine({

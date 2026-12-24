@@ -8,7 +8,6 @@ import {
   listLanguages,
 } from "#server/services/dataforseo/reference-data";
 import { ServiceError } from "#server/services/errors";
-import { requireProjectAccess } from "#server/services/projects/access";
 import { amountsVisibleTo } from "#server/services/spend/amounts-visible";
 import { isSystemContext } from "#server/services/context";
 import { checkSpend } from "#server/services/spend/check";
@@ -39,10 +38,10 @@ import {
 } from "~~/shared/utils/serp-tracking-defaults";
 
 import { requireCostConsent } from "./consent";
-import { AI_ENGINES } from "./engines";
+import { listEnabledAiEngines } from "./engines/enabled";
 import { enqueueAiVisibilityRun } from "./enqueue";
 import { estimateFor, spendContextOf } from "./estimate";
-import { assertAiVisibilityEnabled } from "./gate";
+import { requireAiVisibilityProject } from "./gate";
 
 const log = componentLogger("aiVisibility");
 
@@ -74,14 +73,15 @@ async function view(
 ): Promise<AiVisibilitySettingsViewDto> {
   const activeQuestions = await questionRepo.countActive(projectId);
   const visible = await amountsVisibleTo(actor);
+  const engines = await listEnabledAiEngines();
   return {
     settings: toDto(row),
-    engines: Object.keys(AI_ENGINES),
+    engines: engines.map((engine) => engine.key),
     activeQuestions,
     maxActiveQuestions: AI_VISIBILITY_MAX_ACTIVE_QUESTIONS,
-    estimate: hideEstimate(estimateFor(activeQuestions), visible),
+    estimate: hideEstimate(estimateFor(activeQuestions, engines), visible),
     maxEstimate: hideEstimate(
-      estimateFor(AI_VISIBILITY_MAX_ACTIVE_QUESTIONS),
+      estimateFor(AI_VISIBILITY_MAX_ACTIVE_QUESTIONS, engines),
       visible,
     ),
   };
@@ -91,8 +91,7 @@ export async function getAiVisibilitySettings(
   actor: Actor,
   projectCuid: string,
 ): Promise<AiVisibilitySettingsViewDto> {
-  await assertAiVisibilityEnabled();
-  const project = await requireProjectAccess(
+  const project = await requireAiVisibilityProject(
     actor,
     projectCuid,
     "project.read",
@@ -127,8 +126,8 @@ async function costPreview(
   activeQuestions: number,
 ): Promise<AiVisibilityCostPreviewDto> {
   const visible = await amountsVisibleTo(actor);
-  const engines = Object.values(AI_ENGINES);
-  const perMonth = estimateFor(activeQuestions);
+  const engines = await listEnabledAiEngines();
+  const perMonth = estimateFor(activeQuestions, engines);
   // What the project's owner may see of its month; hidden amounts stay null.
   const spend =
     visible && !isSystemContext(actor)
@@ -137,7 +136,7 @@ async function costPreview(
   const limit = spend?.monthLimitUsd ?? null;
   return {
     activeQuestions,
-    engines: Object.keys(AI_ENGINES),
+    engines: engines.map((engine) => engine.key),
     perRun: hideEstimate(
       aiVisibilityRunEstimate({ activeQuestions, engines }),
       visible,
@@ -160,8 +159,7 @@ export async function getAiVisibilityCostPreview(
   projectCuid: string,
   activeQuestions: number,
 ): Promise<AiVisibilityCostPreviewDto> {
-  await assertAiVisibilityEnabled();
-  const project = await requireProjectAccess(
+  const project = await requireAiVisibilityProject(
     actor,
     projectCuid,
     "project.read",
@@ -213,8 +211,7 @@ export async function saveAiVisibilitySettings(
   projectCuid: string,
   input: AiVisibilitySettingsInput,
 ): Promise<AiVisibilitySettingsViewDto> {
-  await assertAiVisibilityEnabled();
-  const project = await requireProjectAccess(
+  const project = await requireAiVisibilityProject(
     actor,
     projectCuid,
     "project.spend",
@@ -232,7 +229,10 @@ export async function saveAiVisibilitySettings(
   // worst case of the active questions, and it must fit the limits.
   const switchingOn = input.enabled && !stored?.enabled;
   if (switchingOn) {
-    const estimate = estimateFor(await questionRepo.countActive(project.id));
+    const estimate = estimateFor(
+      await questionRepo.countActive(project.id),
+      await listEnabledAiEngines(),
+    );
     const ceiling = await requireCostConsent(
       actor,
       input,

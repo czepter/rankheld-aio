@@ -6,7 +6,6 @@ import * as settingsRepo from "#server/repositories/ai-visibility-settings.repo"
 import { inTransaction } from "#server/repositories/transaction.repo";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
-import { requireProjectAccess } from "#server/services/projects/access";
 import type {
   AiVisibilityCostConsent,
   AiVisibilityQuestionBody,
@@ -21,8 +20,9 @@ import {
 } from "~~/shared/utils/ai-visibility";
 
 import { requireCostConsent } from "./consent";
+import { listEnabledAiEngines } from "./engines/enabled";
 import { estimateFor } from "./estimate";
-import { assertAiVisibilityEnabled } from "./gate";
+import { requireAiVisibilityProject } from "./gate";
 import { toResultDto } from "./results";
 import { sanitizeSources, sanitizeText } from "./sanitize";
 
@@ -82,7 +82,7 @@ async function requireQuestionConsent(
   await requireCostConsent(
     actor,
     input,
-    estimateFor(1),
+    estimateFor(1, await listEnabledAiEngines()),
     "The monthly cost of the question must be confirmed",
   );
 }
@@ -102,8 +102,7 @@ export async function listAiVisibilityQuestions(
   actor: Actor,
   projectCuid: string,
 ): Promise<AiVisibilityQuestionDto[]> {
-  await assertAiVisibilityEnabled();
-  const project = await requireProjectAccess(
+  const project = await requireAiVisibilityProject(
     actor,
     projectCuid,
     "project.read",
@@ -116,9 +115,8 @@ export async function createAiVisibilityQuestion(
   projectCuid: string,
   input: AiVisibilityQuestionBody,
 ): Promise<AiVisibilityQuestionDto> {
-  await assertAiVisibilityEnabled();
   // An active question is asked, and paid, every week.
-  const project = await requireProjectAccess(
+  const project = await requireAiVisibilityProject(
     actor,
     projectCuid,
     "project.spend",
@@ -146,8 +144,7 @@ export async function updateAiVisibilityQuestion(
   questionCuid: string,
   input: AiVisibilityQuestionPatch,
 ): Promise<AiVisibilityQuestionDto> {
-  await assertAiVisibilityEnabled();
-  const project = await requireProjectAccess(
+  const project = await requireAiVisibilityProject(
     actor,
     projectCuid,
     input.state === "active" ? "project.spend" : "project.write",
@@ -182,8 +179,7 @@ export async function deleteAiVisibilityQuestion(
   projectCuid: string,
   questionCuid: string,
 ): Promise<{ deleted: true }> {
-  await assertAiVisibilityEnabled();
-  const project = await requireProjectAccess(
+  const project = await requireAiVisibilityProject(
     actor,
     projectCuid,
     "project.write",
@@ -199,8 +195,7 @@ export async function getAiVisibilityQuestion(
   projectCuid: string,
   questionCuid: string,
 ): Promise<AiVisibilityQuestionDetailDto> {
-  await assertAiVisibilityEnabled();
-  const project = await requireProjectAccess(
+  const project = await requireAiVisibilityProject(
     actor,
     projectCuid,
     "project.read",

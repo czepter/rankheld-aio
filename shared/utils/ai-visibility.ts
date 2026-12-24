@@ -3,6 +3,25 @@ import { roundLedgerUsd, type CostEstimate } from "./cost-estimate";
 
 /** Limits and pure rules of the AI visibility feature (RANKH-110, ADR-015). */
 
+/**
+ * The AI searches that are built. The engine registry and the instance setting
+ * `aiVisibility.engines` are both typed on this list.
+ */
+export const AI_VISIBILITY_ENGINE_KEYS = [
+  "chatgpt",
+  "gemini",
+  "google_ai_mode",
+] as const;
+export type AiVisibilityEngineKey = (typeof AI_VISIBILITY_ENGINE_KEYS)[number];
+
+/** Who the feature exists for (`aiVisibility.access`). */
+export const AI_VISIBILITY_ACCESS_TIERS = [
+  "off",
+  "admins",
+  "everyone",
+] as const;
+export type AiVisibilityAccess = (typeof AI_VISIBILITY_ACCESS_TIERS)[number];
+
 /** Questions of one project that are asked every week. */
 export const AI_VISIBILITY_MAX_ACTIVE_QUESTIONS = 10;
 export const AI_VISIBILITY_MIN_QUESTION_LENGTH = 3;
