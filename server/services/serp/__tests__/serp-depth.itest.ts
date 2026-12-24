@@ -38,6 +38,8 @@ import { describeIntegration, withCleanDb } from "#server/test/harness";
 import { queues } from "#server/workers/queues";
 import { serpTaskUsd } from "~~/shared/utils/serp-cost-estimate";
 import { INVITATION_SERP_DEPTH } from "~~/shared/utils/serp-depth";
+import { keywordView, rankBucketRows } from "~/utils/serp-section";
+import de from "../../../../i18n/locales/de";
 
 const enqueueMock = vi.hoisted(() => vi.fn());
 vi.mock("#server/workers/lib/serp/dataforseo", async (importOriginal) => ({
@@ -63,6 +65,19 @@ const { getProjectSerpLatestDayBreakdown, getProjectSerpTrend } =
   await import("../trend");
 const { estimateAddKeywords } = await import("../cost-estimate");
 const { ownPositionRows } = await import("../own-positions");
+const { loadRankStates } =
+  await import("#server/services/recommendations/rank-states");
+const { evaluateRules } =
+  await import("#server/services/recommendations/rules");
+
+const noPages = {
+  count: 0,
+  clicks: 0,
+  clientErrors: 0,
+  serverErrors: 0,
+  exampleUrl: null,
+  exampleClicks: null,
+};
 
 const price = (depth: number) => serpTaskUsd({ depth, hasOperator: false });
 const day = (offset: number) =>
@@ -442,6 +457,77 @@ describeIntegration("SERP depth per account: what a project sees", () => {
       });
     },
   );
+
+  it("RANKH-134: an old 45 measured at 50 is past today's depth of 30 in every label", async () => {
+    await withCleanDb(async () => {
+      const a = await account(50);
+      const { unit } = await unitFor([a.project.id]);
+      await storedDay(unit.id, day(-2), 50, serp(50, [5]));
+      await storedDay(unit.id, day(-1), 50, serp(50, [45]));
+      await setDepth(a.owner.id, 30);
+      const projectId = a.project.id;
+
+      // The keyword list: no position, so not in the step "11–30".
+      const [dto] = await listTrackedKeywordDtos(projectId, "own.de");
+      expect(dto!.position).toBeNull();
+      expect(keywordView("top100", 30)!.matches(dto!)).toBe(false);
+
+      // The day's positions: in the row that names the depth, not lost.
+      const breakdown = await getProjectSerpLatestDayBreakdown(
+        projectId,
+        "own.de",
+        day(-7),
+        day(-1),
+      );
+      const t = (key: string, named: Record<string, string | number> = {}) =>
+        (
+          key
+            .split(".")
+            .reduce<unknown>(
+              (node, part) => (node as Record<string, unknown>)?.[part],
+              de,
+            ) as string
+        ).replace(/\{(\w+)\}/g, (_, name: string) => String(named[name]));
+      const rows = rankBucketRows(t, breakdown.rankBuckets, 30);
+      expect(rows.at(-1)).toMatchObject({
+        label: "nicht in den Top 30 oder an dem Tag nicht gemessen",
+        count: 1,
+      });
+      expect(rows.map((row) => row.label)).not.toContain("51 – 100");
+      expect(rows.reduce((sum, row) => sum + row.count, 0)).toBe(1);
+
+      // The distribution's step past 10 does not count it.
+      const [point] = await getProjectSerpTrend(
+        projectId,
+        "own.de",
+        day(-1),
+        day(-1),
+      );
+      expect(point!.rankingCount).toBe(0);
+
+      // The recommendation names the depth the list was checked to.
+      const states = await loadRankStates(projectId, "own.de", new Date());
+      expect(states[0]).toMatchObject({
+        rank: null,
+        previousRank: 5,
+        rankKnown: true,
+        checkedDepth: 30,
+      });
+      const rule = evaluateRules({
+        hasClicks: false,
+        httpErrors: noPages,
+        noindexWithTraffic: noPages,
+        canonicalElsewhere: noPages,
+        rankStates: states,
+        measurementDepth: 30,
+        auditCritical: null,
+        notInSitemap: { count: 0, exampleUrl: null },
+        queriesWithoutTarget: { count: 0, example: null },
+        untrackedTopQueries: [],
+      }).fix.find((entry) => entry.key === "fix-left-top-10");
+      expect(rule!.params).toMatchObject({ from: 5, to: "30+" });
+    });
+  });
 
   it("cuts the own URLs of a stored position to the depth", async () => {
     await withCleanDb(async () => {

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { CompetitorBoard } from "~~/server/services/serp/competitor-board";
-import type { SerpRankBuckets } from "~~/shared/types/serp-rankings";
 import type { SerpBlockOverview } from "~~/shared/types/serp-blocks";
 import { SERP_BLOCKS, type SerpBlock } from "~~/shared/utils/serp-blocks";
 import { toIsoDay } from "~/utils/iso-day";
@@ -13,9 +12,11 @@ import { displayDomain } from "~/utils/prototype-format";
 import { formatShortDay, RH_SERIES_COLOR } from "~/utils/rh-chart";
 import { combineStates, sectionState } from "~/utils/section-state";
 import {
-  DISTRIBUTION_SERIES,
   distributionBars,
+  distributionSeries,
+  distributionStepLabel,
   formatVisibility,
+  rankBucketRows,
   serpDayKpis,
   serpExtraKpis,
   serpFeatureRows,
@@ -176,8 +177,18 @@ const kpis = computed(() =>
 
 /* ── Ranking distribution ──────────────────────────────────────────────── */
 
+/** The depth the project measures at: no label names a position past it. */
+const depth = computed(() => trendRequest.data.value.measurementDepth);
+const steps = computed(() =>
+  distributionSeries(depth.value).map((series) => ({
+    ...series,
+    label: distributionStepLabel(translate, series.key, depth.value),
+  })),
+);
 const weeks = computed(() => weeklyDistribution(trend.value));
-const bars = computed(() => distributionBars(translate, weeks.value));
+const bars = computed(() =>
+  distributionBars(translate, weeks.value, depth.value),
+);
 /** The legend counts the newest bar that is drawn, and names its day. */
 const newestBar = computed(() => weeks.value.findLast((week) => week.values));
 const weekRows = computed(() => [...weeks.value].reverse());
@@ -185,15 +196,11 @@ const weekRows = computed(() => [...weeks.value].reverse());
 const countText = (value: number | null | undefined) =>
   value?.toLocaleString("de-DE") ?? "—";
 
-const BUCKET_KEYS: Array<keyof SerpRankBuckets> = [
-  "top1",
-  "top2to3",
-  "top4to10",
-  "top11to20",
-  "top21to50",
-  "top51to100",
-  "unranked",
-];
+const bucketRows = computed(() =>
+  latestDay.value?.measuredOn
+    ? rankBucketRows(translate, latestDay.value.rankBuckets, depth.value)
+    : [],
+);
 
 const longDay = new Intl.DateTimeFormat("de-DE", {
   day: "2-digit",
@@ -408,7 +415,7 @@ const moverPath = (id: string) =>
           <template #chart>
             <RhStackedBarChart
               :categories="bars"
-              :series="DISTRIBUTION_SERIES"
+              :series="steps"
               :summary="t('serp.overview.distribution.summary')"
             />
           </template>
@@ -422,11 +429,11 @@ const moverPath = (id: string) =>
                     {{ t("serp.overview.distribution.columns.measured") }}
                   </th>
                   <th
-                    v-for="series in DISTRIBUTION_SERIES"
+                    v-for="series in steps"
                     :key="series.key"
                     class="text-right"
                   >
-                    {{ t(`serp.overview.distribution.steps.${series.key}`) }}
+                    {{ series.label }}
                   </th>
                 </tr>
               </thead>
@@ -440,7 +447,7 @@ const moverPath = (id: string) =>
                   <td>{{ week.day ? formatShortDay(week.day) : "—" }}</td>
                   <td class="text-right">{{ countText(week.measured) }}</td>
                   <td
-                    v-for="(series, index) in DISTRIBUTION_SERIES"
+                    v-for="(series, index) in steps"
                     :key="series.key"
                     class="text-right"
                   >
@@ -468,12 +475,12 @@ const moverPath = (id: string) =>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="bucket in BUCKET_KEYS" :key="bucket">
+                <tr v-for="bucket in bucketRows" :key="bucket.key">
                   <td class="!whitespace-normal">
-                    {{ t(`serp.overview.buckets.${bucket}`) }}
+                    {{ bucket.label }}
                   </td>
                   <td class="text-right">
-                    {{ countText(latestDay.rankBuckets[bucket]) }}
+                    {{ countText(bucket.count) }}
                   </td>
                 </tr>
               </tbody>
@@ -487,7 +494,7 @@ const moverPath = (id: string) =>
                 data-legend
               >
                 <NuxtLink
-                  v-for="(series, index) in DISTRIBUTION_SERIES"
+                  v-for="(series, index) in steps"
                   :key="series.key"
                   :to="viewPath(series.key)"
                   class="inline-flex items-center gap-[7px] text-fg-2 no-underline hover:underline"
@@ -499,7 +506,7 @@ const moverPath = (id: string) =>
                   />
                   {{
                     t("serp.overview.distribution.legend", {
-                      step: t(`serp.overview.distribution.steps.${series.key}`),
+                      step: series.label,
                       count: countText(newestBar.values![index]),
                     })
                   }}

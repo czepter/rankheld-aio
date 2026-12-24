@@ -12,9 +12,11 @@ import type {
   SerpComparisonDeltas,
   SerpFeatureFlag,
   SerpLatestDayBreakdown,
+  SerpRankBuckets,
   SerpTrendPoint,
   TrackedKeywordDto,
 } from "~~/shared/types/serp-rankings";
+import { rangeWithinDepth } from "~~/shared/utils/serp-depth";
 import type { SerpKpiCard } from "~/composables/useSerpKpiCards";
 import { shiftIsoDay } from "./iso-day";
 import { displayProjectRelativeUrl } from "./prototype-format";
@@ -72,7 +74,7 @@ export function isoWeekNumber(date: string) {
   return Math.floor(days / 7) + 1;
 }
 
-export const DISTRIBUTION_SERIES: Array<{
+const DISTRIBUTION_SERIES: Array<{
   key: "top3" | "top10" | "top100";
   color: RhSeriesColor;
 }> = [
@@ -80,6 +82,17 @@ export const DISTRIBUTION_SERIES: Array<{
   { key: "top10", color: "blue2" },
   { key: "top100", color: "blue3" },
 ];
+
+/**
+ * The steps of the distribution chart for the depth the project measures at
+ * (RANKH-134): "11–{depth}" only when the depth reaches past 10. Positions
+ * below the depth never reach this chart: the reads cut them to the depth
+ * (RANKH-106), so they count as not found, as on a shared page.
+ */
+export const distributionSeries = (depth: number) =>
+  DISTRIBUTION_SERIES.filter(
+    (series) => series.key !== "top100" || rangeWithinDepth(11, 100, depth),
+  );
 
 /**
  * One entry per ISO week from the first to the last measured one. A week shows
@@ -130,24 +143,100 @@ export function weeklyDistribution(trend: readonly SerpTrendPoint[]) {
 
 export type DistributionWeek = ReturnType<typeof weeklyDistribution>[number];
 
-export function distributionBars(t: Translate, weeks: DistributionWeek[]) {
+export function distributionBars(
+  t: Translate,
+  weeks: DistributionWeek[],
+  depth: number,
+) {
+  const steps = distributionSeries(depth).length;
   return weeks.map((week) => {
     const label = t(t_("distribution.week"), { week: week.week });
+    const values = week.values?.slice(0, steps) ?? null;
     return {
       key: week.start,
       label,
-      text: week.values
-        ? t(t_("distribution.barText"), {
-            week: label,
-            date: formatShortDay(week.day!),
-            top3: count(week.values[0]!),
-            top10: count(week.values[1]!),
-            top100: count(week.values[2]!),
-          })
+      text: values
+        ? t(
+            t_(
+              steps === 3
+                ? "distribution.barText"
+                : "distribution.barTextTop10",
+            ),
+            {
+              week: label,
+              date: formatShortDay(week.day!),
+              top3: count(values[0]!),
+              top10: count(values[1]!),
+              top100: count(values[2] ?? 0),
+              depth,
+            },
+          )
         : t(t_("distribution.gapText"), { week: label }),
-      values: week.values,
+      values,
     };
   });
+}
+
+/** A step's name in the legend and the table: "11–30" at depth 30. */
+export const distributionStepLabel = (
+  t: Translate,
+  key: (typeof DISTRIBUTION_SERIES)[number]["key"],
+  depth: number,
+) => t(t_(`distribution.steps.${key}`), { depth });
+
+/* ── Positions of the newest complete day ──────────────────────────────── */
+
+const RANK_BUCKETS: Array<{
+  key: Exclude<keyof SerpRankBuckets, "unranked">;
+  from: number;
+  to: number;
+}> = [
+  { key: "top1", from: 1, to: 1 },
+  { key: "top2to3", from: 2, to: 3 },
+  { key: "top4to10", from: 4, to: 10 },
+  { key: "top11to20", from: 11, to: 20 },
+  { key: "top21to50", from: 21, to: 50 },
+  { key: "top51to100", from: 51, to: 100 },
+];
+
+/**
+ * The rows of the day's position table as far as the depth reaches
+ * (RANKH-134): at depth 30 "21 – 30" and no "51 – 100". The reads already cut
+ * positions below the depth to "not found" (RANKH-106); should a count for a
+ * range past the depth arrive all the same, it is added to the last row, which
+ * names the depth, rather than dropped.
+ */
+export function rankBucketRows(
+  t: Translate,
+  buckets: SerpRankBuckets,
+  depth: number,
+) {
+  let past = 0;
+  const rows = RANK_BUCKETS.flatMap(({ key, from, to }) => {
+    const range = rangeWithinDepth(from, to, depth);
+    if (!range) {
+      past += buckets[key];
+      return [];
+    }
+    return [
+      {
+        key,
+        label:
+          range.from === range.to
+            ? t(t_("buckets.single"), { from: range.from })
+            : t(t_("buckets.range"), range),
+        count: buckets[key],
+      },
+    ];
+  });
+  return [
+    ...rows,
+    {
+      key: "unranked",
+      label: t(t_("buckets.unranked"), { depth }),
+      count: buckets.unranked + past,
+    },
+  ];
 }
 
 /* ── KPI strip ─────────────────────────────────────────────────────────── */
@@ -421,7 +510,7 @@ type KeywordView = {
   sort?: (a: TrackedKeywordDto, b: TrackedKeywordDto) => number;
 };
 
-/** One step of the distribution chart: 1–3, 4–10 or 11–100. */
+/** One step of the distribution chart: 1–3, 4–10 or 11 and below. */
 const rankBand = (min: number, max: number) => (keyword: TrackedKeywordDto) =>
   keyword.position !== null &&
   keyword.position >= min &&
@@ -429,11 +518,13 @@ const rankBand = (min: number, max: number) => (keyword: TrackedKeywordDto) =>
 
 /* The first three are the steps of the distribution chart, then what left the
    top 10 (linked from "Maßnahmen"), then the winners and losers; each matches
-   what its figure counts. */
+   what its figure counts. The third step counts every ranking keyword past
+   10 (`rankingCount - top10`), so its view has no end either: the positions
+   reach no further than the depth, which its label names. */
 const KEYWORD_VIEWS: KeywordView[] = [
   { key: "top3", matches: rankBand(1, 3) },
   { key: "top10", matches: rankBand(4, 10) },
-  { key: "top100", matches: rankBand(11, 100) },
+  { key: "top100", matches: rankBand(11, Infinity) },
   {
     key: "leftTop10",
     matches: (keyword) =>
@@ -458,9 +549,16 @@ const KEYWORD_VIEWS: KeywordView[] = [
   },
 ];
 
-/** What a `?view=` value of the keyword list stands for, or null. */
-export const keywordView = (value: unknown) =>
-  KEYWORD_VIEWS.find((view) => view.key === value) ?? null;
+/**
+ * What a `?view=` value of the keyword list stands for, or null. "top100" is
+ * the step "11–{depth}", which a depth of 10 does not have.
+ */
+export const keywordView = (value: unknown, depth: number) =>
+  KEYWORD_VIEWS.find(
+    (view) =>
+      view.key === value &&
+      (view.key !== "top100" || rangeWithinDepth(11, 100, depth) !== null),
+  ) ?? null;
 
 /* ── Further figures: a second, compact strip ──────────────────────────── */
 

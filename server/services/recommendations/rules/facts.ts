@@ -24,7 +24,14 @@ export type RuleFacts = {
     previousRank: number | null;
     /** False when the newest list ended early without the own page. */
     rankKnown: boolean;
+    /**
+     * How deep the newest list was checked; null or absent when that day
+     * recorded no depth (then `measurementDepth` applies).
+     */
+    checkedDepth?: number | null;
   }>;
+  /** The depth the project's account measures at (`serpDepthOfProject`). */
+  measurementDepth: number;
   auditCritical: {
     runCuid: string;
     count: number;

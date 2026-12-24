@@ -104,7 +104,7 @@ describe("SERP Übersicht", () => {
   it("labels the rank distribution and features with the day they were measured", () => {
     const page = source();
 
-    expect(page).toContain("latestDay.rankBuckets");
+    expect(page).toContain("latestDay.value.rankBuckets");
     expect(page).toContain("rankBucketsAsOf");
     expect(page).toContain("latestDay.value.measuredOn");
     expect(page).toContain("serp.overview.featuresAsOf");

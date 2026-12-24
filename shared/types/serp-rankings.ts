@@ -187,6 +187,8 @@ export type TrackedKeywordDto = {
 
 export type TrackedKeywordListResponse = {
   keywords: TrackedKeywordDto[];
+  /** The depth the project measures at: "Rang 11–{measurementDepth}". */
+  measurementDepth: number;
 };
 
 export type CreateTrackedKeywordsRequest = {
@@ -496,6 +498,8 @@ export type SerpTrendResponse = {
    * rather than presenting it as part of the selected period.
    */
   latestDay: SerpLatestDayBreakdown;
+  /** The depth the project measures at; the labels name no position past it. */
+  measurementDepth: number;
 };
 
 /** One tracked competitor paired with its position on a single keyword's SERP. */
