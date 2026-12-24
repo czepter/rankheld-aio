@@ -4,7 +4,7 @@ import {
   loadProjectPropertyIds,
   toMatcherRules,
 } from "#server/services/groups/keyword-group-shared";
-import { requireProjectAccessForEvent } from "#server/services/projects/access";
+import { requireProjectAccessForEvent } from "#server/utils/project-access-event";
 import { buildKeywordGroupSuggestions } from "~~/shared/utils/keyword-group-suggestions";
 import { getProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import type { KeywordGroupSuggestionsResponse } from "~~/shared/types/keyword-groups";

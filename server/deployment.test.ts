@@ -70,3 +70,47 @@ describe("Browserless deployment image", () => {
     },
   );
 });
+
+/* The `environment` of one service, in either compose syntax, read as text:
+   no YAML parser is a dependency of this project. */
+function serviceEnvironment(compose: string, service: string) {
+  const block =
+    compose.split(`\n  ${service}:\n`)[1]?.split(/\n {0,2}(?=\S)/)[0] ?? "";
+  const environment =
+    block.split("\n    environment:\n")[1]?.split(/\n {0,4}(?=\S)/)[0] ?? "";
+  return Object.fromEntries(
+    [...environment.matchAll(/^ {6}(?:- )?([A-Z0-9_]+)(?:=|: )(.*)$/gm)].map(
+      (match) => [match[1]!, match[2]!],
+    ),
+  );
+}
+
+describe("worker environment", () => {
+  const mailVariables = [
+    "NUXT_SMTP_HOST",
+    "NUXT_SMTP_PORT",
+    "NUXT_SMTP_USER",
+    "NUXT_SMTP_PASS",
+    "NUXT_SMTP_SECURE",
+    "NUXT_MAIL_FROM",
+  ];
+
+  // The worker sends mails too, the ranking alerts among them. Without these
+  // it falls back to a Mailpit on localhost, which no production container has.
+  it.each(["docker-compose.coolify.yml", "docker-compose.prod.yml"])(
+    "%s gives the worker the app's mail settings and no session secret",
+    (composeFile) => {
+      const compose = readFileSync(composeFile, "utf8");
+      const app = serviceEnvironment(compose, "app");
+      const worker = serviceEnvironment(compose, "worker");
+
+      for (const name of mailVariables) {
+        expect(app[name], `app ${name}`).toBeDefined();
+        expect(worker[name], `worker ${name}`).toBe(app[name]);
+      }
+      expect(app.BETTER_AUTH_SECRET).toBeDefined();
+      expect(worker.DATABASE_URL).toBeDefined();
+      expect(worker).not.toHaveProperty("BETTER_AUTH_SECRET");
+    },
+  );
+});

@@ -137,6 +137,12 @@ services:
       GSC_TOKEN_ENC_KEY: ${GSC_TOKEN_ENC_KEY:?GSC_TOKEN_ENC_KEY is required}
       BING_CLIENT_ID: ${BING_CLIENT_ID:-}
       BING_CLIENT_SECRET: ${BING_CLIENT_SECRET:-}
+      NUXT_SMTP_HOST: ${NUXT_SMTP_HOST:?NUXT_SMTP_HOST is required}
+      NUXT_SMTP_PORT: ${NUXT_SMTP_PORT:?NUXT_SMTP_PORT is required}
+      NUXT_SMTP_USER: ${NUXT_SMTP_USER:?NUXT_SMTP_USER is required}
+      NUXT_SMTP_PASS: ${NUXT_SMTP_PASS:?NUXT_SMTP_PASS is required}
+      NUXT_SMTP_SECURE: ${NUXT_SMTP_SECURE:?NUXT_SMTP_SECURE is required}
+      NUXT_MAIL_FROM: ${NUXT_MAIL_FROM:?NUXT_MAIL_FROM is required}
     # The worker serves no HTTP, so it checks its own heartbeat file, written
     # every 15s by the same timer that publishes worker liveness to Redis
     # (server/services/health/worker-heartbeat.ts). Deliberately local: a
