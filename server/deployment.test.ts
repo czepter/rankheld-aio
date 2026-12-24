@@ -13,7 +13,6 @@ const composeFiles = [
 
 describe("production Docker runtime", () => {
   it("can run database migrations from inside the final image", () => {
-    expect(runtimeStage).toContain("RUN corepack enable");
     expect(runtimeStage).toMatch(
       /COPY --from=build \/app\/package\.json \.\/package\.json/,
     );
@@ -24,8 +23,22 @@ describe("production Docker runtime", () => {
       /COPY --from=build \/app\/server\/db\/migrations\/postgres \.\/server\/db\/migrations\/postgres/,
     );
     expect(runtimeStage).toContain(
-      'CMD ["sh", "-c", "pnpm run db:migrate && exec node .output/server/index.mjs"]',
+      'CMD ["sh", "-c", "node_modules/.bin/tsx server/db/migrate.ts && exec node .output/server/index.mjs"]',
     );
+  });
+
+  // Corepack fetches pnpm from registry.npmjs.org for the `node` user on the
+  // first call in every new container, so a start that needs pnpm fails
+  // wherever the registry is unreachable (RANKH-124).
+  it("starts without a package manager", () => {
+    const instructions = runtimeStage
+      .split("\n")
+      .filter((line) => /^(RUN|CMD|ENTRYPOINT|HEALTHCHECK)\b/.test(line));
+
+    expect(instructions.length).toBeGreaterThan(0);
+    for (const line of instructions) {
+      expect(line).not.toMatch(/\b(pnpm|corepack|npx|npm)\b/);
+    }
   });
 });
 
