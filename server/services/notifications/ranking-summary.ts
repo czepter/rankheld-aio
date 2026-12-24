@@ -102,33 +102,48 @@ export async function loadSummaryWeeks(
 
   // Rows arrive ordered by date, so the last write per window wins — that is
   // the week's closing rank, not an average. A keyword measured on Wednesday
-  // and not again keeps Wednesday's rank rather than dropping out.
-  const currentRank = new Map<number, number | null>();
-  const previousRank = new Map<number, number | null>();
+  // and not again keeps Wednesday's rank rather than dropping out. A carried
+  // rank stands for the week, but only a measurement made in it is compared.
+  type Closing = { rank: number | null; measured: boolean };
+  const currentRank = new Map<number, Closing>();
+  const previousRank = new Map<number, Closing>();
   for (const row of positions.rows) {
     const rank = row.own.rank;
     // Only complete days; a short list carried into one says nothing.
     if (!days.has(row.date) || !isPositionKnown(rank, coverage(row))) continue;
     if (row.date >= current.startDate && row.date <= current.endDate) {
-      currentRank.set(row.serpKeywordId, rank);
+      const measured = row.measuredOn >= current.startDate;
+      currentRank.set(row.serpKeywordId, { rank, measured });
     } else if (row.date >= previous.startDate && row.date <= previous.endDate) {
-      previousRank.set(row.serpKeywordId, rank);
+      const measured = row.measuredOn >= previous.startDate;
+      previousRank.set(row.serpKeywordId, { rank, measured });
     }
   }
 
-  // `has` rather than `?? null`: a unit with no row in a week was not
-  // measured, which is different from a row without the project's domain
-  // (unranked). summarizeWeek keeps the two apart.
+  // The flags rather than `?? null`: a unit not measured in a week is
+  // different from a row without the project's domain (unranked).
+  // summarizeWeek keeps the two apart.
   const rows = keywordRows.map((unit) => {
-    const position = currentRank.get(unit.id) ?? null;
-    const before = previousRank.get(unit.id) ?? null;
+    const now = currentRank.get(unit.id);
+    const then = previousRank.get(unit.id);
+    const position = now?.rank ?? null;
+    const before = then?.rank ?? null;
+    const measuredCurrent = now?.measured ?? false;
+    const measuredPrevious = then?.measured ?? false;
     return {
       keyword: unit.keyword,
       position,
       previousPosition: before,
-      measuredCurrent: currentRank.has(unit.id),
-      measuredPrevious: previousRank.has(unit.id),
-      change: position !== null && before !== null ? before - position : null,
+      measuredCurrent,
+      measuredPrevious,
+      standsCurrent: now !== undefined,
+      change:
+        measuredCurrent &&
+        measuredPrevious &&
+        position !== null &&
+        before !== null
+          ? before - position
+          : null,
       searchVolume:
         volumeByKey.get(
           `${unit.normalizedKeyword}:${unit.locationCode}:${unit.languageCode}`,

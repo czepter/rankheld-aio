@@ -83,7 +83,14 @@ export async function getProjectSerpLatestDayBreakdown(
   domain: string,
   startDate: string,
   endDate: string,
-  { measuredOnly = false }: { measuredOnly?: boolean } = {},
+  {
+    measuredOnly = false,
+    trend: known,
+  }: {
+    measuredOnly?: boolean;
+    /** The same window's daily trend, where the caller builds it anyway. */
+    trend?: SerpTrendPoint[] | Promise<SerpTrendPoint[]>;
+  } = {},
 ): Promise<SerpLatestDayBreakdown> {
   const tracked =
     await trackedKeywordRepo.listActiveSerpKeywordIdsByProject(projectId);
@@ -92,7 +99,8 @@ export async function getProjectSerpLatestDayBreakdown(
   const trend =
     serpKeywordIds.length === 0
       ? []
-      : await getProjectSerpTrend(projectId, domain, startDate, endDate);
+      : await (known ??
+          getProjectSerpTrend(projectId, domain, startDate, endDate));
   const day = lastCompleteDay(trend, isCompleteTrendDay);
   if (!day) {
     return {
@@ -337,7 +345,8 @@ export async function loadCarriedPositions(
   return {
     serpKeywordIds,
     ...carryForwardRankings({
-      rows,
+      // A carried copy keeps the day its result was measured on.
+      rows: rows.map((row) => ({ ...row, measuredOn: row.date })),
       measurements,
       units,
       frequencyChanges,

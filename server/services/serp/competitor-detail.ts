@@ -295,9 +295,13 @@ export async function buildCompetitorDetail(
     filters.startDate,
     SERP_CARRY_LOOKBACK_DAYS,
   );
+  const comparisonLookbackStart = subtractDaysIso(
+    comparisonRange.startDate,
+    SERP_CARRY_LOOKBACK_DAYS,
+  );
   const [
     carryRows,
-    comparisonRows,
+    comparisonCarryRows,
     frequencyChanges,
     { coverage, measurements },
     { coverage: comparisonCoverage, measurements: comparisonMeasurements },
@@ -310,19 +314,28 @@ export async function buildCompetitorDetail(
     ),
     serpRankingRepo.listDateItemsBySerpKeywordIdsInRange(
       serpKeywordIds,
-      comparisonRange.startDate,
+      comparisonLookbackStart,
       comparisonRange.endDate,
       projectId,
     ),
-    serpKeywordFrequencyChangeRepo.listSince(serpKeywordIds, filters.startDate),
+    // From the comparison window on: its carried days need the switches too.
+    serpKeywordFrequencyChangeRepo.listSince(
+      serpKeywordIds,
+      comparisonRange.startDate,
+    ),
     loadCoverage(projectId, serpKeywordIds, lookbackStart, filters.endDate),
     loadCoverage(
       projectId,
       serpKeywordIds,
-      comparisonRange.startDate,
+      comparisonLookbackStart,
       comparisonRange.endDate,
     ),
   ]);
+  const comparisonRows = comparisonCarryRows.filter(
+    (row) =>
+      row.date >= comparisonRange.startDate &&
+      row.date <= comparisonRange.endDate,
+  );
   const rows = carryRows.filter(
     (row) => row.date >= filters.startDate && row.date <= filters.endDate,
   );
@@ -349,7 +362,7 @@ export async function buildCompetitorDetail(
     });
   const ranked = rankRows(carryRows, allParticipantDomains, coverage);
   const rankedBefore = rankRows(
-    comparisonRows,
+    comparisonCarryRows,
     allParticipantDomains,
     comparisonCoverage,
   );

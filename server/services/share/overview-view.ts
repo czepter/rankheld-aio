@@ -43,6 +43,13 @@ export async function buildOverviewView(
     endDate: to,
     compare: "previous",
   });
+  const trendNow = getProjectSerpTrend(projectId, domain, from, to);
+  const trendThen = getProjectSerpTrend(
+    projectId,
+    domain,
+    before.startDate,
+    before.endDate,
+  );
   const [
     tracked,
     trend,
@@ -53,20 +60,20 @@ export async function buildOverviewView(
     visibilityBefore,
   ] = await Promise.all([
     trackedKeywordRepo.listByProject(projectId),
-    getProjectSerpTrend(projectId, domain, from, to),
-    getProjectSerpTrend(projectId, domain, before.startDate, before.endDate),
-    getProjectSerpLatestDayBreakdown(projectId, domain, from, to),
+    trendNow,
+    trendThen,
+    getProjectSerpLatestDayBreakdown(projectId, domain, from, to, {
+      trend: trendNow,
+    }),
     getProjectSerpLatestDayBreakdown(
       projectId,
       domain,
       before.startDate,
       before.endDate,
-      { measuredOnly: true },
+      { measuredOnly: true, trend: trendThen },
     ),
     getVisibilityFigures(projectId, rootUrl, from, to),
-    getVisibilityFigures(projectId, rootUrl, before.startDate, before.endDate, {
-      lookbackDays: 0,
-    }),
+    getVisibilityFigures(projectId, rootUrl, before.startDate, before.endDate),
   ]);
   const active = tracked.filter((row) => row.active);
   const [positions, activeMeasured] = await Promise.all([

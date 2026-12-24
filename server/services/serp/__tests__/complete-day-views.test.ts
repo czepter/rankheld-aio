@@ -14,7 +14,11 @@ type Day = {
   seResultsCount: number | null;
 };
 
-const data = vi.hoisted(() => ({ days: [] as unknown[] }));
+const data = vi.hoisted(() => ({
+  days: [] as unknown[],
+  /** Fetch frequency per unit; daily without one. */
+  frequency: {} as Record<number, string>,
+}));
 
 const between = (from: string, to = "9999-12-31") =>
   (data.days as Day[])
@@ -110,7 +114,7 @@ vi.mock("#server/repositories/serp-keyword.repo", () => {
       normalizedKeyword: `kw ${id}`,
       locationCode: 2276,
       languageCode: "de",
-      fetchFrequency: "high",
+      fetchFrequency: data.frequency[id] ?? "high",
     }));
   return {
     findByIds: async () => units(),
@@ -186,6 +190,7 @@ const incomplete = () => [
 
 beforeEach(() => {
   data.days = [...complete(), ...incomplete()];
+  data.frequency = {};
 });
 
 /** What the views show when the incomplete day does not exist at all. */
@@ -276,7 +281,7 @@ describe("competitor board", () => {
     expect(rows.find((row) => row.own)!.visibility).not.toBeNull();
     expect((await detail()).duel.visibility.rival).toBeNull();
     const figures = await getVisibilityFigures(1, ROOT, BEFORE, BEFORE);
-    const shares = await figures.sharesOn(figures.asOf);
+    const shares = await figures.sharesOn(BEFORE);
     expect(shares.find((row) => !row.own)!.visibility).toBeNull();
   });
 
@@ -313,12 +318,11 @@ describe("visibility figures of the shared page", () => {
     const figures = () => getVisibilityFigures(1, ROOT, BEFORE, INCOMPLETE);
     const expected = await withoutIncompleteDay(async () => {
       const found = await figures();
-      return found.sharesOn(found.asOf);
+      return found.sharesOn(BEFORE);
     });
     const found = await figures();
-    expect(found.asOf).toBe(BEFORE);
     expect(found.ownByDay.get(INCOMPLETE)).toBeNull();
-    expect(await found.sharesOn(found.asOf)).toEqual(expected);
+    expect(await found.sharesOn(BEFORE)).toEqual(expected);
   });
 });
 
@@ -361,5 +365,92 @@ describe("weekly summary", () => {
     expect(
       summarizeWeek(weeks.rows, { current: false, previous: false }),
     ).toMatchObject({ top10: null, top10Delta: null, quiet: false });
+  });
+});
+
+// A monthly keyword measured before the comparison window still stands in it.
+describe("comparison window", () => {
+  beforeEach(() => {
+    data.frequency = { 2: "low" };
+    data.days = [
+      day(2, "2026-12-01", { own: 8, rival: 20 }),
+      day(1, "2026-12-17", { own: 5, rival: 3 }),
+      day(1, BEFORE, { own: 5, rival: 3 }),
+      day(2, "2026-12-22", { own: 8, rival: 20 }),
+    ];
+  });
+
+  it("reports no change on the board when nothing moved", async () => {
+    for (const row of (await board()).ranking) {
+      expect(row.visibilityDelta).toBe(0);
+    }
+  });
+
+  it("reports no change in the duel when nothing moved", async () => {
+    expect((await detail()).duel.visibility).toMatchObject({
+      ownDeltaVsComparison: 0,
+      rivalDeltaVsComparison: 0,
+    });
+  });
+
+  it("counts it in the figures of the period before", async () => {
+    const before = await getVisibilityFigures(
+      1,
+      ROOT,
+      "2026-12-15",
+      "2026-12-19",
+    );
+    const now = await getVisibilityFigures(1, ROOT, "2026-12-20", BEFORE);
+    expect(await before.sharesOn("2026-12-17")).toEqual(
+      await now.sharesOn(BEFORE),
+    );
+  });
+});
+
+describe("weekly summary of a monthly keyword", () => {
+  const WEEK = { startDate: "2026-12-21", endDate: "2026-12-27" };
+  const PRIOR = { startDate: "2026-12-14", endDate: "2026-12-20" };
+
+  it("reports no movement against a carried position", async () => {
+    data.frequency = { 2: "low" };
+    data.days = [
+      day(2, "2026-11-24", { own: 5 }),
+      day(1, "2026-12-17", { own: 5 }),
+      day(1, BEFORE, { own: 5 }),
+      day(2, BEFORE, { own: 15 }),
+    ];
+    const weeks = await loadSummaryWeeks(1, OWN, WEEK, PRIOR);
+    expect(weeks.rows[1]).toMatchObject({
+      position: 15,
+      previousPosition: 5,
+      measuredCurrent: true,
+      measuredPrevious: false,
+      change: null,
+    });
+    expect(summarizeWeek(weeks.rows)).toMatchObject({
+      losers: [],
+      leftTop10: 0,
+      top10Delta: 0,
+      top10: 1,
+    });
+  });
+
+  it("stands at the carried position in a week without a measurement", async () => {
+    data.frequency = { 2: "low" };
+    data.days = [
+      day(2, "2026-12-01", { own: 7 }),
+      day(1, "2026-12-17", { own: 5 }),
+      day(1, BEFORE, { own: 5 }),
+    ];
+    const weeks = await loadSummaryWeeks(1, OWN, WEEK, PRIOR);
+    expect(weeks.rows[1]).toMatchObject({
+      measuredCurrent: false,
+      measuredPrevious: false,
+    });
+    expect(summarizeWeek(weeks.rows)).toMatchObject({
+      top10: 2,
+      winners: [],
+      losers: [],
+    });
   });
 });

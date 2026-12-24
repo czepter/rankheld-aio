@@ -43,14 +43,22 @@ export default defineEventHandler(async (event): Promise<SerpTrendResponse> => {
     const compare =
       firstQueryValue(query.compare) === "year" ? "year" : "previous";
 
+    const trendOfWindow = getProjectSerpTrend(
+      project.id,
+      domain,
+      startDate,
+      endDate,
+    );
     const [trend, comparison, latestDay] = await Promise.all([
-      getProjectSerpTrend(project.id, domain, startDate, endDate),
+      trendOfWindow,
       getProjectSerpComparison(project.id, domain, {
         startDate,
         endDate,
         compare,
       }),
-      getProjectSerpLatestDayBreakdown(project.id, domain, startDate, endDate),
+      getProjectSerpLatestDayBreakdown(project.id, domain, startDate, endDate, {
+        trend: trendOfWindow,
+      }),
     ]);
 
     return {

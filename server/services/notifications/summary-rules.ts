@@ -28,10 +28,15 @@ export type ReportWindow = { startDate: string; endDate: string };
  * week without a measurement is "unknown", not "unranked".
  */
 export type KeywordWeek = SummaryKeywordRow & {
-  /** The unit has a ranking row in the reported week. */
+  /** The unit was measured in the reported week. */
   measuredCurrent: boolean;
-  /** The unit has a ranking row in the week before. */
+  /** The unit was measured in the week before. */
   measuredPrevious: boolean;
+  /**
+   * `position` holds for the reported week although it may be carried from an
+   * earlier measurement. Without it, `measuredCurrent` says so.
+   */
+  standsCurrent?: boolean;
 };
 
 /** Both weeks were measured, so a difference between them is a real move. */
@@ -39,10 +44,10 @@ const comparable = (k: KeywordWeek) => k.measuredCurrent && k.measuredPrevious;
 
 /**
  * The rank the unit stands at after the reported week: that week's
- * measurement, or the week before's when the unit was not measured.
+ * measurement or carried result, or the week before's without either.
  */
 const standing = (k: KeywordWeek) =>
-  k.measuredCurrent ? k.position : k.previousPosition;
+  (k.standsCurrent ?? k.measuredCurrent) ? k.position : k.previousPosition;
 
 /**
  * The Monday-to-Sunday week that ended before `today`.

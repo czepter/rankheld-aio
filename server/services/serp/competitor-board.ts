@@ -272,6 +272,10 @@ export async function buildCompetitorBoard(
     filters.startDate,
     SERP_CARRY_LOOKBACK_DAYS,
   );
+  const comparisonLookbackStart = subtractDaysIso(
+    comparisonRange.startDate,
+    SERP_CARRY_LOOKBACK_DAYS,
+  );
   const [
     rows,
     comparisonRows,
@@ -287,16 +291,20 @@ export async function buildCompetitorBoard(
     ),
     serpRankingRepo.listDateItemsBySerpKeywordIdsInRange(
       serpKeywordIds,
-      comparisonRange.startDate,
+      comparisonLookbackStart,
       comparisonRange.endDate,
       projectId,
     ),
-    serpKeywordFrequencyChangeRepo.listSince(serpKeywordIds, filters.startDate),
+    // From the comparison window on: its carried days need the switches too.
+    serpKeywordFrequencyChangeRepo.listSince(
+      serpKeywordIds,
+      comparisonRange.startDate,
+    ),
     loadCoverage(projectId, serpKeywordIds, lookbackStart, filters.endDate),
     loadCoverage(
       projectId,
       serpKeywordIds,
-      comparisonRange.startDate,
+      comparisonLookbackStart,
       comparisonRange.endDate,
     ),
   ]);
@@ -490,29 +498,22 @@ export type VisibilityShare = {
  *
  * - `ownByDay`: the own domain's series, one value per measured day, null on a
  *   day with an unknown position.
- * - `asOf`: the newest day without one.
  * - `sharesOn(day)`: the `visibility` column of the board's ranking on that
  *   day, most visible first; empty without a day.
  *
  * The own domain is read from the stored own positions. Those also count
  * subdomains, the board does not: only such a day needs its items.
- *
- * `lookbackDays: 0` reads the window alone, as the board reads the one it
- * compares with.
  */
 export async function getVisibilityFigures(
   projectId: number,
   rootUrl: string,
   startDate: string,
   endDate: string,
-  { lookbackDays = SERP_CARRY_LOOKBACK_DAYS }: { lookbackDays?: number } = {},
 ): Promise<{
-  asOf: string | null;
   ownByDay: Map<string, number | null>;
   sharesOn: (day: string | null) => Promise<VisibilityShare[]>;
 }> {
   const nothing = {
-    asOf: null,
     ownByDay: new Map<string, number | null>(),
     sharesOn: async () => [],
   };
@@ -533,7 +534,7 @@ export async function getVisibilityFigures(
         .listRange(
           serpKeywordIds,
           positionDomain,
-          subtractDaysIso(startDate, lookbackDays),
+          subtractDaysIso(startDate, SERP_CARRY_LOOKBACK_DAYS),
           endDate,
           projectId,
         )
@@ -544,7 +545,7 @@ export async function getVisibilityFigures(
       loadCoverage(
         projectId,
         serpKeywordIds,
-        subtractDaysIso(startDate, lookbackDays),
+        subtractDaysIso(startDate, SERP_CARRY_LOOKBACK_DAYS),
         endDate,
       ),
     ]);
@@ -672,11 +673,6 @@ export async function getVisibilityFigures(
   };
 
   return {
-    asOf:
-      lastCompleteDay(
-        [...ownByDay].map(([date, visibility]) => ({ date, visibility })),
-        (entry) => entry.visibility !== null,
-      )?.date ?? null,
     ownByDay,
     sharesOn,
   };
