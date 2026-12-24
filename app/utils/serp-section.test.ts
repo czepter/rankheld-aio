@@ -128,7 +128,7 @@ describe("ranking distribution per week", () => {
       expect(week.values).toBeNull();
       expect(week.day).toBeNull();
     }
-    const bars = distributionBars(t, weeks);
+    const bars = distributionBars(t, weeks, 100);
     expect(bars[2]!.text).toBe("KW 47: keine vergleichbare Messung");
     expect(bars[4]!.text).toBe(
       "KW 49, 30.11.: Platz 1–3: 3, 4–10: 5, 11–100: 4",
@@ -145,6 +145,7 @@ describe("ranking distribution per week", () => {
       distributionBars(
         t,
         weeklyDistribution([day("2025-12-23", 5), day("2026-01-06", 5)]),
+        100,
       ).map((bar) => bar.label),
     ).toEqual(["KW 52", "KW 1", "KW 2"]);
   });
@@ -607,7 +608,7 @@ describe("keyword list views", () => {
     keyword("inactiveDown", { change: -30, active: false }),
   ];
   const ids = (key: string) =>
-    list.filter(keywordView(key)!.matches).map((k) => k.id);
+    list.filter(keywordView(key, 100)!.matches).map((k) => k.id);
 
   it("splits the ranked keywords into the three steps of the chart", () => {
     expect(ids("top3")).toEqual(["p1", "p3"]);
@@ -653,12 +654,12 @@ describe("keyword list views", () => {
       }),
     ];
     expect(
-      moves.filter(keywordView("leftTop10")!.matches).map((k) => k.id),
+      moves.filter(keywordView("leftTop10", 100)!.matches).map((k) => k.id),
     ).toEqual(["slipped", "gone"]);
   });
 
   it("counts winners and losers as the overview does, the largest first", () => {
-    const losers = keywordView("losers")!;
+    const losers = keywordView("losers", 100)!;
     expect(
       list
         .filter(losers.matches)
@@ -669,7 +670,7 @@ describe("keyword list views", () => {
   });
 
   it("knows no view for an unknown value", () => {
-    expect(keywordView("bogus")).toBeNull();
+    expect(keywordView("bogus", 100)).toBeNull();
   });
 });
 

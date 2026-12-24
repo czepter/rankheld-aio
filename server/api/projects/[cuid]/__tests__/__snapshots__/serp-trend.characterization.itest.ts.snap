@@ -35,6 +35,7 @@ exports[`GET /api/projects/:cuid/serp-trend characterization > matches the commi
       "unranked": 0,
     },
   },
+  "measurementDepth": 20,
   "summary": {
     "avgPosition": 5,
     "rankedCount": 1,

@@ -27,6 +27,7 @@ import {
 import { ServiceError } from "#server/services/errors";
 import { findProjectByIdAsSystem } from "#server/services/projects/access";
 import { projectDomain } from "#server/services/serp/constants";
+import { serpDepthOfProject } from "#server/services/serp/depth";
 import { subtractDaysIso } from "#server/utils/date-window";
 import type {
   RecommendationCwvMetric,
@@ -183,6 +184,7 @@ export async function computeProjectRecommendations(
     queriesWithoutTarget,
     topQueries,
     existingDone,
+    measurementDepth,
   ] = await Promise.all([
     window
       ? gscDailyQueryRepo.recommendationCandidates(
@@ -226,6 +228,7 @@ export async function computeProjectRecommendations(
       subtractDaysIso(today, EFFECT_HORIZON_DAYS),
       DONE_CARDS_MEASURED,
     ),
+    serpDepthOfProject(projectId),
   ]);
 
   const pages = groupCandidates(candidateRows);
@@ -537,6 +540,7 @@ export async function computeProjectRecommendations(
     noindexWithTraffic,
     canonicalElsewhere,
     rankStates,
+    measurementDepth,
     auditCritical: auditCritical && { ...auditCritical, runDate },
     notInSitemap,
     queriesWithoutTarget,

@@ -21,6 +21,7 @@ function facts(overrides: Partial<RuleFacts> = {}): RuleFacts {
     noindexWithTraffic: none,
     canonicalElsewhere: none,
     rankStates: [],
+    measurementDepth: 100,
     auditCritical: null,
     notInSitemap: { count: 0, exampleUrl: null },
     queriesWithoutTarget: { count: 0, example: null },
@@ -222,7 +223,7 @@ describe("evaluateRules", () => {
     );
     const path = result.fix[0]!.path;
     expect(path).toBe("/serp-tracking/keywords?view=leftTop10");
-    expect(keywordView("leftTop10")).not.toBeNull();
+    expect(keywordView("leftTop10", 100)).not.toBeNull();
   });
 
   it("opens the track dialog with the untracked queries filled in", () => {

@@ -39,5 +39,6 @@ exports[`GET /api/projects/:cuid/tracked-keywords characterization > matches the
       "targetPageUrl": null,
     },
   ],
+  "measurementDepth": 20,
 }
 `;
