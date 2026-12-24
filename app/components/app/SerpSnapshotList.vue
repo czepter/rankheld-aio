@@ -12,6 +12,7 @@ import type {
   SerpFeatureItem,
   SerpSnapshot,
 } from "~~/shared/types/serp-rankings";
+import { unknownRankText } from "~/utils/unknown-rank";
 import { AGGREGATOR_DOMAIN_BLOCKLIST } from "~~/shared/utils/aggregator-domain-blocklist";
 import { findOwnProfile } from "~~/shared/utils/own-profiles";
 import {
@@ -38,11 +39,16 @@ const props = withDefaults(
     /** Name of the Google business profile; null when none is saved. */
     businessName?: string | null;
     ownProfileUrls?: string[];
+    /** The latest list ended too early to say the own page is not ranking. */
+    positionUnknown?: boolean;
+    checkedDepth?: number | null;
   }>(),
   {
     keyword: null,
     aiOverviewDays: null,
     businessName: undefined,
+    positionUnknown: false,
+    checkedDepth: null,
     ownProfileUrls: () => [],
   },
 );
@@ -577,7 +583,9 @@ function jumpToOwnResult() {
         {{
           ownOnlyInBlock
             ? $t("serp.compareSites.inBlock")
-            : $t("serp.detail.snapshot.ownNotRanking")
+            : positionUnknown
+              ? unknownRankText(t, checkedDepth ?? null)
+              : $t("serp.detail.snapshot.ownNotRanking")
         }}
       </span>
     </div>

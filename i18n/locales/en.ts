@@ -5490,6 +5490,10 @@ export default {
           organic: "Organic position {rank}",
           both: "Organic position {rank} and in the block",
           none: "Neither listed organically nor in the block",
+          unknown:
+            "Organic position unknown (only checked to position {depth}), not in the block",
+          unknownNoDepth:
+            "Organic position unknown (list incomplete), not in the block",
         },
       },
     },
@@ -5649,6 +5653,9 @@ export default {
       },
       rank: {
         notListed: "not listed",
+        unknown: "unknown",
+        unknownHint: "only checked to position {depth}",
+        unknownHintNoDepth: "list incomplete",
         notMeasured: "not measured",
         notListedHint: "Measured, but absent from the captured results",
         notMeasuredHint: "No measurement for this keyword yet",
@@ -7265,7 +7272,7 @@ export default {
     noResults: "No search results",
     noKeywords: "No keywords",
     noChanges: "No changes",
-    notRanked: "Not in the top 100",
+    notRanked: "Not in the top {depth}",
     position: "Position",
     change: "Change",
     bestPosition: "Best position",
@@ -7310,7 +7317,7 @@ export default {
       top10: "Positions 4–10",
       top20: "Positions 11–20",
       top100: "Positions 21–100",
-      unranked: "Not in top 100",
+      unranked: "Not in the top {depth}",
     },
     competitors: "Visibility compared",
     winners: "Winners",

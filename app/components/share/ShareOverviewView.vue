@@ -208,7 +208,9 @@ const BAR_ROW =
       </p>
       <ul v-else class="mt-1">
         <li v-for="row in distribution" :key="row.key" :class="BAR_ROW">
-          <span class="text-fg">{{ t(`sharePage.range.${row.key}`) }}</span>
+          <span class="text-fg">{{
+            t(`sharePage.range.${row.key}`, { depth: data.measurementDepth })
+          }}</span>
           <span class="flex flex-col gap-1">
             <RhMeter :pct="row.nowPct" />
             <RhMeter

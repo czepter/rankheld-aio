@@ -2,6 +2,11 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { loadSfc } from "../../test/load-sfc";
+import { germanT } from "../../test/locale-t";
+import { findAll, mount, textOf } from "../../test/mount";
+import * as unknownRank from "../../utils/unknown-rank";
+
 const componentPath = resolve(import.meta.dirname, "KeywordRankCell.vue");
 const source = () => readFileSync(componentPath, "utf8");
 
@@ -27,6 +32,39 @@ describe("KeywordRankCell", () => {
     // not in the visible text.
     expect(source()).toContain("notListedHint");
     expect(source()).toContain("notMeasuredHint");
+  });
+
+  it("says unknown when the list ended early, with the checked depth", async () => {
+    const render = async (props: Record<string, unknown>) => {
+      const component = await loadSfc(
+        "app/components/app/KeywordRankCell.vue",
+        {
+          modules: { "~/utils/unknown-rank": unknownRank },
+          globals: { useI18n: () => ({ t: germanT }) },
+          render: true,
+        },
+      );
+      return mount(component, () => ({
+        position: null,
+        pending: false,
+        positionUnknown: true,
+        checkedDepth: 30,
+        ...props,
+      }));
+    };
+    const hintOf = (root: Awaited<ReturnType<typeof render>>) =>
+      findAll(root, (node) => node.tag === "span")[0]!.props.title;
+
+    const unknown = await render({});
+    expect(textOf(unknown)).toBe("unbekannt");
+    expect(hintOf(unknown)).toBe("nur bis Platz 30 geprüft");
+    expect(hintOf(await render({ checkedDepth: null }))).toBe(
+      "Liste unvollständig",
+    );
+    expect(textOf(await render({ position: 7 }))).toBe("7");
+    expect(textOf(await render({ positionUnknown: false }))).toBe(
+      "nicht gelistet",
+    );
   });
 
   it("uses i18n for every label", () => {

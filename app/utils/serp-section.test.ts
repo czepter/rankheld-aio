@@ -545,6 +545,12 @@ describe("keyword list views", () => {
     const moves = [
       keyword("slipped", { previousPosition: 10, position: 11 }),
       keyword("gone", { previousPosition: 4, position: null }),
+      keyword("cut early", {
+        previousPosition: 4,
+        position: null,
+        positionUnknown: true,
+        checkedDepth: 8,
+      }),
       keyword("stayed", { previousPosition: 4, position: 10 }),
       keyword("outside", { previousPosition: 11, position: 30 }),
       keyword("new", { previousPosition: null, position: 20 }),

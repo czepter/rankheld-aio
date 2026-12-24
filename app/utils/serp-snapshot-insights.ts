@@ -409,12 +409,22 @@ export function serpQuestions(
 
 export type RelatedSearch = {
   query: string;
-  tracked: Pick<TrackedKeywordDto, "id" | "position"> | null;
+  tracked: Pick<
+    TrackedKeywordDto,
+    "id" | "position" | "positionUnknown" | "checkedDepth"
+  > | null;
 };
 
 type TrackedRow = Pick<
   TrackedKeywordDto,
-  "id" | "keyword" | "device" | "locationCode" | "languageCode" | "position"
+  | "id"
+  | "keyword"
+  | "device"
+  | "locationCode"
+  | "languageCode"
+  | "position"
+  | "positionUnknown"
+  | "checkedDepth"
 >;
 
 /**
@@ -448,7 +458,14 @@ export function relatedSearches(
       ) ?? variants[0];
     out.push({
       query,
-      tracked: best ? { id: best.id, position: best.position } : null,
+      tracked: best
+        ? {
+            id: best.id,
+            position: best.position,
+            positionUnknown: best.positionUnknown,
+            checkedDepth: best.checkedDepth,
+          }
+        : null,
     });
   }
   return out;

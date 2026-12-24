@@ -320,6 +320,8 @@ function rowFor(k: TrackedKeywordDto) {
     active: k.active,
     pending: k.pending,
     position: k.position,
+    positionUnknown: k.positionUnknown,
+    checkedDepth: k.checkedDepth,
     change: k.change,
     volume: k.searchVolume,
     rankingUrl: k.rankingUrl,
@@ -712,6 +714,8 @@ async function onBulkConfirmed(updated: number, change: BulkChange) {
             <AppKeywordRankCell
               :position="row.position as NullableNumber"
               :pending="row.pending as unknown as boolean"
+              :position-unknown="row.positionUnknown as unknown as boolean"
+              :checked-depth="row.checkedDepth as NullableNumber"
             />
           </template>
           <template #cell-change="{ row }">

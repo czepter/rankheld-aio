@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { shareDay, shareNumber, sharePath } from "~/utils/share-view";
 import { formatShortDay } from "~/utils/rh-chart";
+import { unknownRankHint, unknownRankLabel } from "~/utils/unknown-rank";
 
 import type { ShareGroupData } from "~~/shared/types/share";
 
@@ -79,7 +80,18 @@ const tiles = computed(() => {
             </th>
             <td>{{ row.location ?? "—" }}</td>
             <td>{{ t(`sharePage.device.${row.device}`) }}</td>
-            <td class="text-right">{{ row.position ?? "—" }}</td>
+            <td class="text-right">
+              <span
+                v-if="row.position === null && row.positionUnknown"
+                class="text-fg-2"
+                :title="unknownRankHint(t, row.checkedDepth)"
+                >{{ unknownRankLabel(t) }}
+                <span class="sr-only">{{
+                  unknownRankHint(t, row.checkedDepth)
+                }}</span></span
+              >
+              <template v-else>{{ row.position ?? "—" }}</template>
+            </td>
             <td class="text-right"><ShareChange :change="row.change" /></td>
             <td class="font-mono">
               {{ row.rankingUrl ? sharePath(row.rankingUrl) : "—" }}

@@ -33,6 +33,27 @@ const point = (date: string, gscClicks: number | null) =>
   }) as RankHistoryPoint;
 
 describe("keyword KPIs", () => {
+  it("says unknown with the checked depth when the list ended early", () => {
+    const [position] = keywordKpis({
+      t: germanT,
+      detail: {
+        ...detail,
+        position: null,
+        positionUnknown: true,
+        checkedDepth: 30,
+      },
+      snapshot: null,
+      row: null,
+      deltas: null,
+    });
+
+    expect(position).toMatchObject({
+      value: "unbekannt",
+      change: "nur bis Platz 30 geprüft",
+      tone: "neutral",
+    });
+  });
+
   it("does not turn the already improvement-signed rank change around", () => {
     const climbed = keywordKpis({
       t: germanT,

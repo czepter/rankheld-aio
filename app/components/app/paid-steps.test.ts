@@ -26,6 +26,7 @@ import * as draft from "../../utils/keyword-tracking-draft";
 import * as money from "~~/shared/utils/money";
 import * as quotaError from "../../utils/quota-error";
 import * as insights from "../../utils/serp-snapshot-insights";
+import * as unknownRank from "../../utils/unknown-rank";
 import * as estimateUtils from "../../../shared/utils/serp-cost-estimate";
 import * as frequency from "../../../shared/utils/serp-fetch-frequency";
 
@@ -95,6 +96,7 @@ async function render(
         "~/utils/quota-error": quotaError,
         "~~/shared/utils/money": money,
         "~/utils/serp-snapshot-insights": insights,
+        "~/utils/unknown-rank": unknownRank,
         "~~/shared/utils/serp-cost-estimate": estimateUtils,
         "~~/shared/utils/serp-fetch-frequency": frequency,
         ...extra,
