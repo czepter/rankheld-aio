@@ -19,7 +19,8 @@ Antworten von KI-Diensten ersetzen einen Teil der klassischen Trefferliste. Ein 
 - **Fragen sind versioniert.** Ein geänderter Text ist eine neue Version, alte Ergebnisse bleiben bei ihrer.
 - **Erkennung ohne Sprachmodell.** Markenname, Schreibweisen oder Domain als ganzes Wort; verlinkt heißt, eine Quelle oder ein Link zeigt auf die Domain oder eine Subdomain. Bei Gemini gilt ein Link, dessen Text nur seine eigene Domain ist, als Quellenangabe und nicht als Nennung.
 - **Fremde Inhalte** werden als reiner Text ohne Steuerzeichen und begrenzt gespeichert, URLs nur mit `http` oder `https`.
-- **Instanzschalter `aiVisibility.enabled`, Standard aus.** Aus heißt: jede Route 404, nichts wird gepostet oder abgeholt.
+- **Zugang in drei Stufen** (`aiVisibility.access`, Standard `off`; fehlend oder ungültig heißt `off`). `off`: jede Route 404, nichts wird gepostet oder abgeholt. `admins`: nur Projekte, deren Eigentümer aktiver Instanz-Admin ist, und nur für angemeldete Admins. `everyone`: alle Projekte. So testet Christian nach dem Release mit echten Antworten in Produktion (`admins`), bevor jemand anderes etwas sieht (`everyone`). `gate.ts` entscheidet allein; Cron und Jobs entscheiden nach dem Eigentümer und prüfen beim Lauf erneut. Bereits bezahlte Antworten werden in jeder Stufe außer `off` abgeholt.
+- **KI-Suchen einzeln abschaltbar** (`aiVisibility.engines`, Standard alle drei, mindestens eine), weil Deutsch bei Gemini unbestätigt ist. Eine abgeschaltete wird nicht gepostet und nicht geschätzt; offene Antworten werden noch abgeholt, alte Ergebnisse bleiben lesbar.
 - **Zustimmung zu den Kosten** vor dem Einschalten. Einschalten, Fragen anlegen und fortsetzen verlangen `project.spend`.
 
 ## Verworfen
@@ -32,6 +33,7 @@ Antworten von KI-Diensten ersetzen einen Teil der klassischen Trefferliste. Ein 
 ## Folgen
 
 - Ergebnisse sind Stichproben: eine Antwort je Frage, Engine und Woche.
+- Eine wieder zugeschaltete KI-Suche erhöht die Kosten eingeschalteter Projekte ohne neue Zustimmung.
 - **Unbestätigt:** Für Gemini führt der Anbieter keine Sprachliste („über 40 Sprachen“). Deutsch und Deutschland sind dort nicht einzeln bestätigt. Lehnt der Anbieter den Markt ab, erscheinen fehlgeschlagene Ergebnisse mit seinem Statuscode.
 - Für Google AI Mode und ChatGPT ist Deutsch in der Sprachliste des Anbieters aufgeführt.
 - Geht die Antwort auf das Posten verloren, fehlt die Task-ID; das Ergebnis läuft in den Timeout.
