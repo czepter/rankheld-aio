@@ -47,6 +47,22 @@ const EMAIL = "erika.musterfrau@beispiel-test.de";
 const NAME = "Erika Musterfrau";
 const OTHER_NAME = "Max Mustermann";
 
+/* An envelope is a header line, then item header and payload lines in turn. */
+function itemTypes(body: string): string[] {
+  return body
+    .split("\n")
+    .slice(1)
+    .filter((_line, index) => index % 2 === 0)
+    .flatMap((line) => {
+      try {
+        const header = JSON.parse(line) as { type?: string };
+        return header.type ? [header.type] : [];
+      } catch {
+        return [];
+      }
+    });
+}
+
 describeIntegration("error events from a database error", () => {
   beforeAll(async () => {
     // A DSN nobody listens on; the transport above replaces the network.
@@ -112,8 +128,18 @@ describeIntegration("error events from a database error", () => {
       });
       await flushErrorTracking();
 
-      expect(sent).toHaveLength(1);
-      const envelope = sent[0]!;
+      // With a release set, the SDK also sends a session envelope (on CI the
+      // release comes from GITHUB_SHA). Every envelope must be clean; exactly
+      // one of them carries the event.
+      const events = sent.filter((body) => itemTypes(body).includes("event"));
+      expect(events).toHaveLength(1);
+      expect(
+        sent
+          .flatMap(itemTypes)
+          .filter((type) => type !== "event" && type !== "session"),
+      ).toEqual([]);
+      const envelope = sent.join("\n");
+      const eventEnvelope = events[0]!;
 
       for (const value of [
         EMAIL,
@@ -128,7 +154,7 @@ describeIntegration("error events from a database error", () => {
         expect(envelope).not.toContain(value);
       }
 
-      const event = JSON.parse(envelope.split("\n")[2]!) as {
+      const event = JSON.parse(eventEnvelope.split("\n")[2]!) as {
         exception: {
           values: {
             type: string;
