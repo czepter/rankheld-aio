@@ -66,7 +66,7 @@ const { paid, rows, fits, confirmText } = useOneMoreQuestion({
         :rows="rows"
         :confirm-text="
           confirmText(
-            t('aiVisibility.resume.verbMonth'),
+            (price: string) => t('aiVisibility.resume.confirmMonth', { price }),
             t('aiVisibility.resume.verbPaid'),
           )
         "
