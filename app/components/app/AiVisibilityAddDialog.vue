@@ -49,7 +49,7 @@ const error = computed(() => {
     : t("aiVisibility.setup.errors.question");
 });
 
-const { paid, rows, fits, confirmText } = useOneMoreQuestion({
+const { paid, rows, fits, blockedText, confirmText } = useOneMoreQuestion({
   projectId: props.projectId,
   activeNow: () => props.activeNow,
   input: () => ({ text: text.value.trim() }),
@@ -166,6 +166,7 @@ watch(open, (isOpen) => {
               <b class="font-medium text-fg">{{
                 t("aiVisibility.limit.shortTitle")
               }}</b>
+              {{ blockedText }}
               {{ t("aiVisibility.limit.nothingAdded") }}
             </p>
             <AppAiVisibilityLimitHelp />

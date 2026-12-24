@@ -3944,6 +3944,7 @@ export default {
       verbPaid: "Confirm paid AI searches",
     },
     runs: {
+      last: "Last run {last}",
       lastAndNext: "Last run {last}, next {next}",
       next: "Next run {next}",
       off: "The weekly check is switched off.",
@@ -4046,8 +4047,8 @@ export default {
         other: "the run could not start",
       },
       engineFailedTitle: "{engine} could not be reached in the run on {date}",
-      engineFailedText:
-        "Whether it mentions you is unknown for this run. The next attempt is on {next}.",
+      engineFailedText: "Whether it mentions you is unknown for this run.",
+      engineNextTry: "The next attempt is on {next}.",
       changeLimit: "Change spend limit",
       askAdmin:
         "Only a Rankheld admin can change the spend limit. Contact them if you need more.",
@@ -4072,6 +4073,9 @@ export default {
     },
     limit: {
       free: "Left in the project’s spend limit",
+      freeAccount: "Left in your account limit",
+      blockedProject: "The project’s spend limit applies.",
+      blockedAccount: "Your account limit applies.",
       shortTitle: "The spend limit is too low.",
       shortText: "Nothing has been switched on or charged yet.",
       nothingConfirmed: "Nothing was confirmed and nothing was charged.",
@@ -4217,6 +4221,8 @@ export default {
       heading: "Costs",
       of: "of {limit}",
       free: "{amount} left",
+      ownLimit: "Own project limit",
+      defaultLimit: "Default limit",
       feature: "Feature",
       calls: "Requests",
       reached: "Monthly limit reached.",
@@ -4292,6 +4298,7 @@ export default {
       confirm: "Confirm",
     },
     limit: {
+      tooSmallTitle: "The spend limit is too low.",
       monthTitle: "Monthly limit reached.",
       monthSpent: "This project has spent {spent} of {limit}.",
       blockedUntil: "New orders are blocked until {date}.",

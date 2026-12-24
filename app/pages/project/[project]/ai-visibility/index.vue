@@ -123,6 +123,12 @@ const setupOpen = ref(false);
 const description = computed(() => {
   if (!enabled.value || notSetUp.value) return undefined;
   const run = latestRun.value;
+  /* With every question paused there is no next run to name. */
+  if (!activeNow.value) {
+    return run
+      ? t("aiVisibility.runs.last", { last: day(run.createdAt) })
+      : undefined;
+  }
   return run
     ? t("aiVisibility.runs.lastAndNext", {
         last: day(run.createdAt),
@@ -414,11 +420,12 @@ async function changed(message: string) {
                   date: day(latestRun!.createdAt),
                 })
               }}</b>
-              <span class="text-fg-2">{{
-                t("aiVisibility.notes.engineFailedText", {
-                  next: day(nextRun),
-                })
-              }}</span>
+              <span class="text-fg-2">
+                {{ t("aiVisibility.notes.engineFailedText") }}
+                <template v-if="enabled && activeNow">{{
+                  t("aiVisibility.notes.engineNextTry", { next: day(nextRun) })
+                }}</template>
+              </span>
             </div>
           </div>
         </div>
@@ -429,6 +436,7 @@ async function changed(message: string) {
             :rows="rows"
             :engines="engines"
             :pending="pending"
+            :off="!enabled"
             :next-run="nextRun"
             :latest-period="latestRun?.periodStart ?? null"
             :active-now="activeNow"

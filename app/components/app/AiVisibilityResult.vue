@@ -22,8 +22,10 @@ const props = withDefaults(
     compact?: boolean;
     /** The AI search waits for the cost confirmation: no next run yet. */
     waiting?: boolean;
+    /** The question is paused or the check is off: no run will come. */
+    idle?: boolean;
   }>(),
-  { asOf: null, compact: false, waiting: false },
+  { asOf: null, compact: false, waiting: false, idle: false },
 );
 
 const { t, locale } = useI18n();
@@ -31,13 +33,15 @@ const { t, locale } = useI18n();
 const kind = computed<ResultKind>(() => resultKind(props.result));
 const look = computed(() => RESULT_LOOK[kind.value]);
 const main = computed(() => t(`aiVisibility.result.${kind.value}.main`));
-const sub = computed(() =>
-  props.waiting && kind.value === "unchecked"
-    ? t("aiVisibility.result.waiting")
-    : t(`aiVisibility.result.${kind.value}.sub`, {
-        date: formatAiDayMonth(props.nextRun, locale.value),
-      }),
-);
+const sub = computed(() => {
+  if (kind.value === "unchecked") {
+    if (props.waiting) return t("aiVisibility.result.waiting");
+    if (props.idle) return "";
+  }
+  return t(`aiVisibility.result.${kind.value}.sub`, {
+    date: formatAiDayMonth(props.nextRun, locale.value),
+  });
+});
 const stand = computed(() =>
   props.asOf
     ? t("aiVisibility.result.asOf", {

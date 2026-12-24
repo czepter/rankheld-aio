@@ -113,6 +113,37 @@ export function accountFreeState(
   };
 }
 
+/** A limit of a project's own owner, as opposed to the instance's. */
+export type FreeLimit = "project" | "account";
+
+/**
+ * The room left this month for a request that is not a planned ranking, in
+ * whichever limit leaves less: the project's (full limit minus spent) or the
+ * owner's cap (`AccountStanding.freeUsd`, as the guard counts it). Equal room
+ * counts as the project's. Both null when neither applies.
+ */
+export function freeInLimits(
+  projectLimitUsd: number | null,
+  projectSpentUsd: number,
+  account: AccountStanding | null,
+): { freeUsd: number | null; limit: FreeLimit | null } {
+  const projectFree =
+    projectLimitUsd === null
+      ? null
+      : Math.max(0, roundLedgerUsd(projectLimitUsd - projectSpentUsd));
+  const accountFree = account?.freeUsd ?? null;
+  if (
+    accountFree !== null &&
+    (projectFree === null || accountFree < projectFree - EPSILON)
+  ) {
+    return { freeUsd: accountFree, limit: "account" };
+  }
+  return {
+    freeUsd: projectFree,
+    limit: projectFree === null ? null : "project",
+  };
+}
+
 /**
  * Which limit stops the next scheduled task of a project, and when it ends by
  * waiting. `scope` is null when none does. Order: project, account, day, month.
@@ -214,6 +245,7 @@ export async function getProjectSpend(
     settings.projectMonthlyDefaultUsd,
   );
   const limit = limits.get(project.id)?.limitUsd ?? null;
+  const limitSource = limits.get(project.id)?.source ?? "none";
 
   // The project's total comes from the same read as its parts. `committed`
   // only supplies the instance sums, which never leave this function.
@@ -251,6 +283,16 @@ export async function getProjectSpend(
   }
 
   const showAmounts = settings.ownersSeeAmounts;
+  const room = freeInLimits(limit, spent, account);
+  // The cap is the owner's own: a member learns neither that it binds nor what
+  // it leaves. They read the project's limit as the one that applies, without
+  // a free amount, since the true one would give the cap away.
+  const foreignCap = room.limit === "account" && project.userId !== userId;
+  const freeLimit = foreignCap
+    ? limit === null
+      ? null
+      : "project"
+    : room.limit;
   return {
     state,
     scope,
@@ -258,6 +300,9 @@ export async function getProjectSpend(
     limitEndsOn: reached.endsOn,
     monthSpentUsd: showAmounts ? spent : null,
     monthLimitUsd: showAmounts ? limit : null,
+    monthFreeUsd: showAmounts && !foreignCap ? room.freeUsd : null,
+    freeLimit,
+    limitSource,
     adhocCeilingPercent: ceiling,
     features: featureEntries(featureRows, showAmounts),
     // Once the whole cap is reached the state above says so.
@@ -275,6 +320,8 @@ export type ProjectMonthSummary = {
   spentUsd: number;
   calls: number;
   limit: ProjectLimit;
+  /** Which of the owner's two limits leaves less room, see `freeInLimits`. */
+  freeLimit: FreeLimit | null;
   /** A limit stops the next scheduled task: the project's or the instance's. */
   reached: boolean;
   /** Which one, the project's first; null while none does. */
@@ -323,6 +370,7 @@ export async function getProjectMonthSummaries(
         spentUsd,
         calls: month?.calls ?? 0,
         limit,
+        freeLimit: freeInLimits(limit.limitUsd, spentUsd, account).limit,
         reached: reached.scope !== null,
         reachedScope: reached.scope,
         endsOn: reached.endsOn,

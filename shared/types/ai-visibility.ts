@@ -1,4 +1,5 @@
 import type { CostEstimate, ShownAmounts } from "../utils/cost-estimate";
+import type { SpendScope } from "./spend";
 
 export type AiVisibilityQuestionState = "active" | "paused";
 export type AiVisibilityRunState = "running" | "done" | "skipped";
@@ -68,17 +69,27 @@ export type AiVisibilityCostPreviewDto = {
   perRun: ShownAmounts<CostEstimate>;
   /** A calendar month: `expectedUsd` for 52/12 runs, `maxUsd` for 6 runs. */
   perMonth: ShownAmounts<CostEstimate>;
-  /** The project's own monthly spend limit. */
+  /** The monthly spend limits the checks have to fit in. */
   projectMonth: {
-    /** False: the project has no monthly limit. Null while amounts are hidden. */
+    /** False: no limit applies (see `freeLimit`). Null while amounts are hidden. */
     limited: boolean | null;
-    /** What is left of the limit this month. Null without a limit or while hidden. */
+    /**
+     * What is left this month in the limit that leaves less, as
+     * `ProjectSpend.monthFreeUsd`. Null without a limit or while hidden.
+     */
     freeUsd: number | null;
+    /** Which limit that is. Null without one or while amounts are hidden. */
+    freeLimit: "project" | "account" | null;
     /**
      * Whether `perMonth.maxUsd` fits into what is left (true without a limit).
      * Switching on is refused (402 `spend_limit_reached`) when it does not.
      */
     fits: boolean;
+    /**
+     * The limit that refuses it, also while amounts are hidden. Null when it
+     * fits, and for the account cap when the reader is not the project's owner.
+     */
+    blockedBy: SpendScope | null;
   };
 };
 

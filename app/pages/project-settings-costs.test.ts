@@ -6,7 +6,7 @@ import type { Component } from "vue";
 
 import { useMoney } from "../composables/useMoney";
 import { accountLimitText } from "../utils/account-limit";
-import { germanT } from "../test/locale-t";
+import { germanT, localeT } from "../test/locale-t";
 import { loadSfc } from "../test/load-sfc";
 import { click, findAll, mount, settle, textOf } from "../test/mount";
 import { uiKit } from "../test/ui-kit";
@@ -20,6 +20,9 @@ const SPEND: ProjectSpend = {
   limitEndsOn: "2027-01-01",
   monthSpentUsd: 3,
   monthLimitUsd: 15,
+  monthFreeUsd: 12,
+  freeLimit: "project",
+  limitSource: "own",
   adhocCeilingPercent: 90,
   features: [{ feature: "rank_tracking", calls: 312, amountUsd: 3 }],
   accountFreeUsedUp: null,
@@ -30,6 +33,7 @@ const HIDDEN: ProjectSpend = {
   ...SPEND,
   monthSpentUsd: null,
   monthLimitUsd: null,
+  monthFreeUsd: null,
   features: [{ feature: "rank_tracking", calls: 312, amountUsd: null }],
 };
 
@@ -45,8 +49,9 @@ async function open({
   spend = SPEND as ProjectSpend | null,
   error = null as Error | null,
   overview = OVERVIEW as Record<string, unknown>,
+  locale = "de" as "de" | "en",
 } = {}) {
-  const i18n = () => ({ t: germanT, locale: vue.ref("de") });
+  const i18n = () => ({ t: localeT(locale), locale: vue.ref(locale) });
   vi.stubGlobal("useI18n", i18n);
   const refresh = vi.fn();
   const component = await loadSfc(
@@ -74,6 +79,7 @@ async function open({
     () => ({}),
     (app) => {
       uiKit(app);
+      app.config.globalProperties.$t = localeT(locale) as never;
       app.component("AppProjectSpendHistory", {
         props: ["projectId"],
         setup: (props: unknown) => () =>
@@ -208,44 +214,68 @@ describe("project cost page", () => {
     expect(page.text()).not.toContain(germanT("cost.project.reached"));
   });
 
-  describe("the account limit", () => {
-    const CAP = {
-      limitUsd: 2.5,
-      spentUsd: 1,
-      plannedUsd: null,
-      freeUsd: null,
-      freeUsedUp: false,
-      resumesOn: null,
+  describe("which limit holds", () => {
+    /* Account cap 1 $, project limit 2 $: what the server answers then. */
+    const capped: ProjectSpend = {
+      ...SPEND,
+      monthSpentUsd: 0,
+      monthLimitUsd: 2,
+      monthFreeUsd: 1,
+      freeLimit: "account",
     };
-    const row = (limitSource: string, cuid = "p") => ({
-      cuid,
-      month: { limitSource },
+
+    it("shows the free room of the account cap, not of the project", async () => {
+      const page = await open({ spend: capped });
+
+      expect(page.text()).toContain("0,00 $ von 2,00 $");
+      expect(page.text()).toContain("1,00 $ frei");
+      expect(page.text()).not.toContain("2,00 $ frei");
+      expect(page.text()).toContain("Es gilt dein Kontolimit");
+      expect(page.has((props) => "data-account-limit" in props)).toBe(true);
     });
-    const noLimit = { ...HIDDEN, monthLimitUsd: null };
 
-    it("says it applies to an own project without a limit", async () => {
-      const page = await open({
-        spend: noLimit,
-        overview: { ...OVERVIEW, accountSpend: CAP, projects: [row("none")] },
-      });
+    it("says the same in English", async () => {
+      const page = await open({ spend: capped, locale: "en" });
 
-      expect(page.text()).toContain(
-        germanT("account.costs.accountLimitApplies"),
-      );
+      expect(page.text()).toContain("Your account limit applies");
+      expect(page.text()).toContain("$1.00 left");
     });
 
     it.each([
-      ["the project has a limit", CAP, [row("own")]],
-      ["the account has none", null, [row("none")]],
-      ["a member opens a project of someone else", CAP, [row("none", "x")]],
-    ])("stays out when %s", async (_, accountSpend, projects) => {
-      const page = await open({
-        spend: noLimit,
-        overview: { ...OVERVIEW, accountSpend, projects },
-      });
+      [
+        "account",
+        "own",
+        "Es gilt dein Kontolimit",
+        "Your account limit applies",
+      ],
+      ["project", "own", "Eigenes Projektlimit", "Own project limit"],
+      ["project", "default", "Standardlimit", "Default limit"],
+    ] as const)(
+      "names the %s limit (%s) with hidden amounts",
+      async (freeLimit, limitSource, german, english) => {
+        const spend = { ...HIDDEN, freeLimit, limitSource };
 
-      expect(page.has((props) => "data-account-limit" in props)).toBe(false);
-      expect(page.text()).not.toContain("2,50");
+        const de = await open({ spend });
+        expect(de.text()).toContain(german);
+        expect(de.text()).not.toContain("$");
+        const en = await open({ spend, locale: "en" });
+        expect(en.text()).toContain(english);
+      },
+    );
+
+    it("names no limit where the server names none", async () => {
+      /* A member whose room the owner's cap decides. */
+      for (const spend of [
+        { ...SPEND, monthFreeUsd: null, freeLimit: null },
+        { ...HIDDEN, freeLimit: null },
+      ] as ProjectSpend[]) {
+        const page = await open({ spend });
+
+        expect(page.has((props) => "data-account-limit" in props)).toBe(false);
+        expect(page.text()).not.toMatch(
+          /frei|Kontolimit|Projektlimit|Standardlimit/,
+        );
+      }
     });
   });
 });

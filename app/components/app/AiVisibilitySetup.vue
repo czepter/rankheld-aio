@@ -12,6 +12,7 @@ import {
   aiVisibilityApi,
   errorCode,
   AiVisibilityPriceMissing,
+  blockedByKey,
   fetchAiVisibilityCost,
   monthEstimate,
 } from "~/composables/useAiVisibility";
@@ -319,13 +320,20 @@ const footRows = computed(() => {
   if (!free?.limited || free.freeUsd === null) return undefined;
   return [
     {
-      label: t("aiVisibility.limit.free"),
+      label:
+        free.freeLimit === "account"
+          ? t("aiVisibility.limit.freeAccount")
+          : t("aiVisibility.limit.free"),
       value: money.usd(free.freeUsd) ?? "",
     },
   ];
 });
 
 const fits = computed(() => preview.value?.projectMonth.fits !== false);
+const blockedText = computed(() => {
+  const key = blockedByKey(preview.value?.projectMonth.blockedBy);
+  return key ? t(key) : null;
+});
 
 const confirmText = computed(() => {
   const price = money.usdMax(preview.value?.perMonth.maxUsd);
@@ -516,6 +524,7 @@ const variantsHint = computed(() =>
               <b class="font-medium text-fg">{{
                 t("aiVisibility.limit.shortTitle")
               }}</b>
+              {{ blockedText }}
               {{ t("aiVisibility.limit.shortText") }}
             </p>
             <AppAiVisibilityLimitHelp />

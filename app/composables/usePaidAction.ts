@@ -57,7 +57,12 @@ export type LimitNotice =
   | { kind: "instanceDay" }
   | { kind: "instanceMonth" }
   /** The owner's monthly cap. Without `reached`, planned rankings go on. */
-  | { kind: "accountMonth"; reached: boolean; resumesOn: string | null };
+  | { kind: "accountMonth"; reached: boolean; resumesOn: string | null }
+  /**
+   * The account's limit is too small for this request: a new month would be no
+   * different. Also a member reads this, so it names no account.
+   */
+  | { kind: "accountTooSmall" };
 
 export type SpendWarning = {
   spentUsd: number;
@@ -193,8 +198,10 @@ export function usePaidAction<I, E extends PaidEstimate, R>(
     if (!refused.value) return standing.value;
     /* Before the standing notice: a near project limit is not why it failed. */
     if (refused.value === "account_month") {
-      return standing.value?.kind === "accountMonth"
-        ? standing.value
+      if (standing.value?.kind === "accountMonth") return standing.value;
+      /* Without a date waiting does not help (see `accountRefusal`). */
+      return refusedResumesOn.value === null
+        ? { kind: "accountTooSmall" }
         : {
             kind: "accountMonth",
             reached: false,

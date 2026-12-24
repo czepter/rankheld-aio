@@ -97,6 +97,15 @@ const isOff = (name: string) => !engines.value.includes(name);
 const isWaiting = (name: string) =>
   settings.data.value?.settings.enabled === true &&
   settings.data.value.pendingEngines.includes(name);
+/* Paused or switched off: no run will come, so none is announced. */
+const idleText = computed(() => {
+  if (question.value?.state === "paused") {
+    return t("aiVisibility.actions.paused");
+  }
+  return settings.data.value?.settings.enabled === true
+    ? null
+    : t("aiVisibility.runs.off");
+});
 const nextRun = computed(() => nextRunDay(new Date()));
 const day = (value: string) => formatLongDay(value, locale.value);
 const engineName = (engine: string) => t(`aiVisibility.engines.${engine}`);
@@ -379,6 +388,7 @@ const storedAnswers = computed(
             :result="latestOf(name)"
             :next-run="nextRun"
             :waiting="isWaiting(name)"
+            :idle="idleText !== null"
             compact
           />
         </button>
@@ -403,9 +413,10 @@ const storedAnswers = computed(
                 {{
                   isWaiting(engine)
                     ? t("aiVisibility.result.waiting")
-                    : t("aiVisibility.detail.uncheckedText", {
+                    : (idleText ??
+                      t("aiVisibility.detail.uncheckedText", {
                         date: day(nextRun),
-                      })
+                      }))
                 }}
               </p>
             </template>
@@ -487,7 +498,10 @@ const storedAnswers = computed(
                   )
                 }}
               </p>
-              <p v-if="!isWaiting(engine)" class="mt-2 text-sm text-fg-2">
+              <p
+                v-if="!isWaiting(engine) && !isOff(engine) && !idleText"
+                class="mt-2 text-sm text-fg-2"
+              >
                 {{ t("aiVisibility.detail.nextTry", { date: day(nextRun) }) }}
               </p>
             </template>
