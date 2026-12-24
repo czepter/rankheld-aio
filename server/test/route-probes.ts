@@ -127,6 +127,21 @@ const date = "2026-07-01";
 const files = { format: "csv", locale: "de" } as const;
 
 export const ROUTE_PROBES: Record<string, RouteProbe> = {
+  "PUT /api/projects/:cuid/ai-visibility/settings": {
+    body: {
+      enabled: false,
+      locationCode: 2276,
+      languageCode: "de",
+      brandName: "Probe",
+      brandVariants: [],
+    },
+  },
+  "POST /api/projects/:cuid/ai-visibility/questions": {
+    body: { text: "Probe question" },
+  },
+  "PATCH /api/projects/:cuid/ai-visibility/questions/:questionCuid": {
+    body: { text: "Probe question" },
+  },
   "POST /api/teams": { body: { name: "Probe" } },
   "PATCH /api/teams/:teamCuid": { body: { name: "Probe" } },
   "PATCH /api/teams/:teamCuid/members/:memberCuid": {

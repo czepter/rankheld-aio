@@ -1,3 +1,4 @@
+import { isAiVisibilityEnabled } from "#server/services/ai-visibility/gate";
 import { gateOfSource } from "#server/services/analytics/gate";
 import {
   requeueGaBackfill,
@@ -62,6 +63,10 @@ const DAILY_MAINTENANCE_CRON = "30 3 * * *";
 const DAILY_BACKLINK_ARCHIVE_CRON = "30 4 * * *";
 /** Watched domains that are due (RANKH-88), after the backlink snapshots. */
 const DAILY_DOMAIN_WATCH_CRON = "0 5 * * *";
+/** AI visibility (RANKH-110): Monday, before the 04:00 SERP dispatch. */
+const WEEKLY_AI_VISIBILITY_CRON = "30 2 * * 1";
+/** Fetching the queued answers of the AI engines. */
+const AI_VISIBILITY_SWEEP_CRON = "*/5 * * * *";
 
 /**
  * One logger per schedule, bound to the task name and the cron expression.
@@ -202,6 +207,38 @@ export async function scheduleDailyDomainWatch() {
     queue: queues.domainWatch,
     jobPrefix: "domain-watch",
   });
+}
+
+/** Asks the AI engines the questions of every project that switched it on. */
+export async function scheduleWeeklyAiVisibility() {
+  return scheduleSingleFanoutJob({
+    taskName: "weekly-ai-visibility",
+    cronExpression: WEEKLY_AI_VISIBILITY_CRON,
+    triggeredBy: "weekly-cron",
+    queue: queues.aiVisibilityRun,
+    jobPrefix: "ai-visibility",
+  });
+}
+
+/**
+ * Queues nothing while the instance switch is off. No audit events of its own:
+ * the queue's job events already record what runs every few minutes.
+ */
+export async function scheduleAiVisibilitySweep() {
+  const log = scheduleLogger("ai-visibility-sweep", AI_VISIBILITY_SWEEP_CRON);
+  const cron = new Cron(AI_VISIBILITY_SWEEP_CRON, async () => {
+    try {
+      if (!(await isAiVisibilityEnabled())) return;
+      const jobId = `ai-visibility-sweep-cron-${Date.now()}`;
+      await queues.aiVisibilitySweep.add(jobId, {
+        triggeredBy: "five-minute-cron",
+      });
+    } catch (error) {
+      log.error({ err: error }, "cron trigger failed");
+    }
+  });
+  log.info("cron schedule activated");
+  return cron;
 }
 
 /** Nightly "Maßnahmen" computation for every project. */
