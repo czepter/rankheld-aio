@@ -418,8 +418,9 @@ const KEYWORD_VIEWS: KeywordView[] = [
       keyword.previousPosition !== null &&
       keyword.previousPosition <= 10 &&
       (keyword.position === null || keyword.position > 10) &&
-      /* A list that ended above place 10 cannot say the page left it. */
-      !(keyword.positionUnknown && (keyword.checkedDepth ?? 0) < 10),
+      /* A list that ended early without the page cannot say where it is, as
+         in the recommendation that links here. */
+      !keyword.positionUnknown,
   },
   {
     key: "winners",

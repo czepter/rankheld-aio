@@ -562,6 +562,13 @@ describe("keyword list views", () => {
         positionUnknown: true,
         checkedDepth: 8,
       }),
+      /* RANKH-139: unknown, however deep the list was checked. */
+      keyword("cut late", {
+        previousPosition: 4,
+        position: null,
+        positionUnknown: true,
+        checkedDepth: 30,
+      }),
       keyword("stayed", { previousPosition: 4, position: 10 }),
       keyword("outside", { previousPosition: 11, position: 30 }),
       keyword("new", { previousPosition: null, position: 20 }),
