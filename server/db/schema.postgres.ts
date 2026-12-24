@@ -4306,6 +4306,164 @@ export const domainWatches = pgTable("domain_watches", {
   ...timestamps,
 });
 
+/* ── KI-Sichtbarkeit (RANKH-110, ADR-015) ─────────────────────────────── */
+
+export const aiVisibilitySettings = pgTable("ai_visibility_settings", {
+  projectId: integer("project_id")
+    .primaryKey()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  enabled: boolean("enabled").notNull().default(false),
+  locationCode: integer("location_code").notNull(),
+  languageCode: text("language_code").notNull(),
+  brandName: text("brand_name").notNull(),
+  brandVariants: text("brand_variants").array().notNull().default([]),
+  costConfirmedAt: timestamp("cost_confirmed_at", { withTimezone: true }),
+  /** The user who confirmed the cost. No foreign key: the fact outlives the account. */
+  costConfirmedBy: text("cost_confirmed_by"),
+  ...timestamps,
+});
+
+export const aiVisibilityQuestions = pgTable(
+  "ai_visibility_questions",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    cuid: text("cuid")
+      .notNull()
+      .unique("ai_visibility_questions_cuid_unique")
+      .$defaultFn(() => createId()),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    state: text("state")
+      .$type<"active" | "paused">()
+      .notNull()
+      .default("active"),
+    ...timestamps,
+  },
+  (table) => ({
+    projectIdx: index("ai_visibility_questions_project_idx").on(
+      table.projectId,
+    ),
+  }),
+);
+
+/** The text of a question over time; the newest version is the current one. */
+export const aiVisibilityQuestionVersions = pgTable(
+  "ai_visibility_question_versions",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    questionId: bigint("question_id", { mode: "number" })
+      .notNull()
+      .references(() => aiVisibilityQuestions.id, { onDelete: "cascade" }),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    questionIdx: index("ai_visibility_question_versions_question_idx").on(
+      table.questionId,
+    ),
+    projectIdx: index("ai_visibility_question_versions_project_idx").on(
+      table.projectId,
+    ),
+  }),
+);
+
+/** At most one run per project and UTC ISO week: the idempotency key of the paid work. */
+export const aiVisibilityRuns = pgTable(
+  "ai_visibility_runs",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    cuid: text("cuid")
+      .notNull()
+      .unique("ai_visibility_runs_cuid_unique")
+      .$defaultFn(() => createId()),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    /** Monday of the week, `YYYY-MM-DD`. */
+    periodStart: date("period_start").notNull(),
+    trigger: text("trigger").$type<"weekly" | "initial">().notNull(),
+    state: text("state")
+      .$type<"running" | "done" | "skipped">()
+      .notNull()
+      .default("running"),
+    skipReason: text("skip_reason"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (table) => ({
+    projectPeriodUnique: uniqueIndex(
+      "ai_visibility_runs_project_period_unique",
+    ).on(table.projectId, table.periodStart),
+    runningIdx: index("ai_visibility_runs_running_idx")
+      .on(table.createdAt)
+      .where(sql`${table.state} = 'running'`),
+  }),
+);
+
+export const aiVisibilityResults = pgTable(
+  "ai_visibility_results",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    runId: bigint("run_id", { mode: "number" })
+      .notNull()
+      .references(() => aiVisibilityRuns.id, { onDelete: "cascade" }),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    questionVersionId: bigint("question_version_id", { mode: "number" })
+      .notNull()
+      .references(() => aiVisibilityQuestionVersions.id, {
+        onDelete: "cascade",
+      }),
+    engine: text("engine").notNull(),
+    state: text("state")
+      .$type<"pending" | "done" | "failed">()
+      .notNull()
+      .default("pending"),
+    /** Null unless the state is `done`: a failure is never "not mentioned". */
+    mentioned: boolean("mentioned"),
+    linked: boolean("linked"),
+    /** Plain text, sanitized. Foreign content: never rendered as HTML. */
+    answerText: text("answer_text"),
+    sources:
+      jsonb("sources").$type<
+        { url: string; title: string; domain: string }[]
+      >(),
+    failureCode: text("failure_code"),
+    providerTaskId: text("provider_task_id"),
+    /** Echoed by the provider; names this row when the post answer was lost. */
+    tag: text("tag").notNull(),
+    postedAt: timestamp("posted_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    checkedAt: timestamp("checked_at", { withTimezone: true }),
+    costUsd: numeric("cost_usd", { precision: 14, scale: 8, mode: "number" }),
+  },
+  (table) => ({
+    runVersionEngineUnique: uniqueIndex(
+      "ai_visibility_results_run_version_engine_unique",
+    ).on(table.runId, table.questionVersionId, table.engine),
+    providerTaskUnique: uniqueIndex(
+      "ai_visibility_results_provider_task_unique",
+    ).on(table.providerTaskId),
+    projectIdx: index("ai_visibility_results_project_idx").on(table.projectId),
+    versionIdx: index("ai_visibility_results_version_idx").on(
+      table.questionVersionId,
+    ),
+    pendingIdx: index("ai_visibility_results_pending_idx")
+      .on(table.postedAt)
+      .where(sql`${table.state} = 'pending'`),
+  }),
+);
+
 /** What the owner ticked off by hand about the start page (RANKH-90). */
 export const projectChecklists = pgTable("project_checklists", {
   projectId: integer("project_id")

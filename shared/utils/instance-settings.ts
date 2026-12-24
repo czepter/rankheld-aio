@@ -63,6 +63,11 @@ export const INSTANCE_SETTINGS = {
    * instance admins. A missing or invalid value means closed.
    */
   "analytics.connectForEveryone": { schema: z.boolean(), default: false },
+  /**
+   * AI visibility (RANKH-110, ADR-015). Off: every route answers 404, the
+   * cron and the jobs do nothing and nothing is posted to the provider.
+   */
+  "aiVisibility.enabled": { schema: z.boolean(), default: false },
 } as const;
 
 export type InstanceSettingKey = keyof typeof INSTANCE_SETTINGS;

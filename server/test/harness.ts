@@ -201,6 +201,12 @@ const TABLES = [
   "project_checklists",
   // No foreign key: the progress row outlives its user (RANKH-109).
   "account_deletions",
+  // KI-Sichtbarkeit (RANKH-110). All cascade from "projects".
+  "ai_visibility_results",
+  "ai_visibility_runs",
+  "ai_visibility_question_versions",
+  "ai_visibility_questions",
+  "ai_visibility_settings",
 ] as const;
 
 /**
