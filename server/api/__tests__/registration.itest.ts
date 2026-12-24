@@ -82,6 +82,7 @@ describeIntegration("registration by invitation", () => {
     const { url, invitation } = await createAccountInvitation(ADMIN, {
       note: "Jana",
       monthlySpendUsd: 2.5,
+      serpDepth: 50,
       ...limits,
     });
     return { token: url.split("#invite=")[1]!, cuid: invitation.cuid };
@@ -183,8 +184,23 @@ describeIntegration("registration by invitation", () => {
           userId: created.id,
           weeklyMeasurements: 33,
           monthlySpendUsd: 2.5,
+          serpDepth: 50,
           updatedBy: ADMIN,
         },
+      ]);
+    });
+  });
+
+  it("leaves the depth open for an invitation from before it existed", async () => {
+    await withAdmin(async () => {
+      const { token, cuid } = await invite();
+      await db
+        .update(accountInvitations)
+        .set({ serpDepth: null })
+        .where(eq(accountInvitations.cuid, cuid));
+      expect((await signUp({ invitationToken: token })).status).toBe(200);
+      expect(await db.select().from(accountQuotas)).toMatchObject([
+        { weeklyMeasurements: 33, serpDepth: null },
       ]);
     });
   });

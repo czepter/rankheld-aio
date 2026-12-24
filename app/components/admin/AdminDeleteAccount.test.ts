@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as vue from "vue";
 
-import { germanT } from "../../test/locale-t";
+import { englishT, germanT } from "../../test/locale-t";
 import { loadSfc, vue as sfcVue } from "../../test/load-sfc";
 import {
   click,
@@ -57,7 +57,9 @@ type Fetch = (url: string, options?: { method?: string }) => Promise<unknown>;
 async function open(
   current: ReturnType<typeof deletion> | null = null,
   answer: Fetch = async () => ({ deletion: deletion() }),
+  { loaded = impact, locale = "de" as "de" | "en" } = {},
 ) {
+  const t = locale === "de" ? germanT : englishT;
   const fetch = vi.fn(answer);
   const toast = { success: vi.fn(), error: vi.fn() };
   const component = await loadSfc(
@@ -69,11 +71,11 @@ async function open(
         watch: sfcVue.watch,
         onMounted: sfcVue.onMounted,
         onBeforeUnmount: sfcVue.onBeforeUnmount,
-        useI18n: () => ({ t: germanT, locale: vue.ref("de") }),
+        useI18n: () => ({ t, locale: vue.ref(locale) }),
         useNuxtApp: () => ({ $toast: toast }),
         useLocalePath: () => (path: string) => path,
         useFetch: async () => ({
-          data: sfcVue.ref({ impact, deletion: current }),
+          data: sfcVue.ref({ impact: loaded, deletion: current }),
           error: sfcVue.ref(null),
           refresh: vi.fn(),
         }),
@@ -93,6 +95,7 @@ async function open(
     () => ({}),
     (app) => {
       uiKit(app);
+      app.config.globalProperties.$t = t as never;
       for (const name of [
         "DialogContent",
         "DialogHeader",
@@ -143,7 +146,7 @@ async function open(
     /* The dialog's button carries the same label as the one in the row. */
     confirm: () => buttons().find((node) => node.props.type === "submit")!,
     async openDialog() {
-      click(root, "Konto löschen");
+      click(root, t("admin.user.deletion.title"));
       await settle();
     },
     async type(value: string) {
@@ -177,6 +180,57 @@ describe("AdminDeleteAccount", () => {
     expect(row.text()).toContain("Diese Projekte bleiben. 4");
     expect(row.text()).toContain("API-Schlüssel 5");
   });
+
+  const google = (searchConsole: number, analytics: number) => ({
+    ...impact,
+    connections: { searchConsole, analytics, bing: 1, analyticsTokens: 2 },
+  });
+  const SHARED_DE =
+    "Andere Rankheld-Konten mit demselben Google-Konto verlieren ebenfalls den Zugriff und müssen es neu verbinden.";
+  const SHARED_EN =
+    "Other Rankheld accounts using the same Google account also lose access and need to reconnect it.";
+
+  it.each([
+    ["Search Console", google(1, 0)],
+    ["Analytics", google(0, 1)],
+  ])(
+    "warns that other accounts on the same Google account lose access (%s)",
+    async (_kind, loaded) => {
+      const row = await open(null, undefined, { loaded });
+      await row.openDialog();
+
+      expect(row.text()).toContain(SHARED_DE);
+      /* Among the losses, before the address field. */
+      expect(row.text().indexOf(SHARED_DE)).toBeGreaterThan(
+        row.text().indexOf("API-Schlüssel 5"),
+      );
+      expect(row.text().indexOf(SHARED_DE)).toBeLessThan(
+        row.text().indexOf("zur Bestätigung eingeben"),
+      );
+    },
+  );
+
+  it("warns in English as well", async () => {
+    const row = await open(null, undefined, {
+      loaded: google(1, 0),
+      locale: "en",
+    });
+    await row.openDialog();
+
+    expect(row.text()).toContain(SHARED_EN);
+  });
+
+  it.each(["de", "en"] as const)(
+    "has no Google warning without a Google connection (%s)",
+    async (locale) => {
+      const row = await open(null, undefined, { loaded: google(0, 0), locale });
+      await row.openDialog();
+
+      expect(row.text()).toContain("Bing: 1");
+      expect(row.text()).not.toContain(SHARED_DE);
+      expect(row.text()).not.toContain(SHARED_EN);
+    },
+  );
 
   it("keeps the confirm button disabled until the address matches", async () => {
     const row = await open();

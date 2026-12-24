@@ -69,6 +69,14 @@ const losses = computed(() => {
   ];
 });
 
+/* Google revokes a grant for the whole Google account, so other Rankheld
+   accounts connected with it lose access too. Bing and Analytics tokens are
+   not revoked. */
+const sharesGoogle = computed(() => {
+  const connections = data.value?.impact?.connections;
+  return !!connections && connections.searchConsole + connections.analytics > 0;
+});
+
 const open = ref(false);
 const typed = ref("");
 const mismatch = ref(false);
@@ -280,6 +288,12 @@ onBeforeUnmount(() => {
               <dd class="text-right tabular-nums">{{ loss.value }}</dd>
             </div>
           </dl>
+          <p
+            v-if="sharesGoogle"
+            class="rounded-md bg-amber-bg p-3 text-sm text-amber"
+          >
+            {{ $t("admin.user.deletion.sharedGoogle") }}
+          </p>
           <Field :data-invalid="mismatch">
             <FieldLabel for="user-delete-email" class="block break-all">
               {{ $t("admin.user.deletion.confirmLabel", { email }) }}

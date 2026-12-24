@@ -111,6 +111,7 @@ export async function serpPositionsOf(
       project.id,
     ),
     project.domain,
+    project.id,
   );
   return {
     desktop: days.map((day) => ({ date: day.date, position: day.own.rank })),

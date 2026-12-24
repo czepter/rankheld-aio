@@ -76,7 +76,7 @@ export async function loadKeywordWeeks(
         current.endDate,
         projectId,
       )
-      .then((found) => completeOwnPositions(found, domain)),
+      .then((found) => completeOwnPositions(found, domain, projectId)),
   ]);
 
   const volumeRows = await serpKeywordRepo.findVolumesByNormalizedKeywords([

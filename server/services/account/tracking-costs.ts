@@ -1,5 +1,6 @@
 import * as projectRepo from "#server/repositories/project.repo";
 import { getAccountTrackingSettings } from "#server/services/account/tracking-settings";
+import { serpDepthOfAccount } from "#server/services/serp/depth";
 import { projectDomain } from "#server/services/serp/constants";
 import { getMeasurementQuota } from "#server/services/serp/measurement-quota";
 import {
@@ -30,11 +31,14 @@ function shownAccountSpend(
   standing: AccountStanding,
   visible: boolean,
   now: Date,
+  depth: number,
 ): AccountSpendState {
-  const free = accountFreeState(standing, now);
+  const free = accountFreeState(standing, now, depth);
+  // The cap is the owner's own, so it and the spend against it always show.
+  // Planned and free would give away the prices, so they follow the setting.
   return {
-    limitUsd: visible ? standing.limitUsd : null,
-    spentUsd: visible ? standing.spentUsd : null,
+    limitUsd: standing.limitUsd,
+    spentUsd: standing.spentUsd,
     plannedUsd: visible ? standing.remainingPlannedUsd : null,
     freeUsd: visible ? standing.freeUsd : null,
     freeUsedUp: free.usedUp,
@@ -51,11 +55,12 @@ function shownAccountSpend(
 export async function getAccountCostOverview(
   userId: string,
 ): Promise<AccountCostOverview> {
-  const [settings, projects, visible, quota] = await Promise.all([
+  const [settings, projects, visible, quota, depth] = await Promise.all([
     getAccountTrackingSettings(userId),
     projectRepo.listOwnedByUser(userId),
     amountsVisibleTo(userId),
     getMeasurementQuota(userId),
+    serpDepthOfAccount(userId),
   ]);
   const ids = projects.map((project) => project.id);
   const now = new Date();
@@ -68,7 +73,7 @@ export async function getAccountCostOverview(
   const computed = projects.map((project) => {
     return {
       project,
-      forecast: forecastFromRows(rowsByProject.get(project.id) ?? []),
+      forecast: forecastFromRows(rowsByProject.get(project.id) ?? [], depth),
       month: months.get(project.id)!,
     };
   });
@@ -94,7 +99,9 @@ export async function getAccountCostOverview(
     pricesAsOf: SERP_COST_PRICES_AS_OF,
     total: visible ? total : null,
     quota,
-    accountSpend: standing ? shownAccountSpend(standing, visible, now) : null,
+    accountSpend: standing
+      ? shownAccountSpend(standing, visible, now, depth)
+      : null,
     keywords: computed.reduce((sum, item) => sum + item.forecast.keywords, 0),
     overBudget: visible && budgetUsd !== null && total.typicalUsd > budgetUsd,
     projects: computed.map(({ project, forecast, month }) => ({

@@ -68,10 +68,13 @@ export type AccountProjectCost = {
   };
 };
 
-/** This month against the account's cap. Amounts are null while hidden. */
+/**
+ * This month against the account's cap. The cap and the spend are always
+ * shown to the owner; planned and free are null while amounts are hidden.
+ */
 export type AccountSpendState = {
-  limitUsd: number | null;
-  spentUsd: number | null;
+  limitUsd: number;
+  spentUsd: number;
   /** Expected cost of the planned rankings still to come this month. */
   plannedUsd: number | null;
   freeUsd: number | null;

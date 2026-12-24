@@ -2,6 +2,8 @@ import { and, asc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { serpMeasurements } from "#server/db/schema.postgres";
+import { viewerSerpDepth } from "#server/repositories/account-quota.repo";
+import { pagesForDepth } from "~~/shared/utils/serp-measurement";
 import { visibleTo } from "#server/repositories/serp-day-withheld.repo";
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpOwnPositionRepo from "#server/repositories/serp-own-position.repo";
@@ -174,7 +176,7 @@ export async function listByUnitsInRange(
   visibleToProject?: number,
 ): Promise<SerpMeasurementRow[]> {
   if (serpKeywordIds.length === 0) return [];
-  return db
+  const rows = await db
     .select()
     .from(serpMeasurements)
     .where(
@@ -190,6 +192,42 @@ export async function listByUnitsInRange(
       ),
     )
     .orderBy(asc(serpMeasurements.date), asc(serpMeasurements.serpKeywordId));
+  if (visibleToProject === undefined || rows.length === 0) return rows;
+  const depth = await viewerSerpDepth(visibleToProject);
+  return rows.map((row) => cutMeasurement(row, depth));
+}
+
+/**
+ * A measurement as a project of `depth` sees it (RANKH-106): the fetched depth
+ * and pages end there. A page that failed below it does not make the day
+ * `partial` for this project.
+ */
+function cutMeasurement(
+  row: SerpMeasurementRow,
+  depth: number,
+): SerpMeasurementRow {
+  if (row.depthRequested <= depth) return row;
+  const pagesRequested = Math.min(row.pagesRequested, pagesForDepth(depth));
+  const failedPages = (row.failedPages ?? []).filter(
+    (page) => page <= pagesRequested,
+  );
+  const depthFetched =
+    row.depthFetched === null ? null : Math.min(row.depthFetched, depth);
+  return {
+    ...row,
+    status:
+      row.status === "partial" &&
+      failedPages.length === 0 &&
+      depthFetched !== null &&
+      depthFetched >= depth
+        ? "ok"
+        : row.status,
+    depthRequested: depth,
+    depthFetched,
+    pagesRequested,
+    pagesOk: Math.min(row.pagesOk, pagesRequested),
+    failedPages,
+  };
 }
 
 /**
@@ -219,6 +257,8 @@ export type UnitLackingRow = {
   fetchFrequency: string;
   /** Newest measurement/ranking date strictly before the checked day. */
   lastRowDate: string | null;
+  /** Whether the day after has a ranking or a measurement that is not a placeholder. */
+  measuredNextDay: boolean;
 };
 
 /**
@@ -240,6 +280,7 @@ export async function listActiveUnitsLackingRowOn(
     id: number;
     fetch_frequency: string;
     last_row_date: string | null;
+    measured_next_day: boolean;
   }>(sql`
     SELECT k.id,
       -- the cadence in force at the start of the day, see serpFetchFrequencyOn
@@ -257,7 +298,13 @@ export async function listActiveUnitsLackingRowOn(
             AND NOT (m.status = 'failed' AND m.provider_task_id IS NULL)),
         (SELECT max(r.date) FROM serp_rankings r
           WHERE r.serp_keyword_id = k.id AND r.date < ${date}::date)
-      )::text AS last_row_date
+      )::text AS last_row_date,
+      (EXISTS (SELECT 1 FROM serp_rankings r
+          WHERE r.serp_keyword_id = k.id AND r.date = ${date}::date + 1)
+        OR EXISTS (SELECT 1 FROM serp_measurements m
+          WHERE m.serp_keyword_id = k.id AND m.date = ${date}::date + 1
+            AND NOT (m.status = 'failed' AND m.provider_task_id IS NULL))
+      ) AS measured_next_day
     FROM serp_keywords k
     WHERE k.active
       AND EXISTS (SELECT 1 FROM tracked_keywords t
@@ -273,6 +320,7 @@ export async function listActiveUnitsLackingRowOn(
     id: Number(row.id),
     fetchFrequency: row.fetch_frequency,
     lastRowDate: row.last_row_date,
+    measuredNextDay: row.measured_next_day === true,
   }));
 }
 

@@ -40,7 +40,15 @@ async function render(
   inProject = true,
   teams: teamUtils.Team[] = [],
   chosen: string | null = null,
+  legal = { legalImprintUrl: "", legalPrivacyUrl: "" },
 ) {
+  const legalLinks = await loadSfc("app/components/app/LegalLinks.vue", {
+    globals: {
+      useI18n: () => ({ t: germanT }),
+      useRuntimeConfig: () => ({ public: legal }),
+    },
+    render: true,
+  });
   const component = await loadSfc("app/components/app/AppSidebar.vue", {
     modules: {
       "~/composables/useAppNav": { isNavGroupOpen: () => false },
@@ -92,6 +100,7 @@ async function render(
         setup: (props: { name?: string }) => () => vue.h(String(props.name)),
       });
       app.component("NuxtLink", box("a"));
+      app.component("AppLegalLinks", legalLinks);
       for (const name of [
         "DropdownMenu",
         "DropdownMenuTrigger",
@@ -229,5 +238,22 @@ describe("AppSidebar property switcher", () => {
       "Meine Properties",
       "Geteilt von Alex · Leser",
     ]);
+  });
+
+  it("links the configured legal pages at its foot, and none otherwise", async () => {
+    const hrefs = (root: TestNode) =>
+      tags(root, "a")
+        .map((link) => link.props.href)
+        .filter(Boolean);
+    const linked = await render([project("a")], false, [], null, {
+      legalImprintUrl: "https://example.com/imprint",
+      legalPrivacyUrl: "https://example.com/privacy",
+    });
+
+    expect(hrefs(linked)).toEqual([
+      "https://example.com/imprint",
+      "https://example.com/privacy",
+    ]);
+    expect(hrefs(await render([project("a")], false))).toEqual([]);
   });
 });
