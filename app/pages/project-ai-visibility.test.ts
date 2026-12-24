@@ -53,6 +53,7 @@ describe("KI-Sichtbarkeit: results", () => {
         results: {
           latestRun: {
             periodStart: "2026-12-21",
+            createdAt: "2026-12-21T08:00:00.000Z",
             state: "skipped",
             skipReason: "spend_limit:project_month",
           },
@@ -102,6 +103,7 @@ describe("KI-Sichtbarkeit: results", () => {
         results: {
           latestRun: {
             periodStart: "2026-12-21",
+            createdAt: "2026-12-21T08:00:00.000Z",
             state: "running",
             skipReason: null,
           },
@@ -417,5 +419,176 @@ describe("KI-Sichtbarkeit: AI searches waiting for a confirmation", () => {
   it("shows no notice while everything is confirmed", async () => {
     const html = await renderScreen(INDEX);
     expect(html).not.toContain('data-note="pending-engines"');
+  });
+});
+
+describe("KI-Sichtbarkeit: the day a run took place (RANKH-140)", () => {
+  /* Thursday 24.12.2026: the week's Monday is the 21st. */
+  const thursday = "2026-12-24T09:30:00.000Z";
+  const run = (
+    state: "done" | "skipped" | "running",
+    createdAt = thursday,
+    skipReason: string | null = null,
+  ) => ({ periodStart: "2026-12-21", createdAt, state, skipReason });
+
+  it("names the Thursday in the header, not the Monday of the week", async () => {
+    const text = visibleText(
+      await renderScreen(INDEX, {
+        results: {
+          latestRun: run("done"),
+          results: RESULTS.results.map((item) => ({
+            ...item,
+            runCreatedAt: thursday,
+          })),
+        },
+      }),
+    );
+    expect(text).toContain("Letzter Lauf 24.12.2026, nächster 28.12.2026");
+    expect(text).not.toContain("21.12.2026");
+  });
+
+  it("names the day a skipped run was taken over, without earlier results", async () => {
+    const html = await renderScreen(INDEX, {
+      results: {
+        latestRun: run("skipped", thursday, "provider_not_configured"),
+        results: [],
+      },
+    });
+    const text = visibleText(html);
+    expect(text).toContain("Lauf am 24.12.2026 ausgelassen");
+    expect(text).toContain("Letzter Lauf 24.12.2026");
+    expect(text).toContain(
+      "Für den ausgelassenen Lauf wurde nichts berechnet.",
+    );
+    expect(text).not.toContain("Ergebnisse davor");
+  });
+
+  it("points to the results before a skipped run when there are some", async () => {
+    const text = visibleText(
+      await renderScreen(INDEX, {
+        results: {
+          latestRun: run("skipped", thursday, "spend_limit:project_month"),
+          results: RESULTS.results.map((item) => ({
+            ...item,
+            periodStart: "2026-12-14",
+            runCreatedAt: "2026-12-14T08:00:00.000Z",
+          })),
+        },
+      }),
+    );
+    expect(text).toContain(
+      "Du siehst die letzten Ergebnisse davor. Für den ausgelassenen Lauf wurde nichts berechnet.",
+    );
+  });
+
+  it("says the same in English", async () => {
+    const without = visibleText(
+      await renderScreen(INDEX, {
+        locale: "en",
+        results: {
+          latestRun: run("skipped", thursday, "no_active_questions"),
+          results: [],
+        },
+      }),
+    );
+    expect(without).toContain("The skipped run was not charged.");
+    expect(without).not.toContain("results from before");
+    expect(without).toContain("12/24/2026");
+
+    const withEarlier = visibleText(
+      await renderScreen(INDEX, {
+        locale: "en",
+        results: {
+          latestRun: run("skipped", thursday, "no_active_questions"),
+          results: RESULTS.results.map((item) => ({
+            ...item,
+            periodStart: "2026-12-14",
+          })),
+        },
+      }),
+    );
+    expect(withEarlier).toContain(
+      "You are seeing the results from before. The skipped run was not charged.",
+    );
+  });
+
+  it("names the day of a running run", async () => {
+    const text = visibleText(
+      await renderScreen(INDEX, {
+        results: {
+          latestRun: run("running"),
+          results: [
+            result({ runCreatedAt: thursday }),
+            result({
+              engine: "gemini",
+              state: "pending",
+              mentioned: null,
+              runCreatedAt: thursday,
+            }),
+          ],
+        },
+      }),
+    );
+    expect(text).toContain("Lauf vom 24.12.2026: 1 von 2 Antworten sind da");
+  });
+
+  /* The day is the UTC day, as for every date of this feature: it always lies
+     in the run's week, also for a run shortly before or after midnight. */
+  it.each([
+    ["2026-12-27T23:30:00.000Z", "27.12.2026"],
+    ["2026-12-21T00:10:00.000Z", "21.12.2026"],
+  ])("a run at %s took place on %s", async (createdAt, shown) => {
+    const text = visibleText(
+      await renderScreen(INDEX, {
+        results: { latestRun: run("done", createdAt), results: [] },
+      }),
+    );
+    expect(text).toContain(`Letzter Lauf ${shown}`);
+  });
+
+  it("lists every run of a question by the day it took place", async () => {
+    const html = await renderScreen(DETAIL, {
+      route: { question: "q1" },
+      detail: {
+        ...detail(),
+        results: detail().results.map((item) =>
+          item.periodStart === "2026-12-21"
+            ? { ...item, runCreatedAt: thursday }
+            : { ...item, runCreatedAt: "2026-12-09T08:00:00.000Z" },
+        ),
+      },
+    });
+    const days = [...html.matchAll(/data-run-day[^>]*>([^<]+)</g)].map(
+      (match) => match[1],
+    );
+    expect(days).toEqual(["24.12.2026", "09.12.2026"]);
+    expect(visibleText(html)).toContain(
+      "Bis 09.12.2026 lautete die Frage: „Hochzeitsfotograf Jena Empfehlung“",
+    );
+  });
+});
+
+describe("KI-Sichtbarkeit: loading errors", () => {
+  it("shows the error state when the question detail fails to load", async () => {
+    const html = await renderScreen(DETAIL, {
+      route: { question: "q1" },
+      detail: detail(),
+      failedRequests: ["ai-visibility-question"],
+    });
+    expect(html).toContain('data-state="failed"');
+    expect(visibleText(html)).toContain(
+      "Die Ergebnisse konnten nicht geladen werden",
+    );
+    expect(visibleText(html)).not.toContain("Diese Frage gibt es nicht mehr.");
+  });
+
+  it("shows the error state, not the empty one, when only the questions fail", async () => {
+    const html = await renderScreen(INDEX, {
+      settings: settingsView({ enabled: false }),
+      failedRequests: ["ai-visibility-questions"],
+    });
+    expect(html).toContain('data-state="failed"');
+    expect(html).not.toContain('data-state="empty"');
+    expect(visibleText(html)).not.toContain("Nennen KI-Suchen deine Website?");
   });
 });

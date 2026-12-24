@@ -4049,6 +4049,7 @@ export default {
       submit: "Prüfung einschalten",
       confirmTitle: "Kosten bestätigen",
       firstRun: "Erster Lauf, sofort",
+      firstRunOn: "Erster Lauf am {date}",
       thenWeekly: "Danach jeden Montag",
       editQuestions: "Fragen ändern",
       verb: "einschalten",
@@ -4070,7 +4071,8 @@ export default {
       running: "Lauf vom {date}: {done} von {total} Antworten sind da",
       runningText: "Du kannst die Seite verlassen, die Prüfung läuft weiter.",
       skippedTitle: "Lauf am {date} ausgelassen: {reason}",
-      skippedText:
+      skippedText: "Für den ausgelassenen Lauf wurde nichts berechnet.",
+      skippedTextEarlier:
         "Du siehst die letzten Ergebnisse davor. Für den ausgelassenen Lauf wurde nichts berechnet.",
       skipReason: {
         projectMonth: "Ausgabenlimit des Projekts erreicht",

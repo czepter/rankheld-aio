@@ -9,6 +9,7 @@ import type {
 import {
   RESULT_LOOK,
   failedEngines,
+  hasEarlierResults,
   historyBlocks,
   isOwnDomain,
   markBrand,
@@ -31,6 +32,7 @@ const result = (
   questionText: "Welcher Fotograf in Jena?",
   engine: "chatgpt",
   periodStart: "2026-12-21",
+  runCreatedAt: `${over.periodStart ?? "2026-12-21"}T07:00:00.000Z`,
   state: "done",
   mentioned: true,
   linked: true,
@@ -133,6 +135,7 @@ describe("runs", () => {
   it("counts the answers that are in while a run collects them", () => {
     const run = {
       periodStart: "2026-12-21",
+      createdAt: "2026-12-21T07:00:00.000Z",
       state: "running" as const,
       skipReason: null,
     };
@@ -149,6 +152,7 @@ describe("runs", () => {
   it("finds an AI search whose every answer of the run failed", () => {
     const run = {
       periodStart: "2026-12-21",
+      createdAt: "2026-12-21T07:00:00.000Z",
       state: "done" as const,
       skipReason: null,
     };
@@ -268,6 +272,8 @@ describe("historyBlocks", () => {
             ...result({
               versionId: 1,
               periodStart: "2026-12-07",
+              /* Taken over on the Wednesday of its week. */
+              runCreatedAt: "2026-12-09T15:00:00.000Z",
               questionText: "Hochzeitsfotograf Jena",
             }),
             answerText: "c",
@@ -291,7 +297,27 @@ describe("historyBlocks", () => {
     ]);
     expect(blocks[1]).toMatchObject({
       oldText: "Hochzeitsfotograf Jena",
-      until: "2026-12-07",
+      /* The day the last run of that wording took place, not its Monday. */
+      until: "2026-12-09T15:00:00.000Z",
     });
+  });
+});
+
+describe("hasEarlierResults", () => {
+  const skipped = { periodStart: "2026-12-21" };
+
+  it("is false without any result, or without a run", () => {
+    expect(hasEarlierResults(skipped, [])).toBe(false);
+    expect(hasEarlierResults(null, [result()])).toBe(false);
+  });
+
+  it("is false when the only results are of the run's own week", () => {
+    expect(hasEarlierResults(skipped, [result()])).toBe(false);
+  });
+
+  it("is true with a result from a week before", () => {
+    expect(
+      hasEarlierResults(skipped, [result({ periodStart: "2026-12-14" })]),
+    ).toBe(true);
   });
 });

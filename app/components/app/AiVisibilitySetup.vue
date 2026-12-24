@@ -16,7 +16,13 @@ import {
   monthEstimate,
 } from "~/composables/useAiVisibility";
 import { usePaidAction } from "~/composables/usePaidAction";
-import { engineList, orderEngines, splitVariants } from "~/utils/ai-visibility";
+import {
+  engineList,
+  formatLongDay,
+  nextRunDay,
+  orderEngines,
+  splitVariants,
+} from "~/utils/ai-visibility";
 import type {
   AiVisibilityCostPreviewDto,
   AiVisibilityQuestionDto,
@@ -285,7 +291,12 @@ const rows = computed(() => {
       ),
     },
     money.row(
-      t("aiVisibility.setup.firstRun"),
+      /* This week may have had its run already: then it is next Monday's. */
+      props.view.switchOnRunsNow
+        ? t("aiVisibility.setup.firstRun")
+        : t("aiVisibility.setup.firstRunOn", {
+            date: formatLongDay(nextRunDay(new Date()), locale.value),
+          }),
       quote.perRun.maxUsd,
       quote.perRun.units,
     ),

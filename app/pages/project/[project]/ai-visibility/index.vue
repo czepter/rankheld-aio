@@ -8,6 +8,7 @@ import { aiVisibilityApi } from "~/composables/useAiVisibility";
 import {
   failedEngines,
   formatLongDay,
+  hasEarlierResults,
   nextRunDay,
   engineList,
   orderEngines,
@@ -124,7 +125,7 @@ const description = computed(() => {
   const run = latestRun.value;
   return run
     ? t("aiVisibility.runs.lastAndNext", {
-        last: day(run.periodStart),
+        last: day(run.createdAt),
         next: day(nextRun.value),
       })
     : t("aiVisibility.runs.next", { next: day(nextRun.value) });
@@ -133,6 +134,10 @@ const description = computed(() => {
 const progress = computed(() => runProgress(latestRun.value, allResults.value));
 const skipped = computed(() =>
   latestRun.value?.state === "skipped" ? latestRun.value : null,
+);
+/* "Du siehst die letzten Ergebnisse davor" only when there are some. */
+const skippedHasEarlier = computed(() =>
+  hasEarlierResults(skipped.value, allResults.value),
 );
 const deadEngines = computed(() =>
   failedEngines(latestRun.value, allResults.value, asked.value),
@@ -346,7 +351,7 @@ async function changed(message: string) {
             <div class="min-w-0 flex-1">
               <b class="block font-semibold text-fg">{{
                 t("aiVisibility.notes.running", {
-                  date: day(latestRun!.periodStart),
+                  date: day(latestRun!.createdAt),
                   done: progress.done,
                   total: progress.total,
                 })
@@ -371,14 +376,18 @@ async function changed(message: string) {
             <div class="min-w-0 flex-1">
               <b class="block font-semibold text-fg">{{
                 t("aiVisibility.notes.skippedTitle", {
-                  date: day(skipped.periodStart),
+                  date: day(skipped.createdAt),
                   reason: t(
                     `aiVisibility.notes.skipReason.${skipReason(skipped.skipReason)}`,
                   ),
                 })
               }}</b>
-              <span class="text-fg-2">{{
-                t("aiVisibility.notes.skippedText")
+              <span class="text-fg-2" data-skipped-text>{{
+                t(
+                  skippedHasEarlier
+                    ? "aiVisibility.notes.skippedTextEarlier"
+                    : "aiVisibility.notes.skippedText",
+                )
               }}</span>
               <div v-if="limitSkip" class="mt-3">
                 <AppAiVisibilityLimitHelp />
@@ -402,7 +411,7 @@ async function changed(message: string) {
               <b class="block font-semibold text-fg">{{
                 t("aiVisibility.notes.engineFailedTitle", {
                   engine: t(`aiVisibility.engines.${engine}`),
-                  date: day(latestRun!.periodStart),
+                  date: day(latestRun!.createdAt),
                 })
               }}</b>
               <span class="text-fg-2">{{

@@ -1,4 +1,4 @@
-import { and, desc, eq, lt, sql } from "drizzle-orm";
+import { and, desc, eq, lt, or, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
@@ -12,6 +12,15 @@ const hasNoResults = sql`not exists (select 1 from ${aiVisibilityResults}
   where ${aiVisibilityResults.runId} = ${aiVisibilityRuns.id})`;
 
 /**
+ * The rows `claim` may take over: a running run (its job ended early) or a
+ * skipped one that never asked anything.
+ */
+const claimable = or(
+  eq(aiVisibilityRuns.state, "running"),
+  and(eq(aiVisibilityRuns.state, "skipped"), hasNoResults),
+)!;
+
+/**
  * Claims the week of a project: inserts its run, takes over a skipped one that
  * never asked anything (nothing was paid), or resumes a running one whose job
  * ended early. Resuming is safe: result rows are unique per run, question
@@ -22,6 +31,11 @@ export async function claim(values: {
   projectId: number;
   periodStart: string;
   trigger: "weekly" | "initial";
+  /**
+   * When the run takes place, the time `periodStart` was taken from: the day
+   * shown for the run then always lies in its week, also around midnight.
+   */
+  createdAt: Date;
 }): Promise<AiVisibilityRunRow | null> {
   const [row] = await db
     .insert(aiVisibilityRuns)
@@ -31,14 +45,35 @@ export async function claim(values: {
       set: {
         state: "running",
         skipReason: null,
-        createdAt: new Date(),
+        createdAt: values.createdAt,
         finishedAt: null,
       },
-      setWhere: sql`${aiVisibilityRuns.state} = 'running'
-        or (${aiVisibilityRuns.state} = 'skipped' and ${hasNoResults})`,
+      setWhere: claimable,
     })
     .returning();
   return row ?? null;
+}
+
+/**
+ * Whether claiming the week now would start a run that asks questions: there
+ * is no run yet, or `claim` would take over one that has no result (RANKH-141).
+ * A running run with results is resumed by `claim`, but it only posts rows that
+ * are still missing, so it is not a new run.
+ */
+export async function wouldStartRun(
+  projectId: number,
+  periodStart: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ startsNow: sql<boolean>`${claimable} and ${hasNoResults}` })
+    .from(aiVisibilityRuns)
+    .where(
+      and(
+        eq(aiVisibilityRuns.projectId, projectId),
+        eq(aiVisibilityRuns.periodStart, periodStart),
+      ),
+    );
+  return row ? row.startsNow : true;
 }
 
 /** Only a run that asked nothing is skipped; one with results is closed by the sweep. */

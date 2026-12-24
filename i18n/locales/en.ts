@@ -4011,6 +4011,7 @@ export default {
       submit: "Switch on checks",
       confirmTitle: "Confirm cost",
       firstRun: "First run, right away",
+      firstRunOn: "First run on {date}",
       thenWeekly: "Then every Monday",
       editQuestions: "Edit questions",
       verb: "switch on",
@@ -4032,7 +4033,8 @@ export default {
       running: "Run of {date}: {done} of {total} answers are in",
       runningText: "You can leave this page, the check keeps running.",
       skippedTitle: "Run on {date} skipped: {reason}",
-      skippedText:
+      skippedText: "The skipped run was not charged.",
+      skippedTextEarlier:
         "You are seeing the results from before. The skipped run was not charged.",
       skipReason: {
         projectMonth: "project spend limit reached",

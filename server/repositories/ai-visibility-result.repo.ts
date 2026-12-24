@@ -130,6 +130,7 @@ const listColumns = {
   questionText: aiVisibilityQuestionVersions.text,
   engine: aiVisibilityResults.engine,
   periodStart: aiVisibilityRuns.periodStart,
+  runCreatedAt: aiVisibilityRuns.createdAt,
   state: aiVisibilityResults.state,
   mentioned: aiVisibilityResults.mentioned,
   linked: aiVisibilityResults.linked,

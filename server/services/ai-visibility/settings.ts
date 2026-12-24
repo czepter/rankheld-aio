@@ -1,5 +1,6 @@
 import { componentLogger } from "#server/infra/logger";
 import * as questionRepo from "#server/repositories/ai-visibility-question.repo";
+import * as runRepo from "#server/repositories/ai-visibility-run.repo";
 import * as settingsRepo from "#server/repositories/ai-visibility-settings.repo";
 import type { AiVisibilitySettingsRow } from "#server/repositories/ai-visibility-settings.repo";
 import type { Actor } from "#server/services/context";
@@ -23,6 +24,7 @@ import type {
 import {
   AI_VISIBILITY_MAX_ACTIVE_QUESTIONS,
   aiVisibilityRunEstimate,
+  isoWeekStart,
 } from "~~/shared/utils/ai-visibility";
 import { roundLedgerUsd } from "~~/shared/utils/cost-estimate";
 import {
@@ -95,7 +97,11 @@ async function view(
   projectId: number,
   row: AiVisibilitySettingsRow | undefined,
 ): Promise<AiVisibilitySettingsViewDto> {
-  const activeQuestions = await questionRepo.countActive(projectId);
+  const [activeQuestions, switchOnRunsNow] = await Promise.all([
+    questionRepo.countActive(projectId),
+    // The rule of the run's claim, asked of this week's row.
+    runRepo.wouldStartRun(projectId, isoWeekStart(new Date())),
+  ]);
   const visible = AI_VISIBILITY_OWN_COST_VISIBLE;
   const { enabled, active, pending } = await projectAiEngines(row);
   // What would be paid: switching on confirms every switched-on AI search.
@@ -112,6 +118,7 @@ async function view(
       estimateFor(AI_VISIBILITY_MAX_ACTIVE_QUESTIONS, paid),
       visible,
     ),
+    switchOnRunsNow,
   };
 }
 
