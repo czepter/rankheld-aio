@@ -24,6 +24,9 @@ vi.mock("#server/repositories/serp-keyword.repo", () => ({
     })),
   findVolumesByNormalizedKeywords: async () => [],
 }));
+vi.mock("#server/repositories/serp-measurement.repo", () => ({
+  listByUnitsInRange: vi.fn(async () => []),
+}));
 vi.mock("#server/repositories/serp-own-position.repo", () => ({
   listRange: async (_ids: number[], domain: string) =>
     (await import("#server/test/own-position-rows")).withStoredOwn(

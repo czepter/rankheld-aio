@@ -4,6 +4,7 @@ import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
 import * as trackedCompetitorRepo from "#server/repositories/tracked-competitor.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import { ServiceError } from "#server/services/errors";
+import { loadCoverage } from "#server/services/serp/coverage";
 import { matchKeywordCompetitors } from "#server/services/serp/keyword-competitors";
 import {
   completeOwnPositions,
@@ -16,6 +17,7 @@ import {
 import { ownItemForDomain } from "#server/workers/lib/serp/dataforseo";
 import { locationNames } from "./positions";
 
+import { isPositionKnown } from "~~/shared/utils/serp-coverage";
 import { ownFeatureRanks } from "~~/shared/utils/serp-presence";
 import type { SerpSnapshot } from "~~/shared/types/serp-rankings";
 import type { ShareFeature, ShareKeywordData } from "~~/shared/types/share";
@@ -64,16 +66,32 @@ export async function buildKeywordView(
     locationNames([unit.locationCode]),
   ]);
 
+  /* The latest result may lie outside the period. */
+  const dates = [context.from, context.to, latest?.date ?? context.to].sort();
+  const { coverage, measurementDepth } = await loadCoverage(
+    projectId,
+    [unit.id],
+    dates[0]!,
+    dates.at(-1)!,
+  );
   const snapshot = latest ? buildSnapshotFromRanking(latest, domain) : null;
   const items = snapshot?.items ?? [];
   const position = snapshot?.ownRank ?? null;
-  const history = days.map((day) => ({
-    date: day.date,
-    position: day.own.rank,
-  }));
+  const history = days.map((day) => {
+    const covered = coverage(day);
+    return {
+      date: day.date,
+      position: day.own.rank,
+      unknown: !isPositionKnown(day.own.rank, covered),
+      checkedDepth: covered.checkedDepth,
+    };
+  });
+  const covered = latest ? coverage(latest) : null;
   /* Change and best position in the period, as the keyword page states them. */
   const { change, bestPosition } = aggregateRankHistory(
-    history.map((day) => ({ date: day.date, rank: day.position })),
+    history
+      .filter((day) => !day.unknown)
+      .map((day) => ({ date: day.date, rank: day.position })),
   );
 
   return {
@@ -84,6 +102,9 @@ export async function buildKeywordView(
       language: unit.languageCode,
       device: unit.device === "mobile" ? "mobile" : "desktop",
       position,
+      positionUnknown: covered !== null && !isPositionKnown(position, covered),
+      checkedDepth: covered?.checkedDepth ?? null,
+      measurementDepth,
       change,
       bestPosition,
       rankingUrl: ownItemForDomain(items, domain)?.url ?? null,

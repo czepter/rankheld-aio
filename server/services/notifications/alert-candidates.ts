@@ -1,4 +1,3 @@
-import * as serpMeasurementRepo from "#server/repositories/serp-measurement.repo";
 import * as serpTaskLogRepo from "#server/repositories/serp-task-log.repo";
 import {
   buildTrackedKeywordDtos,
@@ -7,6 +6,7 @@ import {
   type RankingRow,
 } from "#server/services/serp/list";
 import { subtractDaysIso } from "#server/utils/date-window";
+import { isPositionKnown } from "~~/shared/utils/serp-coverage";
 import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
 import {
   ALERT_LOOKBACK_DAYS,
@@ -29,14 +29,11 @@ export type AlertCandidate = {
   /**
    * Own ranks (null: not found) of the eligible rows up to and including the
    * decision's current measurement, newest first. Empty unless the decision is
-   * `evaluate`. Ineligible days are left out: a `partial` row's missing rank
-   * is a shallow fetch, not a loss, and would read as a jump.
+   * `evaluate`. Ineligible days are left out: a missing rank in a list that
+   * ended early is unknown, not a loss, and would read as a jump.
    */
   history: (number | null)[];
 };
-
-/** Measurement statuses whose ranking row may be compared. */
-const ELIGIBLE_STATUSES = new Set(["ok", "unknown_legacy"]);
 
 /**
  * Every tracking of a project with its alert decision (alert-freshness.ts) and
@@ -57,30 +54,15 @@ export async function loadAlertCandidates(
   const built = await buildTrackedKeywordDtos(projectId, domain, {
     sinceDate,
     pick: async (serpKeywordIds) => {
-      const [measurements, openTasks] = await Promise.all([
-        serpMeasurementRepo.listByUnitsInRange(
-          serpKeywordIds,
-          sinceDate,
-          runDay,
-          projectId,
-        ),
-        serpTaskLogRepo.findOpenSerpKeywordIds(serpKeywordIds),
-      ]);
-      const statusByUnitDay = new Map(
-        measurements.map((m) => [`${m.serpKeywordId}:${m.date}`, m.status]),
-      );
+      const openTasks =
+        await serpTaskLogRepo.findOpenSerpKeywordIds(serpKeywordIds);
       const busyUnits = new Set(openTasks.map((t) => t.serpKeywordId));
 
       const pick: PickRankingPair = (rowsNewestFirst, tracked) => {
-        const rows: AlertRankingRow[] = rowsNewestFirst.map((row) => {
-          const status = statusByUnitDay.get(
-            `${row.serpKeywordId}:${row.date}`,
-          );
-          return {
-            ...row,
-            eligible: status === undefined || ELIGIBLE_STATUSES.has(status),
-          };
-        });
+        const rows: AlertRankingRow[] = rowsNewestFirst.map((row) => ({
+          ...row,
+          eligible: isPositionKnown(row.own.rank, row.coverage),
+        }));
         const decision = decideAlertComparison({
           rowsNewestFirst: rows,
           marker: tracked.alertEvaluatedThrough,

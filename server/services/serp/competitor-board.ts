@@ -21,6 +21,7 @@ import {
   summarizeCompareSites,
 } from "./competitor-block-presence";
 import { normalizeDomain } from "./competitors";
+import { loadCoverage, type CoverageOf } from "./coverage";
 import { projectDomain } from "./constants";
 import { completeOwnPositions, ownPositionDomain } from "./own-positions";
 import { toItems, visibilityScore } from "./ranking-shapes";
@@ -143,10 +144,17 @@ function rankFor(
  * artificial one.
  */
 function reduceWindow(
-  rows: readonly { serpKeywordId: number; date: string; items: unknown }[],
+  rows: readonly {
+    serpKeywordId: number;
+    date: string;
+    /** The day a carried row was measured on; its coverage is that day's. */
+    measuredOn?: string;
+    items: unknown;
+  }[],
   keywords: readonly KeywordMeta[],
   participants: readonly Participant[],
   bucketToWeeks: boolean,
+  coverage: CoverageOf,
 ) {
   const volumeByKeywordId = new Map(
     keywords.map((k) => [k.serpKeywordId, k.volume]),
@@ -161,9 +169,16 @@ function reduceWindow(
 
   for (const row of rows) {
     const items = toItems(row.items);
+    // No entry: missing from a list that ended early, so unknown (RANKH-115).
+    const { complete } = coverage({
+      serpKeywordId: row.serpKeywordId,
+      date: row.measuredOn ?? row.date,
+      resultCount: items.length,
+    });
     const perDomain = new Map<string, number | null>();
     for (const participant of participants) {
-      perDomain.set(participant.domain, rankFor(items, participant.domain));
+      const rank = rankFor(items, participant.domain);
+      if (rank !== null || complete) perDomain.set(participant.domain, rank);
     }
 
     const bucketKey = bucketToWeeks ? weekStartIso(row.date) : row.date;
@@ -196,10 +211,15 @@ function reduceWindow(
     domain: string,
     among: readonly KeywordMeta[] = keywords,
   ) => {
-    const entries = among.map((keyword) => ({
-      rank: positions.get(keyword.serpKeywordId)?.get(domain) ?? null,
-      volume: volumeByKeywordId.get(keyword.serpKeywordId) ?? null,
-    }));
+    const entries = among
+      .filter((keyword) => {
+        const perDomain = positions.get(keyword.serpKeywordId);
+        return !perDomain || perDomain.has(domain);
+      })
+      .map((keyword) => ({
+        rank: positions.get(keyword.serpKeywordId)?.get(domain) ?? null,
+        volume: volumeByKeywordId.get(keyword.serpKeywordId) ?? null,
+      }));
     const ranked = entries.filter((entry) => entry.rank !== null);
     return {
       visibility: visibilityScore(entries).score,
@@ -209,6 +229,8 @@ function reduceWindow(
           ? Math.round((ranked.length / entries.length) * 1000) / 10
           : 0,
       overlapCount: ranked.length,
+      /* False when every keyword's position is unknown. */
+      known: entries.length > 0,
     };
   };
 
@@ -227,6 +249,7 @@ function reduceWindow(
     );
     for (const participant of participants) {
       const summary = summarize(positions, participant.domain, measured);
+      if (!summary.known) continue;
       seriesByDomain.get(participant.domain)?.push({
         date,
         visibility: summary.visibility,
@@ -313,10 +336,20 @@ export async function buildCompetitorBoard(
     await loadKeywordMeta(active);
 
   const comparisonRange = getProjectPerformanceComparisonDateRange(filters);
-  const [rows, comparisonRows, frequencyChanges] = await Promise.all([
+  const lookbackStart = subtractDaysIso(
+    filters.startDate,
+    SERP_CARRY_LOOKBACK_DAYS,
+  );
+  const [
+    rows,
+    comparisonRows,
+    frequencyChanges,
+    { coverage },
+    { coverage: comparisonCoverage },
+  ] = await Promise.all([
     serpRankingRepo.listDateItemsAndFeatureItemsBySerpKeywordIdsInRange(
       serpKeywordIds,
-      subtractDaysIso(filters.startDate, SERP_CARRY_LOOKBACK_DAYS),
+      lookbackStart,
       filters.endDate,
       projectId,
     ),
@@ -327,6 +360,13 @@ export async function buildCompetitorBoard(
       projectId,
     ),
     serpKeywordFrequencyChangeRepo.listSince(serpKeywordIds, filters.startDate),
+    loadCoverage(projectId, serpKeywordIds, lookbackStart, filters.endDate),
+    loadCoverage(
+      projectId,
+      serpKeywordIds,
+      comparisonRange.startDate,
+      comparisonRange.endDate,
+    ),
   ]);
 
   const windowRows = rows.filter(
@@ -334,7 +374,7 @@ export async function buildCompetitorBoard(
   );
   const current = reduceWindow(
     carryForwardRankings({
-      rows,
+      rows: rows.map((row) => ({ ...row, measuredOn: row.date })),
       measurements: [],
       units: keywordRows,
       frequencyChanges,
@@ -344,8 +384,15 @@ export async function buildCompetitorBoard(
     keywords,
     participants,
     shouldDownsampleToWeeks(filters.startDate, filters.endDate),
+    coverage,
   );
-  const previous = reduceWindow(comparisonRows, keywords, participants, false);
+  const previous = reduceWindow(
+    comparisonRows,
+    keywords,
+    participants,
+    false,
+    comparisonCoverage,
+  );
 
   const ranking: CompetitorBoardRankingRow[] = participants
     .map((participant) => {
@@ -361,7 +408,7 @@ export async function buildCompetitorBoard(
         visibilityDelta: visibilityChange(
           now.visibility,
           before.visibility,
-          before.overlapCount > 0,
+          before.overlapCount > 0 && now.known,
         ),
         avgPosition: now.avgPosition,
         coveragePct: now.coveragePct,
@@ -443,6 +490,8 @@ export async function getVisibilityFigures(
     own: boolean;
     visibility: number;
     ranked: boolean;
+    /** False when the position is unknown on every keyword. */
+    known: boolean;
   }[];
   ownByDay: Map<string, number>;
 }> {
@@ -457,7 +506,7 @@ export async function getVisibilityFigures(
 
   const ownDomain = rootUrl ? normalizeDomain(rootUrl) : "";
   const positionDomain = ownPositionDomain(projectDomain(rootUrl));
-  const [days, frequencyChanges] = await Promise.all([
+  const [days, frequencyChanges, { coverage }] = await Promise.all([
     serpOwnPositionRepo
       .listRange(
         serpKeywordIds,
@@ -468,13 +517,20 @@ export async function getVisibilityFigures(
       )
       .then((found) => completeOwnPositions(found, positionDomain)),
     serpKeywordFrequencyChangeRepo.listSince(serpKeywordIds, startDate),
+    loadCoverage(
+      projectId,
+      serpKeywordIds,
+      subtractDaysIso(startDate, lookbackDays),
+      endDate,
+    ),
   ]);
   /* The day a carried row was measured on says where its items are. */
   const { rows } = carryForwardRankings({
-    rows: days.map(({ serpKeywordId, date, own }) => ({
+    rows: days.map(({ serpKeywordId, date, resultCount, own }) => ({
       serpKeywordId,
       date,
       measuredOn: date,
+      resultCount,
       own,
     })),
     measurements: [],
@@ -507,14 +563,15 @@ export async function getVisibilityFigures(
     ]),
   );
   const ranksByDay = new Map<string, Map<number, number | null>>();
+  const completeSource = (row: (typeof rows)[number]) =>
+    coverage({ ...row, date: row.measuredOn }).complete;
   for (const row of rows) {
+    const rank = onSubdomain(row)
+      ? (exactRanks.get(sourceKey(row)) ?? null)
+      : row.own.rank;
+    if (rank === null && !completeSource(row)) continue;
     const ranks = ranksByDay.get(row.date) ?? new Map<number, number | null>();
-    ranks.set(
-      row.serpKeywordId,
-      onSubdomain(row)
-        ? (exactRanks.get(sourceKey(row)) ?? null)
-        : row.own.rank,
-    );
+    ranks.set(row.serpKeywordId, rank);
     ranksByDay.set(row.date, ranks);
   }
   /* As in the board: a day speaks for the keywords measured on it. */
@@ -545,15 +602,22 @@ export async function getVisibilityFigures(
   );
 
   const share = (domain: string, own: boolean) => {
-    const entries = keywords.map((keyword) => ({
-      rank: rankFor(itemsByKeyword.get(keyword.serpKeywordId) ?? [], domain),
-      volume: keyword.volume,
-    }));
+    const entries = keywords.flatMap((keyword) => {
+      const rank = rankFor(
+        itemsByKeyword.get(keyword.serpKeywordId) ?? [],
+        domain,
+      );
+      const source = newest.get(keyword.serpKeywordId);
+      return rank === null && source && !completeSource(source)
+        ? []
+        : [{ rank, volume: keyword.volume }];
+    });
     return {
       domain,
       own,
       visibility: visibilityScore(entries).score,
       ranked: entries.some((entry) => entry.rank !== null),
+      known: entries.length > 0,
     };
   };
   const shares = [

@@ -61,6 +61,9 @@ vi.mock("#server/repositories/serp-keyword.repo", () => ({
 vi.mock("#server/repositories/serp-day-withheld.repo", () => ({
   listDates: vi.fn(async () => []),
 }));
+vi.mock("#server/repositories/serp-measurement.repo", () => ({
+  listByUnitsInRange: vi.fn(async () => []),
+}));
 vi.mock("#server/repositories/serp-ranking.repo", () => ({
   findLatestBySerpKeywordId: mocks.findLatestBySerpKeywordId,
   listBySerpKeywordIdInRange: mocks.listBySerpKeywordIdInRange,

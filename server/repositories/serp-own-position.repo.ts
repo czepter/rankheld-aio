@@ -185,6 +185,8 @@ export type RankingSummaryRow = {
   date: string;
   features: string[];
   fetchedAt: Date;
+  /** Organic results stored for the day; says how far the list reached. */
+  resultCount: number;
 };
 
 /**
@@ -207,6 +209,7 @@ export async function listSummariesSince(
         date: serpRankings.date,
         features: serpRankings.features,
         fetchedAt: serpRankings.fetchedAt,
+        resultCount: serpRankings.resultCount,
       })
       .from(serpRankings)
       .where(
@@ -226,7 +229,11 @@ export async function listSummariesSince(
   return rows.map((row) => attachOwn(row, own));
 }
 
-export type RangeRow = { serpKeywordId: number; date: string };
+export type RangeRow = {
+  serpKeywordId: number;
+  date: string;
+  resultCount: number;
+};
 
 /**
  * Measured days in `[startDate, endDate]` of a fixed set of units, oldest
@@ -246,6 +253,7 @@ export async function listRange(
       .select({
         serpKeywordId: serpRankings.serpKeywordId,
         date: serpRankings.date,
+        resultCount: serpRankings.resultCount,
       })
       .from(serpRankings)
       .where(
@@ -281,6 +289,7 @@ export async function listRangeWithFeatures(
         serpKeywordId: serpRankings.serpKeywordId,
         date: serpRankings.date,
         features: serpRankings.features,
+        resultCount: serpRankings.resultCount,
       })
       .from(serpRankings)
       .where(
@@ -314,7 +323,7 @@ export async function listLatestDay(
   visibleToProject?: number,
 ): Promise<{
   measuredOn: string | null;
-  rows: WithOwn<{ serpKeywordId: number; date: string; features: string[] }>[];
+  rows: WithOwn<RangeRow & { features: string[] }>[];
 }> {
   if (serpKeywordIds.length === 0) return { measuredOn: null, rows: [] };
 
@@ -343,6 +352,7 @@ export async function listLatestDay(
         serpKeywordId: serpRankings.serpKeywordId,
         date: serpRankings.date,
         features: serpRankings.features,
+        resultCount: serpRankings.resultCount,
       })
       .from(serpRankings)
       .where(

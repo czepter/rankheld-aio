@@ -52,6 +52,9 @@ vi.mock("#server/repositories/serp-keyword.repo", () => ({
   findVolumesByNormalizedKeywords: vi.fn(async () => mocks.volumes),
 }));
 
+vi.mock("#server/repositories/serp-measurement.repo", () => ({
+  listByUnitsInRange: vi.fn(async () => []),
+}));
 vi.mock("#server/repositories/serp-ranking.repo", () => ({
   listDateItemsAndFeatureItemsBySerpKeywordIdsInRange: vi.fn(
     async () => mocks.rows,

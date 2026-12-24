@@ -9,7 +9,9 @@ import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import { ownRankForDomain } from "#server/workers/lib/serp/dataforseo";
 import type { RankHistoryPoint } from "~~/shared/types/serp-rankings";
 import { subtractDaysIso } from "#server/utils/date-window";
+import { isPositionKnown } from "~~/shared/utils/serp-coverage";
 import { compareSitesDay } from "./compare-sites";
+import { loadCoverage } from "./coverage";
 import {
   buildRankHistoryPoints,
   monthlySearchesByMonth,
@@ -49,18 +51,27 @@ export async function getTrackedKeywordHistory(
   // null across the whole start of every range — the KPI tiles show numbers
   // while their charts stay empty. The warm-up days are trimmed back off in
   // buildRankHistoryPoints.
-  const rankingRows = await serpRankingRepo.listBySerpKeywordIdInRange(
-    unit.id,
-    subtractDaysIso(startDate, ROLLING_RANK_WINDOW_DAYS - 1),
-    endDate,
-    projectId,
-  );
+  const from = subtractDaysIso(startDate, ROLLING_RANK_WINDOW_DAYS - 1);
+  const [rankingRows, { coverage }] = await Promise.all([
+    serpRankingRepo.listBySerpKeywordIdInRange(
+      unit.id,
+      from,
+      endDate,
+      projectId,
+    ),
+    loadCoverage(projectId, [unit.id], from, endDate),
+  ]);
 
   const days = rankingRows.map((row) => {
     const items = toItems(row.items);
+    const rank = ownRankForDomain(items, domain);
+    const covered = coverage(row);
     return {
       date: row.date,
-      rank: ownRankForDomain(items, domain),
+      rank,
+      unknown: !isPositionKnown(rank, covered),
+      checkedDepth: covered.checkedDepth,
+      incomplete: !covered.complete,
       items,
       featureCount: toFeatures(row.features).length,
       compareSites: compareSitesDay(row, domain),

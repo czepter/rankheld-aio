@@ -359,6 +359,11 @@ export type RankHistoryDay = {
   rank: number | null;
   items: readonly SerpResultItem[];
   featureCount: number;
+  /** The list ended early without the own page; `rank` is null then. */
+  unknown?: boolean;
+  checkedDepth?: number | null;
+  /** The list ended before the measurement depth, found or not. */
+  incomplete?: boolean;
   /** Copied onto the point as is; the rolling windows never read it. */
   compareSites?: CompareSitesDay;
 };
@@ -403,9 +408,12 @@ export function buildRankHistoryPoints(
 
   const points = days.map((day, index) => {
     const previous = index > 0 ? days[index - 1] : null;
-    const movement = previous
-      ? computeSerpMovement(day.items, previous.items)
-      : null;
+    // Against a list that ended early, everything past its end would count as
+    // entered or left.
+    const movement =
+      previous && !previous.incomplete && !day.incomplete
+        ? computeSerpMovement(day.items, previous.items)
+        : null;
 
     // ownRank and the average-position map feed only fields this count does
     // not read, so a null rank and an empty map are correct inputs here.
@@ -433,6 +441,8 @@ export function buildRankHistoryPoints(
     return {
       date: day.date,
       exactRank: day.rank,
+      rankUnknown: day.unknown ?? false,
+      checkedDepth: day.checkedDepth ?? null,
       gscClicks: clicksByDate.has(day.date)
         ? clicksByDate.get(day.date)!
         : null,

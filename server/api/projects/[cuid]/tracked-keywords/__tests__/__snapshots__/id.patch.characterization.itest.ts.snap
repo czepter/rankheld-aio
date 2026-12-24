@@ -14,6 +14,7 @@ exports[`PATCH /api/projects/[cuid]/tracked-keywords/[id] characterization > per
   "bestPosition": null,
   "bestPositionDate": null,
   "change": null,
+  "checkedDepth": null,
   "compareSites": {
     "latest": null,
     "measuredDays": 0,
@@ -44,6 +45,7 @@ exports[`PATCH /api/projects/[cuid]/tracked-keywords/[id] characterization > per
   "monthlySearches": [],
   "pending": true,
   "position": null,
+  "positionUnknown": false,
   "searchVolume": null,
   "spendLimitedDays": [],
   "targetPageUrl": "/alpha",

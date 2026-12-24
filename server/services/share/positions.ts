@@ -11,6 +11,8 @@ import {
   completeOwnPositions,
   ownPositionDomain,
 } from "#server/services/serp/own-positions";
+import { loadCoverage } from "#server/services/serp/coverage";
+import { isPositionKnown } from "~~/shared/utils/serp-coverage";
 import { subtractDaysIso } from "#server/utils/date-window";
 
 import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
@@ -21,7 +23,10 @@ export type SharePosition = {
   location: string | null;
   device: SerpKeywordDevice;
   position: number | null;
-  /** Against the previous measured day; positive is better. */
+  /** The latest list ended early without the page: unknown, not lost. */
+  positionUnknown: boolean;
+  checkedDepth: number | null;
+  /** Against the last known position before; positive is better. */
   change: number | null;
   rankingUrl: string | null;
   lastMeasuredOn: string | null;
@@ -65,20 +70,25 @@ export async function loadPositions(
   const unitIds = [...new Set(tracked.map((row) => row.serpKeywordId))];
   if (unitIds.length === 0) return [];
   const domain = ownPositionDomain(context.domain);
+  const since = subtractDaysIso(context.to, RECENT_RANKINGS_LOOKBACK_DAYS);
   const [units, days] = await Promise.all([
     serpKeywordRepo.findByIds(unitIds),
     serpOwnPositionRepo
-      .listSummariesSince(
-        unitIds,
-        domain,
-        subtractDaysIso(context.to, RECENT_RANKINGS_LOOKBACK_DAYS),
-        context.projectId,
-      )
+      .listSummariesSince(unitIds, domain, since, context.projectId)
       .then((rows) => completeOwnPositions(rows, domain)),
   ]);
+  const { coverage } = await loadCoverage(
+    context.projectId,
+    unitIds,
+    since,
+    days.reduce(
+      (newest, day) => (day.date > newest ? day.date : newest),
+      since,
+    ),
+  );
   const unitById = new Map(units.map((unit) => [unit.id, unit]));
   const names = await locationNames(units.map((unit) => unit.locationCode));
-  /* Newest first: the first two rows of a unit are the pair to compare. */
+  /* Newest first: the first row of a unit is compared with the next known. */
   const daysByUnit = new Map<number, typeof days>();
   for (const day of days) {
     const list = daysByUnit.get(day.serpKeywordId) ?? [];
@@ -88,13 +98,19 @@ export async function loadPositions(
 
   return tracked.map((row) => {
     const unit = unitById.get(row.serpKeywordId);
-    const [current, previous] = daysByUnit.get(row.serpKeywordId) ?? [];
+    const [current, ...earlier] = daysByUnit.get(row.serpKeywordId) ?? [];
+    const covered = current ? coverage(current) : null;
+    const previous = earlier.find((day) =>
+      isPositionKnown(day.own.rank, coverage(day)),
+    );
     const position = current?.own.rank ?? null;
     return {
       keyword: row.keyword,
       location: unit ? (names.get(unit.locationCode) ?? null) : null,
       device: unit?.device === "mobile" ? "mobile" : "desktop",
       position,
+      positionUnknown: covered !== null && !isPositionKnown(position, covered),
+      checkedDepth: covered?.checkedDepth ?? null,
       change: positionChange(position, previous?.own.rank ?? null),
       rankingUrl: current?.own.url ?? null,
       lastMeasuredOn: current?.date ?? null,

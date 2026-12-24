@@ -8,6 +8,7 @@ exports[`GET /api/projects/:cuid/tracked-keywords characterization > matches the
       "addedOn": null,
       "cannibalizationUrls": [],
       "change": 2,
+      "checkedDepth": null,
       "competitors": {
         "ahead": 0,
         "onSerp": 0,
@@ -28,6 +29,7 @@ exports[`GET /api/projects/:cuid/tracked-keywords characterization > matches the
       "locationName": null,
       "pending": false,
       "position": 2,
+      "positionUnknown": false,
       "previousPosition": 4,
       "rankingPage": null,
       "rankingTitle": "Alpha",

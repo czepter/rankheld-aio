@@ -24,6 +24,8 @@ import {
   completeOwnPositions,
   ownPositionDomain,
 } from "#server/services/serp/own-positions";
+import { loadCoverage } from "#server/services/serp/coverage";
+import { isPositionKnown } from "~~/shared/utils/serp-coverage";
 import { getProjectSerpComparison } from "#server/services/serp/trend";
 import { subtractDaysIso } from "#server/utils/date-window";
 import { withDbRetry } from "#server/utils/db-retry";
@@ -79,6 +81,13 @@ export async function loadKeywordWeeks(
       .then((found) => completeOwnPositions(found, domain)),
   ]);
 
+  const { coverage } = await loadCoverage(
+    projectId,
+    serpKeywordIds,
+    previous.startDate,
+    current.endDate,
+  );
+
   const volumeRows = await serpKeywordRepo.findVolumesByNormalizedKeywords([
     ...new Set(keywordRows.map((k) => k.normalizedKeyword)),
   ]);
@@ -96,6 +105,8 @@ export async function loadKeywordWeeks(
   const previousRank = new Map<number, number | null>();
   for (const row of rankingRows) {
     const rank = row.own.rank;
+    // A day whose list ended early without the page says nothing (RANKH-115).
+    if (!isPositionKnown(rank, coverage(row))) continue;
     if (row.date >= current.startDate && row.date <= current.endDate) {
       currentRank.set(row.serpKeywordId, rank);
     } else if (row.date >= previous.startDate && row.date <= previous.endDate) {
