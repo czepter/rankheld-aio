@@ -1,5 +1,10 @@
 import crypto from "crypto";
 
+import {
+  parseOAuthLocale,
+  type OAuthLocale,
+} from "~~/shared/utils/oauth-locale";
+
 /**
  * The parts of the Google OAuth flow that Search Console and Google Analytics
  * share: the client, the signed state and the token encryption. Moved here from
@@ -10,15 +15,15 @@ import crypto from "crypto";
 
 export type OAuthStatePurpose = "gsc" | "analytics" | "bing";
 export type OAuthReturnTo =
-  | "settings-syncs"
-  | "settings-integrations"
-  | "settings-bing";
+  "settings-syncs" | "settings-integrations" | "settings-bing";
 
 export type OAuthStateOptions = {
   onboarding?: boolean;
   returnTo?: OAuthReturnTo;
   /** Absent means Search Console; an analytics or Bing state is refused there. */
   purpose?: OAuthStatePurpose;
+  /** The language the user started in; absent means German (RANKH-126). */
+  locale?: OAuthLocale;
 };
 
 export type VerifiedOAuthState = {
@@ -26,6 +31,8 @@ export type VerifiedOAuthState = {
   onboarding: boolean;
   returnTo?: OAuthReturnTo;
   purpose: OAuthStatePurpose;
+  /** Undefined for a state issued before RANKH-126 or with no language. */
+  locale?: OAuthLocale;
 };
 
 let googleAuthPromise:
@@ -55,6 +62,7 @@ export function createSignedOAuthState(
     onboarding: options.onboarding === true,
     returnTo: options.returnTo,
     purpose: options.purpose,
+    locale: parseOAuthLocale(options.locale),
   };
   const payloadJson = JSON.stringify(payload);
   const payloadB64 = Buffer.from(payloadJson).toString("base64");
@@ -116,7 +124,26 @@ export function verifySignedOAuthState(state: string): VerifiedOAuthState {
       payload.purpose === "analytics" || payload.purpose === "bing"
         ? payload.purpose
         : "gsc",
+    locale: parseOAuthLocale(payload.locale),
   };
+}
+
+/**
+ * The language a callback returns in. Read from the signed state only: a
+ * state that is missing, forged, expired or issued for another connection
+ * gives undefined, which means German.
+ */
+export function readOAuthStateLocale(
+  state: unknown,
+  purpose: OAuthStatePurpose,
+): OAuthLocale | undefined {
+  if (typeof state !== "string" || !state) return undefined;
+  try {
+    const verified = verifySignedOAuthState(state);
+    return verified.purpose === purpose ? verified.locale : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

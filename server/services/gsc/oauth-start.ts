@@ -1,6 +1,7 @@
 import { requireProjectAccess } from "#server/services/projects/access";
 import { createOAuthState, getOAuthClient } from "#server/utils/gsc-oauth";
 import { assertProjectHasNoGscAccount } from "#server/services/gsc/sync-overview";
+import type { OAuthLocale } from "~~/shared/utils/oauth-locale";
 
 /**
  * Moved from server/api/gsc/oauth-start.get.ts (sub-project 5,
@@ -18,6 +19,8 @@ export async function startGscOauth(
     returnTo?: "settings-syncs";
     /** Asks Google to show its account chooser even when one is signed in. */
     selectAccount?: boolean;
+    /** The language the callback returns in. */
+    locale?: OAuthLocale;
   },
 ): Promise<string> {
   const project = await requireProjectAccess(
@@ -33,6 +36,7 @@ export async function startGscOauth(
   const state = createOAuthState(projectCuid, {
     onboarding: options.onboarding,
     returnTo: options.returnTo,
+    locale: options.locale,
   });
 
   return client.generateAuthUrl({

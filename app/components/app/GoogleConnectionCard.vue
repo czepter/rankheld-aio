@@ -13,6 +13,7 @@ import {
   syncLevelName,
   type SyncLevelChip,
 } from "~/utils/project-syncs-state";
+import { withOAuthLocale } from "~~/shared/utils/oauth-locale";
 
 /* The Google half of the Search Performance settings: the property, its sync
    state and its data levels. The sync log below both sources is the page's. */
@@ -28,7 +29,12 @@ const {
   error: overviewError,
 } = useProjectSyncOverview(projectId);
 
-const oauthStartHref = `/api/gsc/oauth-start?projectCuid=${encodeURIComponent(projectId)}&returnTo=settings-syncs`;
+const oauthStartHref = computed(() =>
+  withOAuthLocale(
+    `/api/gsc/oauth-start?projectCuid=${encodeURIComponent(projectId)}&returnTo=settings-syncs`,
+    locale.value,
+  ),
+);
 
 const syncPending = ref(false);
 const syncMessage = ref("");

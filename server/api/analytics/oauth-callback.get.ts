@@ -4,19 +4,20 @@ import { completeGaOauth } from "#server/services/analytics/connect";
 import { analyticsRefusedPath } from "#server/utils/analytics-refused";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
-
-function appRedirect(path: string) {
-  const baseUrl = process.env.BETTER_AUTH_URL ?? "http://localhost:9999";
-  return new URL(path, baseUrl).toString();
-}
+import { readOAuthStateLocale } from "#server/utils/google-oauth";
+import { oauthReturnUrl } from "#server/utils/oauth-return";
 
 export default defineEventHandler(async (event) => {
+  const { code, state, error } = getQuery(event);
+  // The language comes from the signed state only; without one it is German.
+  const locale = readOAuthStateLocale(state, "analytics");
+  const appRedirect = (path: string) => oauthReturnUrl(path, locale);
+
   const session = await auth.api.getSession({ headers: event.headers });
   if (!session?.user?.id) {
     return sendRedirect(event, appRedirect("/login?ga=auth-required"));
   }
 
-  const { code, state, error } = getQuery(event);
   if (typeof error === "string" && error) {
     return sendRedirect(
       event,

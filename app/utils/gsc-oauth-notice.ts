@@ -1,5 +1,7 @@
 import type { LocationQuery } from "vue-router";
 
+import { withOAuthLocale } from "~~/shared/utils/oauth-locale";
+
 /**
  * The error codes Google's sign-in sends back to the callback, which passes
  * them on as `?gsc=`. Only these are read; any other value is ignored, so
@@ -45,6 +47,8 @@ function single(value: LocationQuery[string] | undefined): string | null {
 export function gscOauthNotice(
   query: LocationQuery,
   projects: ReadonlyArray<{ id: string; synced: boolean }>,
+  /** The language the retry returns in. */
+  locale: string,
 ): GscOauthNotice | null {
   const error = single(query.gsc);
   if (!error || !GOOGLE_OAUTH_ERRORS.has(error)) return null;
@@ -65,7 +69,10 @@ export function gscOauthNotice(
   return {
     reconnect: {
       projectId: project.id,
-      href: `/api/gsc/oauth-start?${params.toString()}`,
+      href: withOAuthLocale(
+        `/api/gsc/oauth-start?${params.toString()}`,
+        locale,
+      ),
     },
   };
 }

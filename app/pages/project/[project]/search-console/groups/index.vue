@@ -41,6 +41,7 @@ import type {
   KeywordGroupRuleInput,
   KeywordGroupSuggestionsResponse,
 } from "~~/shared/types/keyword-groups";
+import { withOAuthLocale } from "~~/shared/utils/oauth-locale";
 
 definePageMeta({
   middleware: "auth",
@@ -186,9 +187,11 @@ const reconnectDate = computed(() =>
       )
     : "",
 );
-const reconnectHref = computed(
-  () =>
+const reconnectHref = computed(() =>
+  withOAuthLocale(
     `/api/bing/oauth-start?projectCuid=${encodeURIComponent(projectId)}&returnTo=settings-bing`,
+    locale.value,
+  ),
 );
 const tableState = computed(() => groupsState.value);
 

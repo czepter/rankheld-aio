@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { localeTag } from "~~/shared/utils/locale-tag";
+import { withOAuthLocale } from "~~/shared/utils/oauth-locale";
 
 /* The banner above a Search Performance page while the Bing access has
    expired. The stored data stays on screen under it. */
@@ -20,9 +21,11 @@ const date = computed(() =>
       })
     : "",
 );
-const href = computed(
-  () =>
+const href = computed(() =>
+  withOAuthLocale(
     `/api/bing/oauth-start?projectCuid=${encodeURIComponent(props.projectId)}&returnTo=settings-bing`,
+    locale.value,
+  ),
 );
 </script>
 

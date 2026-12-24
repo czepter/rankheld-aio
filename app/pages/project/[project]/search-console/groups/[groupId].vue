@@ -42,6 +42,7 @@ import {
 import type { SearchPerformanceBingMeta } from "~~/shared/types/search-performance";
 import { formatAxisDay } from "~/utils/rh-chart";
 import { projectKeywordQueryPath } from "~~/shared/utils/project-keyword-query-paths";
+import { withOAuthLocale } from "~~/shared/utils/oauth-locale";
 
 definePageMeta({ middleware: "auth", layout: "app" });
 
@@ -160,9 +161,11 @@ const reconnectDate = computed(() =>
       )
     : "",
 );
-const reconnectHref = computed(
-  () =>
+const reconnectHref = computed(() =>
+  withOAuthLocale(
     `/api/bing/oauth-start?projectCuid=${encodeURIComponent(projectId)}&returnTo=settings-bing`,
+    locale.value,
+  ),
 );
 
 const detail = computed(() => detailRequest.data.value ?? null);

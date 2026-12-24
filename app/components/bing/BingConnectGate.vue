@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useBingStatus } from "~/composables/useBingStatus";
 import { localeTag } from "~~/shared/utils/locale-tag";
+import { withOAuthLocale } from "~~/shared/utils/oauth-locale";
 
 /**
  * Wraps a page that shows Bing data. Without a Bing site it says so and links
@@ -21,9 +22,11 @@ const {
 const settingsPath = computed(() =>
   localePath(`/project/${props.projectId}/settings/search-console`),
 );
-const oauthStartHref = computed(
-  () =>
+const oauthStartHref = computed(() =>
+  withOAuthLocale(
     `/api/bing/oauth-start?projectCuid=${encodeURIComponent(props.projectId)}&returnTo=settings-bing`,
+    locale.value,
+  ),
 );
 
 const view = computed<"loading" | "failed" | "missing" | "ready">(() => {

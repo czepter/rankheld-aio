@@ -53,6 +53,8 @@ beforeAll(async () => {
         }),
       },
       "~~/shared/utils/locale-tag": await import("~~/shared/utils/locale-tag"),
+      "~~/shared/utils/oauth-locale":
+        await import("~~/shared/utils/oauth-locale"),
     },
   });
 }, 30_000);

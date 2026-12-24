@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { GSC_BACKFILL_DEFAULT_MONTHS } from "~~/shared/utils/gsc-backfill";
+import { withOAuthLocale } from "~~/shared/utils/oauth-locale";
 
 definePageMeta({
   middleware: "auth",
@@ -18,7 +19,7 @@ const route = useRoute();
 const router = useRouter();
 const { $toast } = useNuxtApp();
 const localePath = useLocalePath();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 const projectId = route.params.project as string;
 const connectionId = computed(() => Number(route.query.connectionId));
@@ -112,7 +113,10 @@ const switchAccountHref = computed(() => {
   });
   if (isOnboarding.value) params.set("onboarding", "1");
   if (returnTo.value) params.set("returnTo", returnTo.value);
-  return `/api/gsc/oauth-start?${params.toString()}`;
+  return withOAuthLocale(
+    `/api/gsc/oauth-start?${params.toString()}`,
+    locale.value,
+  );
 });
 
 const formState = computed(() => ({
