@@ -322,6 +322,8 @@ describe("AI visibility setup", () => {
     expect(page.calls[2]!.body).toMatchObject({
       enabled: true,
       maxCostUsd: 0.0216,
+      /* The AI searches of the shown amount. */
+      engines: ["chatgpt", "gemini", "google_ai_mode"],
     });
     expect(page.enabled).toHaveLength(1);
   });

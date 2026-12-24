@@ -4320,6 +4320,14 @@ export const aiVisibilitySettings = pgTable("ai_visibility_settings", {
   costConfirmedAt: timestamp("cost_confirmed_at", { withTimezone: true }),
   /** The user who confirmed the cost. No foreign key: the fact outlives the account. */
   costConfirmedBy: text("cost_confirmed_by"),
+  /**
+   * The AI searches that confirmation named. Only these are asked, and paid,
+   * however many the instance switches on later (RANKH-129).
+   */
+  costConfirmedEngines: text("cost_confirmed_engines")
+    .array()
+    .notNull()
+    .default([]),
   ...timestamps,
 });
 

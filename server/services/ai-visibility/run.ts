@@ -21,7 +21,7 @@ import { isoWeekStart } from "~~/shared/utils/ai-visibility";
 import { roundLedgerUsd } from "~~/shared/utils/cost-estimate";
 
 import type { AiEngine } from "./engines";
-import { listEnabledAiEngines } from "./engines/enabled";
+import { projectAiEngines } from "./engines/enabled";
 import { enqueueAiVisibilityRun } from "./enqueue";
 import {
   getAiVisibilityAccess,
@@ -167,8 +167,8 @@ async function skip(
 }
 
 /**
- * The weekly (or first) run of one project: asks every engine every active
- * question. The run row is claimed first, so a repeated job posts nothing.
+ * The weekly (or first) run of one project: asks every confirmed engine every
+ * active question. The run row is claimed first, so a repeated job posts nothing.
  */
 export async function runAiVisibility(
   projectCuid: string,
@@ -203,8 +203,11 @@ export async function runAiVisibility(
   if (questions.length === 0) return skip(run, "no_active_questions");
   if (!isDataForSeoConfigured()) return skip(run, "provider_not_configured");
 
+  // Only what this project confirmed: never an AI search switched on since.
+  const { active: engines } = await projectAiEngines(settings);
+  if (engines.length === 0) return skip(run, "awaiting_confirmation");
+
   const refused: { engine: AiEngine; scope: SpendScope }[] = [];
-  const engines = await listEnabledAiEngines();
   for (const engine of engines) {
     try {
       await postEngine({

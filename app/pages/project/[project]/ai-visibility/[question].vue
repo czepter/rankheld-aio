@@ -93,6 +93,10 @@ const tabEngines = computed(() =>
   ]),
 );
 const isOff = (name: string) => !engines.value.includes(name);
+/* Switched on, but not yet confirmed by this project (RANKH-129). */
+const isWaiting = (name: string) =>
+  settings.data.value?.settings.enabled === true &&
+  settings.data.value.pendingEngines.includes(name);
 const nextRun = computed(() => nextRunDay(new Date()));
 const day = (value: string) => formatLongDay(value, locale.value);
 const engineName = (engine: string) => t(`aiVisibility.engines.${engine}`);
@@ -157,8 +161,8 @@ const shown = computed(() => {
   /* Until the current wording was asked, the tab says "noch nicht geprüft". */
   return (
     all.find((result) => result.versionId === currentVersion.value) ??
-    /* A switched-off search is not asked again: show its last answer. */
-    (isOff(engine.value) ? (all[0] ?? null) : null)
+    /* A search that is not asked now: show its last answer. */
+    (isOff(engine.value) || isWaiting(engine.value) ? (all[0] ?? null) : null)
   );
 });
 const shownKind = computed(() => resultKind(shown.value));
@@ -374,6 +378,7 @@ const storedAnswers = computed(
             v-else
             :result="latestOf(name)"
             :next-run="nextRun"
+            :waiting="isWaiting(name)"
             compact
           />
         </button>
@@ -396,9 +401,11 @@ const storedAnswers = computed(
               </h2>
               <p class="text-sm text-fg-2">
                 {{
-                  t("aiVisibility.detail.uncheckedText", {
-                    date: day(nextRun),
-                  })
+                  isWaiting(engine)
+                    ? t("aiVisibility.result.waiting")
+                    : t("aiVisibility.detail.uncheckedText", {
+                        date: day(nextRun),
+                      })
                 }}
               </p>
             </template>
@@ -480,7 +487,7 @@ const storedAnswers = computed(
                   )
                 }}
               </p>
-              <p class="mt-2 text-sm text-fg-2">
+              <p v-if="!isWaiting(engine)" class="mt-2 text-sm text-fg-2">
                 {{ t("aiVisibility.detail.nextTry", { date: day(nextRun) }) }}
               </p>
             </template>

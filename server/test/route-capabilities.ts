@@ -77,6 +77,7 @@ export const ROUTE_CAPABILITIES: Record<string, RouteAccess> = {
     r("project.read"),
   "GET /api/projects/:cuid/ai-visibility/results": r("project.read"),
   "GET /api/projects/:cuid/ai-visibility/settings": r("project.read"),
+  "POST /api/projects/:cuid/ai-visibility/confirm": r("project.spend"),
   "POST /api/projects/:cuid/ai-visibility/questions": r("project.spend"),
   "PUT /api/projects/:cuid/ai-visibility/settings": r("project.spend"),
   "PATCH /api/projects/:cuid/ai-visibility/questions/:questionCuid":

@@ -20,7 +20,7 @@ import {
 } from "~~/shared/utils/ai-visibility";
 
 import { requireCostConsent } from "./consent";
-import { listEnabledAiEngines } from "./engines/enabled";
+import { projectAiEngines } from "./engines/enabled";
 import { estimateFor } from "./estimate";
 import { requireAiVisibilityProject } from "./gate";
 import { toResultDto } from "./results";
@@ -71,17 +71,19 @@ async function assertRoomForActive(projectId: number): Promise<void> {
 
 /**
  * While the project is switched on, one more active question raises the weekly
- * cost: the consent is to what one question costs a month.
+ * cost: the consent is to what one question costs a month, in the AI searches
+ * the project confirmed.
  */
 async function requireQuestionConsent(
   actor: Actor,
   projectId: number,
   input: AiVisibilityCostConsent,
 ): Promise<void> {
-  if (!(await settingsRepo.findByProject(projectId))?.enabled) return;
+  const settings = await settingsRepo.findByProject(projectId);
+  if (!settings?.enabled) return;
   await requireCostConsent(
     input,
-    estimateFor(1, await listEnabledAiEngines()),
+    estimateFor(1, (await projectAiEngines(settings)).active),
     "The monthly cost of the question must be confirmed",
   );
 }

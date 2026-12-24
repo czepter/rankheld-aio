@@ -87,6 +87,13 @@ const activeNow = computed(
 );
 const maxActive = computed(() => view.value?.maxActiveQuestions ?? 0);
 const engines = computed(() => orderEngines(view.value?.engines ?? []));
+/* Switched on but not confirmed by this project: not asked (RANKH-129). */
+const pending = computed(() =>
+  enabled.value ? (view.value?.pendingEngines ?? []) : [],
+);
+const asked = computed(() =>
+  engines.value.filter((engine) => !pending.value.includes(engine)),
+);
 const latestRun = computed(() => results.data.value?.latestRun ?? null);
 const allResults = computed(() => results.data.value?.results ?? []);
 
@@ -128,7 +135,7 @@ const skipped = computed(() =>
   latestRun.value?.state === "skipped" ? latestRun.value : null,
 );
 const deadEngines = computed(() =>
-  failedEngines(latestRun.value, allResults.value, engines.value),
+  failedEngines(latestRun.value, allResults.value, asked.value),
 );
 const limitSkip = computed(() => {
   const reason = skipReason(skipped.value?.skipReason);
@@ -246,6 +253,7 @@ async function changed(message: string) {
           :questions="allQuestions"
           :domain="project?.domain ?? null"
           @enabled="onEnabled"
+          @stale="settings.data.value = $event"
         />
       </div>
 
@@ -314,6 +322,15 @@ async function changed(message: string) {
               </div>
             </div>
           </div>
+
+          <AppAiVisibilityPendingEngines
+            v-if="pending.length"
+            :project-id="projectId"
+            :view="view"
+            :active-now="activeNow"
+            :can-spend="canSpend"
+            @updated="settings.data.value = $event"
+          />
 
           <div
             v-if="progress"
@@ -402,6 +419,7 @@ async function changed(message: string) {
             :project-id="projectId"
             :rows="rows"
             :engines="engines"
+            :pending="pending"
             :next-run="nextRun"
             :latest-period="latestRun?.periodStart ?? null"
             :active-now="activeNow"
@@ -420,7 +438,7 @@ async function changed(message: string) {
         :active-now="activeNow"
         :max-active="maxActive"
         :next-run="nextRun"
-        :engines="view?.engines ?? []"
+        :engines="asked.length ? asked : engines"
         @added="changed(t('aiVisibility.actions.saved'))"
       />
       <AppAiVisibilityBrandDialog
