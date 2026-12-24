@@ -320,7 +320,7 @@ describeIntegration("task ledger: SERP tasks", () => {
       const price = serpTaskUsd({ depth: DEPTH, hasOperator: false });
 
       const result = await recordUnconfirmedSerpTasks([
-        serpTask(unit.id, "ignored", null),
+        { ...serpTask(unit.id, "ignored", null), depth: DEPTH },
       ]);
 
       expect(result).toEqual({ complete: true });

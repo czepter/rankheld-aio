@@ -14,6 +14,7 @@ import {
   vModelText,
 } from "../test/mount";
 import { apiError } from "../utils/analytics-ui";
+import * as authError from "../utils/auth-error";
 import * as registration from "../../shared/utils/registration";
 import { maskInvitedEmail } from "../../shared/utils/mask-invited-email";
 
@@ -181,6 +182,7 @@ async function mountInvite({
       "~/composables/useProjectData": { PROJECTS_DATA_KEY },
       "~/composables/useTeams": { TEAMS_DATA_KEY: "teams" },
       "~/utils/analytics-ui": { apiError },
+      "~/utils/auth-error": authError,
       "~~/shared/utils/mask-invited-email": { maskInvitedEmail },
       "~~/shared/utils/registration": registration,
       vue: { ...sfcVue, vModelText },

@@ -14,7 +14,11 @@ import type {
 import type { SpendScope } from "./errors";
 import { VOLUME_TASK_USD } from "~~/shared/utils/serp-cost-prices";
 import { serpTaskUsd } from "~~/shared/utils/serp-cost-estimate";
-import { DEFAULT_SERP_DEPTH } from "#server/services/serp/constants";
+import * as quotaRepo from "#server/repositories/account-quota.repo";
+import {
+  effectiveSerpDepth,
+  serpDepthOfProject,
+} from "#server/services/serp/depth";
 
 import { getAccountStanding, type AccountStanding } from "./account-spend";
 import {
@@ -44,14 +48,14 @@ export type { ProjectFeatureSpend, ProjectSpend, ProjectSpendState };
 export const SPEND_WARNING_RATIO = 0.8;
 
 /**
- * The cheapest task a scheduled run could still post. Once spent plus this
- * price is over a limit, the guard skips everything, so the owner is told the
- * limit is reached although the total is a little under it.
+ * The cheapest task a scheduled run could still post for an account of this
+ * SERP depth. Once spent plus this price is over a limit, the guard skips
+ * everything, so the owner is told the limit is reached although the total is a
+ * little under it.
  */
-export const SMALLEST_TASK_USD = Math.min(
-  serpTaskUsd({ depth: DEFAULT_SERP_DEPTH, hasOperator: false }),
-  VOLUME_TASK_USD,
-);
+export function smallestTaskUsd(depth: number): number {
+  return Math.min(serpTaskUsd({ depth, hasOperator: false }), VOLUME_TASK_USD);
+}
 
 /**
  * Highest amount first. With amounts hidden the order follows the calls, so it
@@ -94,12 +98,15 @@ function nextPeriodStart(now: Date, period: "month" | "day"): string {
 export function accountFreeState(
   standing: AccountStanding,
   now: Date,
+  /** The account's SERP depth. */
+  depth: number,
 ): { usedUp: boolean; resumesOn: string | null } {
+  const smallest = smallestTaskUsd(depth);
   const free =
     standing.limitUsd - standing.spentUsd - standing.remainingPlannedUsd;
   const fitsNextMonth =
-    SMALLEST_TASK_USD <= standing.limitUsd - standing.monthPlanUsd + EPSILON;
-  const usedUp = SMALLEST_TASK_USD > free + EPSILON;
+    smallest <= standing.limitUsd - standing.monthPlanUsd + EPSILON;
+  const usedUp = smallest > free + EPSILON;
   return {
     usedUp,
     resumesOn: usedUp && fitsNextMonth ? nextMonthStart(now) : null,
@@ -117,14 +124,16 @@ function reachedLimit(
   settings: SpendSettings,
   now: Date,
   /** The owner's cap and what counts against it; null without a cap. */
-  account: AccountStanding | null = null,
+  account: AccountStanding | null,
+  /** The SERP depth of the project's owner. */
+  depth: number,
 ): { scope: SpendScope | null; endsOn: string | null } {
   // Reached means the guard skips the next scheduled task: the limit is
   // measured against what the cheapest task would add, like the guard does.
   const blocks = (committedUsd: number, limitUsd: number | null) =>
     !fits(
       committedUsd,
-      SMALLEST_TASK_USD,
+      smallestTaskUsd(depth),
       limitUsd,
       "scheduled",
       settings.adhocCeilingPercent,
@@ -222,8 +231,17 @@ export async function getProjectSpend(
   // at once. The skip rows are history (what was left out), not the state.
   let state: ProjectSpendState = "ok";
   const ceiling = settings.adhocCeilingPercent;
-  const reached = reachedLimit(spent, limit, committed, settings, now, account);
-  const free = account === null ? null : accountFreeState(account, now);
+  const depth = await serpDepthOfProject(project.id);
+  const reached = reachedLimit(
+    spent,
+    limit,
+    committed,
+    settings,
+    now,
+    account,
+    depth,
+  );
+  const free = account === null ? null : accountFreeState(account, now, depth);
   let scope = reached.scope;
   if (scope) {
     state = "reached";
@@ -278,10 +296,11 @@ export async function getProjectMonthSummaries(
   const period = spendPeriods(now);
   const settings = await loadSpendSettings();
   // `committed` only supplies the instance sums, which never leave this file.
-  const [limits, committed, months] = await Promise.all([
+  const [limits, committed, months, depths] = await Promise.all([
     resolveProjectLimits(projectIds, settings.projectMonthlyDefaultUsd),
     loadCommitted([], now),
     spendReservationRepo.readProjectMonthTotals(projectIds, period, now),
+    quotaRepo.findSerpDepthByProjectIds(projectIds),
   ]);
   return new Map(
     projectIds.map((projectId) => {
@@ -298,6 +317,7 @@ export async function getProjectMonthSummaries(
         settings,
         now,
         account,
+        effectiveSerpDepth(depths.get(projectId)),
       );
       const summary: ProjectMonthSummary = {
         spentUsd,

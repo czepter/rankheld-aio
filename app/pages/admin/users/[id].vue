@@ -172,6 +172,8 @@ const toggleBan = async () => {
 
     <AdminSpendLimitCard :user-id="id" />
 
+    <AdminSerpDepthCard :user-id="id" />
+
     <Card>
       <CardHeader>
         <CardTitle>{{ $t("admin.user.danger.heading") }}</CardTitle>

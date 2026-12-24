@@ -7,6 +7,10 @@ import { parseBudgetInput } from "~/utils/account-tracking";
 import { copyTextToClipboard } from "~/utils/copy-to-clipboard";
 import { MAX_MONTHLY_BUDGET_USD } from "~~/shared/utils/account-tracking";
 import { MAX_WEEKLY_MEASUREMENTS } from "~~/shared/utils/measurement-quota";
+import {
+  INVITATION_SERP_DEPTH,
+  SERP_DEPTH_CHOICES,
+} from "~~/shared/utils/serp-depth";
 import type { CreateAccountInvitationResponse } from "~~/shared/types/account-invitation";
 
 const emit = defineEmits<{ created: [] }>();
@@ -18,6 +22,7 @@ const id = useId();
 const note = ref("");
 const weekly = ref("70");
 const budget = ref("1");
+const depth = ref(String(INVITATION_SERP_DEPTH));
 type Field = "note" | "weekly" | "budget";
 const invalid = ref<Field[]>([]);
 const saving = ref(false);
@@ -55,6 +60,7 @@ async function create() {
           note: name,
           weeklyMeasurements: Number(measurements),
           monthlySpendUsd: amount.value,
+          serpDepth: Number(depth.value),
         },
       },
     );
@@ -108,7 +114,7 @@ const describedBy = (field: Field) =>
           {{ t("admin.invitations.noteInvalid") }}
         </p>
       </div>
-      <div class="grid gap-4 sm:grid-cols-2">
+      <div class="grid gap-4 sm:grid-cols-3">
         <div class="space-y-1.5">
           <label :for="`${id}-weekly`" class="block text-sm text-fg">
             {{ t("admin.invitations.weekly") }}
@@ -160,6 +166,28 @@ const describedBy = (field: Field) =>
               })
             }}
           </p>
+        </div>
+        <div class="space-y-1.5">
+          <label :for="`${id}-depth`" class="block text-sm text-fg">
+            {{ t("admin.invitations.serpDepth") }}
+          </label>
+          <Select
+            :model-value="depth"
+            @update:model-value="depth = String($event)"
+          >
+            <SelectTrigger :id="`${id}-depth`" class="w-full max-sm:h-11">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="start">
+              <SelectItem
+                v-for="choice in SERP_DEPTH_CHOICES"
+                :key="choice"
+                :value="String(choice)"
+              >
+                {{ t("admin.invitations.depth", { depth: choice }) }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
         </div>
       </div>
       <Button type="submit" class="max-sm:h-11 max-sm:w-full" :loading="saving">

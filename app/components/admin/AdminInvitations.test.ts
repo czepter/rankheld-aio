@@ -12,12 +12,14 @@ import {
   textOf,
   typeInto,
 } from "../../test/mount";
+import { selectKit } from "../../test/select-kit";
 import { uiKit } from "../../test/ui-kit";
 import { parseBudgetInput } from "../../utils/account-tracking";
 import { apiError } from "../../utils/analytics-ui";
 import * as tracking from "../../../shared/utils/account-tracking";
 import * as instanceSettings from "../../../shared/utils/instance-settings";
 import * as quota from "../../../shared/utils/measurement-quota";
+import * as serpDepth from "../../../shared/utils/serp-depth";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -48,6 +50,7 @@ async function render(
         "~~/shared/utils/account-tracking": tracking,
         "~~/shared/utils/measurement-quota": quota,
         "~~/shared/utils/instance-settings": instanceSettings,
+        "~~/shared/utils/serp-depth": serpDepth,
       },
       globals: {
         ref: sfcVue.ref,
@@ -84,6 +87,7 @@ async function render(
       app.config.warnHandler = () => {};
       app.component("AdminSettingSwitch", settingSwitch);
       app.component("Button", box("button"));
+      selectKit(app);
       app.component("Input", {
         props: { modelValue: { type: String, default: "" } },
         emits: ["update:modelValue"],
@@ -168,7 +172,12 @@ describe("creating an invitation", () => {
     await submit(page);
     expect($fetch).toHaveBeenCalledWith("/api/admin/invitations", {
       method: "POST",
-      body: { note: "Jana", weeklyMeasurements: 70, monthlySpendUsd: 2.5 },
+      body: {
+        note: "Jana",
+        weeklyMeasurements: 70,
+        monthlySpendUsd: 2.5,
+        serpDepth: serpDepth.INVITATION_SERP_DEPTH,
+      },
     });
     expect(created).toHaveBeenCalled();
     expect(page.all("input")[3]!.props.value).toBe(URL);
@@ -176,6 +185,20 @@ describe("creating an invitation", () => {
     await page.press("Kopieren");
     expect(page.copied).toHaveBeenCalledWith(URL);
     expect(page.text()).toContain("Kopiert");
+  });
+
+  it("preselects the start depth and sends a changed one", async () => {
+    const $fetch = vi.fn(async () => ({ url: URL }));
+    const page = await render("AdminInvitationCreate", {}, $fetch);
+    const select = () => page.all("select-stub")[0]!;
+    expect(select().props.value).toBe(String(serpDepth.INVITATION_SERP_DEPTH));
+    (select().props.onPick as (value: string) => void)("100");
+    typeInto(page.all("input")[0]!, "Jana");
+    await submit(page);
+    expect($fetch).toHaveBeenCalledWith("/api/admin/invitations", {
+      method: "POST",
+      body: expect.objectContaining({ serpDepth: 100 }),
+    });
   });
 
   it("refuses bad fields without a request", async () => {
@@ -197,6 +220,7 @@ describe("the invitation list", () => {
     note: "Jana",
     weeklyMeasurements: 70,
     monthlySpendUsd: 1,
+    serpDepth: null,
     status: "open",
     createdAt: "2026-12-01T00:00:00.000Z",
     expiresAt: "2026-12-15T00:00:00.000Z",
@@ -240,6 +264,17 @@ describe("the invitation list", () => {
     );
     expect(page.all("a")[0]!.props.href).toBe("/admin/users/u1");
     expect(page.all("button")).toEqual([]);
+  });
+
+  it("shows a depth only where the invitation has one", async () => {
+    const list = (serpDepth: number | null) =>
+      render(
+        "AdminInvitationList",
+        { invitations: [invitation({ serpDepth })] },
+        vi.fn(),
+      );
+    expect((await list(50)).text()).toContain("Top 50");
+    expect((await list(null)).text()).not.toContain("Top ");
   });
 
   it("says that there are none", async () => {

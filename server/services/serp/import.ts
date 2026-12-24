@@ -312,7 +312,12 @@ export async function importSerpResult(
   const retryCount =
     classification.status !== "ok" ||
     (previousRetries === 0 &&
-      (await shouldRecheckMiss(serpKeywordId, date, parsed.items)))
+      (await shouldRecheckMiss(
+        serpKeywordId,
+        date,
+        parsed.items,
+        classification.depthRequested,
+      )))
       ? await planRetry(serpKeywordId, previousRetries)
       : previousRetries;
 
