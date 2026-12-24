@@ -257,6 +257,8 @@ export type UnitLackingRow = {
   fetchFrequency: string;
   /** Newest measurement/ranking date strictly before the checked day. */
   lastRowDate: string | null;
+  /** Whether the day after has a ranking or a measurement that is not a placeholder. */
+  measuredNextDay: boolean;
 };
 
 /**
@@ -278,6 +280,7 @@ export async function listActiveUnitsLackingRowOn(
     id: number;
     fetch_frequency: string;
     last_row_date: string | null;
+    measured_next_day: boolean;
   }>(sql`
     SELECT k.id,
       -- the cadence in force at the start of the day, see serpFetchFrequencyOn
@@ -295,7 +298,13 @@ export async function listActiveUnitsLackingRowOn(
             AND NOT (m.status = 'failed' AND m.provider_task_id IS NULL)),
         (SELECT max(r.date) FROM serp_rankings r
           WHERE r.serp_keyword_id = k.id AND r.date < ${date}::date)
-      )::text AS last_row_date
+      )::text AS last_row_date,
+      (EXISTS (SELECT 1 FROM serp_rankings r
+          WHERE r.serp_keyword_id = k.id AND r.date = ${date}::date + 1)
+        OR EXISTS (SELECT 1 FROM serp_measurements m
+          WHERE m.serp_keyword_id = k.id AND m.date = ${date}::date + 1
+            AND NOT (m.status = 'failed' AND m.provider_task_id IS NULL))
+      ) AS measured_next_day
     FROM serp_keywords k
     WHERE k.active
       AND EXISTS (SELECT 1 FROM tracked_keywords t
@@ -311,6 +320,7 @@ export async function listActiveUnitsLackingRowOn(
     id: Number(row.id),
     fetchFrequency: row.fetch_frequency,
     lastRowDate: row.last_row_date,
+    measuredNextDay: row.measured_next_day === true,
   }));
 }
 
