@@ -170,6 +170,7 @@ export default {
       reached: "erreicht",
       standard: "Standard",
       noLimit: "kein Limit",
+      accountLimitApplies: "Es gilt dein Kontolimit",
       planned: "Geplantes Budget",
       perMonth: "$ im Monat",
       budgetPlaceholder: "Kein Limit",
@@ -179,6 +180,7 @@ export default {
       forecastAll: "Prognose {amount} für alle Projekte",
       save: "Speichern",
       overBudget: "Die Prognose liegt über deinem geplanten Budget.",
+      accountSpendHidden: "{spent} von {limit} in diesem Monat verwendet",
       accountSpend:
         "{spent} von {limit} in diesem Monat verwendet, {planned} für geplante Rankings vorgemerkt, {free} frei",
       limitReached: "Das Limit von {name} ({limit}) ist erreicht.",
