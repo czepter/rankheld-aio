@@ -559,6 +559,41 @@ describe("/s/[token]", () => {
     expect(page.text).not.toContain("null");
   });
 
+  // RANKH-115: the last range ends at the depth the owner's account measures.
+  it.each([
+    [30, ["Platz 21–30"], ["Platz 21–100"]],
+    [20, ["Platz 11–20"], ["Platz 21"]],
+  ])(
+    "names the depth %s in the overview's ranges",
+    async (measurementDepth, shown, hidden) => {
+      const page = await render({
+        ...overview,
+        view: "serp_overview",
+        data: { ...overviewData, measurementDepth },
+      });
+
+      for (const text of shown) expect(page.text).toContain(text);
+      for (const text of hidden) expect(page.text).not.toContain(text);
+    },
+  );
+
+  it.each([
+    [30, ["Top 20 1", "Top 30 1"], ["Top 100"]],
+    [20, ["Top 20 1"], ["Top 100"]],
+  ])(
+    "names the depth %s in the group's tiles",
+    async (measurementDepth, shown, hidden) => {
+      const page = await render({
+        ...group,
+        view: "serp_group",
+        data: { ...groupData, measurementDepth },
+      });
+
+      for (const text of shown) expect(page.text).toContain(text);
+      for (const text of hidden) expect(page.text).not.toContain(text);
+    },
+  );
+
   /** The change line of each tile: its text and its colour. */
   const changeLines = (html: string) =>
     [...html.matchAll(/<[^>]*data-kpi-change[^>]*>([^<]*)</g)].map((match) => [

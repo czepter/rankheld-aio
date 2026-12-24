@@ -13,7 +13,12 @@ const props = defineProps<{
 const { t, locale } = useI18n();
 
 const tiles = computed(() => {
-  const { summary } = props.data;
+  const { summary, measurementDepth: depth } = props.data;
+  /* A tile beyond the measured depth would repeat the one before it. */
+  const tops = (["top3", "top10", "top20", "top100"] as const).filter(
+    (key) =>
+      (key !== "top20" || depth > 10) && (key !== "top100" || depth > 20),
+  );
   return [
     { key: "keywords", value: String(summary.keywordCount) },
     {
@@ -23,11 +28,14 @@ const tiles = computed(() => {
           ? "—"
           : shareNumber(summary.averagePosition, locale.value),
     },
-    ...(["top3", "top10", "top20", "top100"] as const).map((key) => ({
+    ...tops.map((key) => ({
       key,
       value: String(summary[key]),
     })),
-  ].map((tile) => ({ ...tile, label: t(`sharePage.${tile.key}`) }));
+  ].map((tile) => ({
+    ...tile,
+    label: t(`sharePage.${tile.key}`, { depth }),
+  }));
 });
 </script>
 
