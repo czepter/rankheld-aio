@@ -634,6 +634,8 @@ export default {
         instance: "Instance value (Top {depth})",
         saved: "SERP depth saved",
         saveFailed: "SERP depth not saved",
+        overLimit:
+          "Not changed: at this depth the planned rankings cost {planned} a month, the spend limit is {limit}.",
         loadFailed: "The SERP depth could not be loaded.",
       },
       danger: {

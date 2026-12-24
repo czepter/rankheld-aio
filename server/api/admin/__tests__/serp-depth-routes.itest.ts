@@ -3,8 +3,18 @@ import { beforeAll, expect, it, vi } from "vitest";
 import { db } from "#server/db";
 import { accountQuotas } from "#server/db/schema.postgres";
 import { callEndpoint, installNitroGlobals } from "#server/test/endpoint";
-import { makeUser } from "#server/test/factories";
+import {
+  makeProject,
+  makeSerpKeyword,
+  makeTrackedKeyword,
+  makeUser,
+} from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
+import { SERP_DEPTH_OVER_LIMIT_CODE } from "~~/shared/utils/account-spend";
+import {
+  measurementsPerMonth,
+  serpTaskUsd,
+} from "~~/shared/utils/serp-cost-estimate";
 
 installNitroGlobals();
 
@@ -90,6 +100,98 @@ describeIntegration("account SERP depth routes", () => {
         });
       }
       expect(await db.select().from(accountQuotas)).toEqual([]);
+    });
+  });
+
+  /** Planned month of `count` daily keywords at `depth`, as the cap check prices it. */
+  const planUsd = (count: number, depth: number) =>
+    count *
+    measurementsPerMonth("high") *
+    serpTaskUsd({ depth, hasOperator: false });
+
+  /** Account "a" with ten daily keywords, a cap and optionally a depth of its own. */
+  async function capped(capUsd: number | null, depth: number | null = null) {
+    await world();
+    await db.insert(accountQuotas).values({
+      userId: "a",
+      monthlySpendUsd: capUsd,
+      serpDepth: depth,
+    });
+    const project = await makeProject({ userId: "a" });
+    for (let i = 0; i < 10; i += 1) {
+      const unit = await makeSerpKeyword({
+        keyword: `taeglich ${i}`,
+        normalizedKeyword: `taeglich ${i}`,
+        fetchFrequency: "high",
+      });
+      await makeTrackedKeyword({
+        projectId: project.id,
+        serpKeywordId: unit.id,
+        keyword: `taeglich ${i}`,
+        normalizedKeyword: `taeglich ${i}`,
+        fetchFrequency: "high",
+      });
+    }
+  }
+
+  const depthOf = async (userId: string) =>
+    (await db.select().from(accountQuotas)).find((row) => row.userId === userId)
+      ?.serpDepth ?? null;
+
+  it("takes a depth whose planned month stays just under the cap", async () => {
+    await withCleanDb(async () => {
+      // 10 daily keywords: 50 deep ≈ $1.096, the cap is $1.10.
+      expect(planUsd(10, 50)).toBeLessThan(1.1);
+      await capped(1.1, 30);
+      expect(await write("a", { serpDepth: 50 })).toEqual(own(50));
+    });
+  });
+
+  it("refuses a depth whose planned month goes over the cap, with plan and cap", async () => {
+    await withCleanDb(async () => {
+      await capped(1.1, 30);
+      const refused = await write("a", { serpDepth: 60 }).catch(
+        (error: unknown) => error,
+      );
+      expect(refused).toMatchObject({
+        statusCode: 422,
+        data: {
+          code: SERP_DEPTH_OVER_LIMIT_CODE,
+          plannedUsd: expect.closeTo(planUsd(10, 60), 6),
+          limitUsd: 1.1,
+        },
+      });
+      expect(await depthOf("a")).toBe(30);
+    });
+  });
+
+  it("checks the instance value too when the own depth is cleared", async () => {
+    await withCleanDb(async () => {
+      // The instance depth is 40 here: ≈ $0.913 for the ten keywords.
+      await capped(0.9, 30);
+      await expect(write("a", { serpDepth: null })).rejects.toMatchObject({
+        statusCode: 422,
+        data: { code: SERP_DEPTH_OVER_LIMIT_CODE },
+      });
+      expect(await depthOf("a")).toBe(30);
+    });
+  });
+
+  it("always lets the depth go down, also while the plan is already over the cap", async () => {
+    await withCleanDb(async () => {
+      // 100 deep ≈ $2.01 against a cap of $1.10; 60 is still over, but lower.
+      await capped(1.1, 100);
+      expect(planUsd(10, 60)).toBeGreaterThan(1.1);
+      expect(await write("a", { serpDepth: 60 })).toEqual(own(60));
+      expect(await write("a", { serpDepth: 10 })).toEqual(own(10));
+    });
+  });
+
+  it("does not check an account without a cap", async () => {
+    await withCleanDb(async () => {
+      await capped(null, 10);
+      expect(await write("a", { serpDepth: 100 })).toEqual(own(100));
+      expect(await write("a", { serpDepth: null })).toEqual(own(null));
     });
   });
 });

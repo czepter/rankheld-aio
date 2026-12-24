@@ -1,6 +1,8 @@
 <script setup lang="ts">
 /* The SERP depth of one account, or the instance value. */
 import type { AccountSerpDepth } from "~~/shared/types/account-serp-depth";
+import { SERP_DEPTH_OVER_LIMIT_CODE } from "~~/shared/utils/account-spend";
+import { formatUsd } from "~~/shared/utils/money";
 import { SERP_DEPTH_CHOICES } from "~~/shared/utils/serp-depth";
 
 const props = defineProps<{ userId: string }>();
@@ -8,7 +10,7 @@ const props = defineProps<{ userId: string }>();
 /* A select item cannot carry an empty value. */
 const INSTANCE = "instance";
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const { $toast } = useNuxtApp();
 const url = `/api/admin/users/${encodeURIComponent(props.userId)}/serp-depth`;
 
@@ -25,6 +27,25 @@ watch(
   { immediate: true },
 );
 
+/* `$fetch` carries the server's payload under `data.data`. */
+function failureText(failure: unknown): string | undefined {
+  const { statusMessage, message, data } = failure as {
+    statusMessage?: string;
+    message?: string;
+    data?: {
+      data?: { code?: string; plannedUsd?: number; limitUsd?: number };
+    };
+  };
+  const refused = data?.data;
+  if (refused?.code === SERP_DEPTH_OVER_LIMIT_CODE) {
+    return t("admin.user.serpDepth.overLimit", {
+      planned: formatUsd(refused.plannedUsd, locale.value),
+      limit: formatUsd(refused.limitUsd, locale.value),
+    });
+  }
+  return statusMessage ?? message;
+}
+
 async function save() {
   if (saving.value) return;
   saving.value = true;
@@ -37,12 +58,8 @@ async function save() {
     });
     $toast.success(t("admin.user.serpDepth.saved"));
   } catch (failure) {
-    const { statusMessage, message } = failure as {
-      statusMessage?: string;
-      message?: string;
-    };
     $toast.error(t("admin.user.serpDepth.saveFailed"), {
-      description: statusMessage ?? message,
+      description: failureText(failure),
     });
   }
   saving.value = false;

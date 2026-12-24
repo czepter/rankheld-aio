@@ -640,6 +640,8 @@ export default {
         instance: "Instanzwert (Top {depth})",
         saved: "SERP-Tiefe gespeichert",
         saveFailed: "SERP-Tiefe nicht gespeichert",
+        overLimit:
+          "Nicht geändert: Mit dieser Tiefe kosten die geplanten Rankings {planned} im Monat, das Ausgabenlimit ist {limit}.",
         loadFailed: "Die SERP-Tiefe konnte nicht geladen werden.",
       },
       danger: {

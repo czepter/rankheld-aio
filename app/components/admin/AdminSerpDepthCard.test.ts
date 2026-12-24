@@ -8,6 +8,8 @@ import { loadSfc, vue as sfcVue } from "../../test/load-sfc";
 import { findAll, mount, settle, textOf } from "../../test/mount";
 import { selectKit } from "../../test/select-kit";
 import { uiKit } from "../../test/ui-kit";
+import * as accountSpend from "~~/shared/utils/account-spend";
+import * as money from "~~/shared/utils/money";
 import * as serpDepth from "~~/shared/utils/serp-depth";
 
 const URL = "/api/admin/users/u1/serp-depth";
@@ -20,21 +22,27 @@ const box = (tag: string) =>
         sfcVue.h(tag, slots.default?.()),
   });
 
-async function open(own: number | null) {
+async function open(own: number | null, refusal?: object) {
   const answer = (value: number | null) => ({
     serpDepth: value,
     instanceSerpDepth: 20,
     effectiveSerpDepth: value ?? 20,
   });
   const fetch = vi.fn(
-    async (_url: string, options: { body: { serpDepth: number | null } }) =>
-      answer(options.body.serpDepth),
+    async (_url: string, options: { body: { serpDepth: number | null } }) => {
+      if (refusal) throw refusal;
+      return answer(options.body.serpDepth);
+    },
   );
   const toast = { success: vi.fn(), error: vi.fn() };
   const component = await loadSfc(
     "app/components/admin/AdminSerpDepthCard.vue",
     {
-      modules: { "~~/shared/utils/serp-depth": serpDepth },
+      modules: {
+        "~~/shared/utils/account-spend": accountSpend,
+        "~~/shared/utils/money": money,
+        "~~/shared/utils/serp-depth": serpDepth,
+      },
       globals: {
         ref: sfcVue.ref,
         watch: sfcVue.watch,
@@ -132,5 +140,28 @@ describe("AdminSerpDepthCard", () => {
     await card.submit();
 
     expect(card.fetch.mock.calls).toEqual([put(null)]);
+  });
+
+  it("says what the planned rankings would cost against the cap", async () => {
+    const card = await open(30, {
+      statusCode: 422,
+      data: {
+        data: {
+          code: accountSpend.SERP_DEPTH_OVER_LIMIT_CODE,
+          plannedUsd: 12.5,
+          limitUsd: 10,
+        },
+      },
+    });
+
+    await card.pick("100");
+    await card.submit();
+
+    expect(card.toast.error).toHaveBeenCalledWith(
+      "SERP-Tiefe nicht gespeichert",
+      {
+        description: `Nicht geändert: Mit dieser Tiefe kosten die geplanten Rankings ${money.formatUsd(12.5, "de")} im Monat, das Ausgabenlimit ist ${money.formatUsd(10, "de")}.`,
+      },
+    );
   });
 });
