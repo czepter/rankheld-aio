@@ -7,7 +7,6 @@
 import type { SearchPerformanceSourceInput } from "~~/shared/utils/search-performance-sources";
 import type { BingStatus } from "~/composables/useBingStatus";
 
-
 /** What the source rules need to know of the Bing connection. */
 export function bingSourceInput(
   status: BingStatus | null | undefined,

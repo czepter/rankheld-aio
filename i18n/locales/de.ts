@@ -552,6 +552,30 @@ export default {
         invalid: "Gib einen Betrag ab 0 ein.",
       },
     },
+    aiVisibility: {
+      title: "KI-Sichtbarkeit",
+      access: "Wer die Funktion sieht",
+      accessOptions: {
+        off: "Aus",
+        admins: "Nur Admins",
+        everyone: "Alle",
+      },
+      adminsHint: "Nur in Projekten, die einem Admin gehören.",
+      engines: "KI-Suchen",
+      lastEngine:
+        "{engine} lässt sich nicht abschalten, weil mindestens eine KI-Suche eingeschaltet bleiben muss.",
+      applies:
+        "Änderungen gelten ab dem nächsten Lauf. Bisherige Ergebnisse bleiben.",
+      storedInvalid:
+        "Der gespeicherte Wert war ungültig. Es gilt der Standard, bis du speicherst.",
+      reset: "Zurücksetzen",
+      save: "Speichern",
+      saved: "Einstellungen der KI-Sichtbarkeit gespeichert",
+      saveFailed: "Einstellungen der KI-Sichtbarkeit nicht gespeichert",
+      loadFailed:
+        "Die Einstellungen der KI-Sichtbarkeit konnten nicht geladen werden.",
+      retry: "Erneut versuchen",
+    },
     limits: {
       title: "Kostenlimits",
       mail: "Admins bekommen eine Mail bei 80 % und bei 100 %.",
@@ -3953,7 +3977,7 @@ export default {
       notMentioned: { main: "Nicht genannt", sub: "Nicht verlinkt" },
       noAnswer: { main: "Keine KI-Antwort", sub: "Nichts zu prüfen" },
       failed: { main: "Fehlgeschlagen", sub: "Ergebnis unbekannt" },
-      skipped: { main: "Ausgelassen", sub: "Monatslimit" },
+      skipped: { main: "Ausgelassen", sub: "Ausgabenlimit" },
       pending: { main: "Wird geprüft", sub: "" },
       unchecked: { main: "Noch nicht geprüft", sub: "Nächster Lauf {date}" },
       asOf: "Stand {date}",
@@ -3965,7 +3989,7 @@ export default {
       notMentioned: "Nicht genannt, nicht verlinkt",
       noAnswer: "Keine KI-Antwort",
       failed: "Fehlgeschlagen",
-      skipped: "Ausgelassen: Monatslimit",
+      skipped: "Ausgelassen: Ausgabenlimit",
       pending: "Wird geprüft",
       unchecked: "Noch nicht geprüft",
     },
@@ -3977,7 +4001,7 @@ export default {
     },
     empty: {
       title: "Nennen KI-Suchen deine Website?",
-      text: "Leg Fragen an, die deine Kunden stellen. Rankheld prüft sie einmal pro Woche in ChatGPT, Gemini und Google (KI-Modus).",
+      text: "Leg Fragen an, die deine Kunden stellen. Rankheld prüft sie einmal pro Woche in {engines}.",
       start: "Fragen anlegen",
       readOnlyTitle: "Noch keine Fragen",
       readOnlyText: "Fragen anlegen kann nur, wer das Projekt bearbeiten darf.",
@@ -3990,14 +4014,14 @@ export default {
       removeQuestion: "Frage {n} entfernen",
       addQuestion: "Weitere Frage",
       questionsHint:
-        "So, wie Kunden sie stellen würden. Höchstens {max} aktive Fragen.",
+        "So, wie Kunden sie stellen würden. Höchstens {max} aktive Fragen je Projekt.",
       brand: "Markenname",
       variants: "Andere Schreibweisen (optional)",
       variantsHint: "Mit Komma trennen. {domain} zählt immer mit.",
       variantsHintNoDomain: "Mit Komma trennen.",
       market: "Land und Sprache",
       privacy:
-        "Deine Fragen werden dafür an ChatGPT, Gemini und Google übermittelt. Gib keine personenbezogenen Daten ein.",
+        "Deine Fragen werden dafür an {engines} übermittelt. Gib keine personenbezogenen Daten ein.",
       engines: "KI-Suchen",
       rhythm: "Rhythmus",
       weekly: "wöchentlich",
@@ -4032,19 +4056,19 @@ export default {
       skippedText:
         "Du siehst die letzten Ergebnisse davor. Für den ausgelassenen Lauf wurde nichts berechnet.",
       skipReason: {
-        projectMonth: "Monatslimit des Projekts erreicht",
-        accountMonth: "Monatslimit des Kontos erreicht",
+        projectMonth: "Ausgabenlimit des Projekts erreicht",
+        accountMonth: "Ausgabenlimit des Kontos erreicht",
         instanceDay: "Tageslimit der Instanz erreicht",
-        instanceMonth: "Monatslimit der Instanz erreicht",
+        instanceMonth: "Ausgabenlimit der Instanz erreicht",
         noQuestions: "keine aktive Frage",
         other: "Der Lauf konnte nicht starten",
       },
       engineFailedTitle: "{engine} war beim Lauf am {date} nicht erreichbar",
       engineFailedText:
         "Ob du dort genannt wirst, ist für diesen Lauf unbekannt. Der nächste Versuch läuft am {next}.",
-      changeLimit: "Monatslimit ändern",
+      changeLimit: "Ausgabenlimit ändern",
       askAdmin:
-        "Das Monatslimit legt die Verwaltung dieser Instanz fest. Wende dich an sie, wenn es höher sein soll.",
+        "Nur ein Rankheld-Admin kann das Ausgabenlimit ändern. Wende dich an ihn, wenn du mehr brauchst.",
       offTitle: "Die wöchentliche Prüfung ist ausgeschaltet",
       offText: "Es werden keine Fragen gestellt und nichts berechnet.",
       turnOn: "Wieder einschalten",
@@ -4065,8 +4089,8 @@ export default {
       failed: "Das hat nicht geklappt. Versuch es noch einmal.",
     },
     limit: {
-      free: "Frei im Monatslimit des Projekts",
-      shortTitle: "Das Monatslimit reicht nicht.",
+      free: "Frei im Ausgabenlimit des Projekts",
+      shortTitle: "Das Ausgabenlimit reicht nicht.",
       shortText: "Es ist noch nichts eingeschaltet und nichts berechnet.",
       nothingAdded: "Es wurde nichts hinzugefügt und nichts berechnet.",
       nothingResumed: "Die Frage bleibt pausiert, es wurde nichts berechnet.",
@@ -4082,7 +4106,7 @@ export default {
       verb: "hinzufügen",
       before: "Bisher im Monat höchstens",
       after: "Neu im Monat höchstens",
-      full: "Es sind schon {max} aktive Fragen. Pausiere oder lösche eine, bevor du eine neue anlegst.",
+      full: "Du hast {max} aktive Fragen. Mehr sind je Projekt nicht möglich. Pausiere oder lösche eine, um Platz zu schaffen.",
     },
     resume: {
       confirmTitle: "Frage fortsetzen",
@@ -4108,6 +4132,7 @@ export default {
     detail: {
       crumb: "Frage",
       engineTabs: "KI-Suche",
+      engineOff: "Wird nicht mehr geprüft",
       answerFrom: "Antwort vom {date}",
       noAnswerFrom: "Keine KI-Antwort am {date}",
       noAnswerText: "{engine} hat zu dieser Frage keine KI-Antwort gezeigt.",
@@ -4122,7 +4147,7 @@ export default {
       },
       skippedFrom: "Ausgelassen am {date}",
       skippedText:
-        "Das Monatslimit war erreicht. Für diese Antwort wurde nichts berechnet.",
+        "Das Ausgabenlimit war erreicht. Für diese Antwort wurde nichts berechnet.",
       pendingFrom: "Wird geprüft seit {date}",
       pendingText:
         "Die Antwort ist noch nicht da. Du kannst die Seite verlassen.",

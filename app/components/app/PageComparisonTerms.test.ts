@@ -22,7 +22,9 @@ const term = (name: string, over: Partial<TermRowDto> = {}): TermRowDto => ({
 
 const pages = () =>
   [0, 1, 2].map((slot) =>
-    page(slot, { signals: signalsOf({ terms: { wordsCutoff: 2, pairsCutoff: 3 } }) }),
+    page(slot, {
+      signals: signalsOf({ terms: { wordsCutoff: 2, pairsCutoff: 3 } }),
+    }),
   );
 
 function cmp(
@@ -38,7 +40,10 @@ function cmp(
 describe("AppPageComparisonTerms", () => {
   it("starts with single words per 1.000 and a footer with the totals", async () => {
     const { text } = await mountSection("PageComparisonTerms", {
-      cmp: cmp([term("hochzeit", { per1000: [14, 17, 17] })], [], { words: 140, pairs: 3 }),
+      cmp: cmp([term("hochzeit", { per1000: [14, 17, 17] })], [], {
+        words: 140,
+        pairs: 3,
+      }),
       loadAll: async () => {},
     });
     expect(text()).toContain("Worthäufigkeit");

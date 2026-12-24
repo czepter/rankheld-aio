@@ -54,11 +54,15 @@ describe("weeklyPositionSeries", () => {
   });
 
   it("sums up the last known ranks for the reader", () => {
-    expect(result.summary).toBe("du 19, mitbewerber-a.de 1, mitbewerber-b.de 2");
+    expect(result.summary).toBe(
+      "du 19, mitbewerber-a.de 1, mitbewerber-b.de 2",
+    );
   });
 
   it("copes with no history", () => {
-    expect(weeklyPositionSeries({ weeks: [], series: [] }, pages, "du")).toEqual({
+    expect(
+      weeklyPositionSeries({ weeks: [], series: [] }, pages, "du"),
+    ).toEqual({
       startDate: "",
       endDate: "",
       series: [],

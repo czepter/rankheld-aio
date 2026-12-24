@@ -16,7 +16,11 @@ export type ComparisonBacklinksQuote = PaidEstimate & {
 };
 
 export type ComparisonBacklinksAnswer = {
-  pages: { slot: number; backlinks: BacklinkReadDto | null; failure: string | null }[];
+  pages: {
+    slot: number;
+    backlinks: BacklinkReadDto | null;
+    failure: string | null;
+  }[];
   costUsd: number | null;
 };
 
@@ -43,7 +47,9 @@ export function usePageComparisonBacklinks(
       const text = failureText(
         failureFromData({ data: { code: page.failure } }),
       );
-      return [{ slot: page.slot, text: text ? t(text.key, text.params ?? {}) : null }];
+      return [
+        { slot: page.slot, text: text ? t(text.key, text.params ?? {}) : null },
+      ];
     });
   }
 
@@ -53,7 +59,11 @@ export function usePageComparisonBacklinks(
       body: { refresh: refreshing },
     });
 
-  const paid = usePaidAction<{ refresh: boolean }, ComparisonBacklinksQuote, ComparisonBacklinksAnswer>({
+  const paid = usePaidAction<
+    { refresh: boolean },
+    ComparisonBacklinksQuote,
+    ComparisonBacklinksAnswer
+  >({
     projectId,
     input: () => ({ refresh: refresh.value }),
     estimate: (input) => estimateOf(input.refresh),

@@ -14,7 +14,11 @@ defineEmits<{ retry: [] }>();
 const { t, locale } = useI18n();
 const chart = computed(() =>
   props.history
-    ? weeklyPositionSeries(props.history, props.pages, t("pageComparison.youLower"))
+    ? weeklyPositionSeries(
+        props.history,
+        props.pages,
+        t("pageComparison.youLower"),
+      )
     : null,
 );
 </script>

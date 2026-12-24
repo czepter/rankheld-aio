@@ -10,7 +10,7 @@ import {
   errorCode,
   useOneMoreQuestion,
 } from "~/composables/useAiVisibility";
-import { formatLongDay } from "~/utils/ai-visibility";
+import { engineList, formatLongDay } from "~/utils/ai-visibility";
 import type { AiVisibilityQuestionDto } from "~~/shared/types/ai-visibility";
 import {
   AI_VISIBILITY_MAX_QUESTION_LENGTH,
@@ -23,6 +23,8 @@ const props = defineProps<{
   activeNow: number;
   maxActive: number;
   nextRun: string;
+  /** The AI searches switched on for this instance. */
+  engines: readonly string[];
 }>();
 const emit = defineEmits<{ added: [question: AiVisibilityQuestionDto] }>();
 
@@ -120,7 +122,15 @@ watch(open, (isOpen) => {
             {{ error }}
           </p>
           <p v-else id="aiv-new-hint" class="mt-1.5 text-[13.5px] text-fg-2">
-            {{ t("aiVisibility.setup.privacy") }}
+            {{
+              t("aiVisibility.setup.privacy", {
+                engines: engineList(
+                  engines,
+                  (engine) => t(`aiVisibility.engines.${engine}`),
+                  locale,
+                ),
+              })
+            }}
           </p>
         </div>
         <div v-if="paid.phase === 'closed'" class="flex justify-end gap-2">

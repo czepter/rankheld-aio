@@ -1,8 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import {
-  lighthouseOf,
-} from "../../../shared/utils/__helpers__/page-comparison";
+import { lighthouseOf } from "../../../shared/utils/__helpers__/page-comparison";
 import {
   comparison,
   mountSection,

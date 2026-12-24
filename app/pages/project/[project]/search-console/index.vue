@@ -104,9 +104,7 @@ const {
    source the page actually shows. */
 const fellBackToGoogle = ref(false);
 const sourceQuery = computed(() =>
-  includeBing.value && !fellBackToGoogle.value
-    ? `&source=${source.value}`
-    : "",
+  includeBing.value && !fellBackToGoogle.value ? `&source=${source.value}` : "",
 );
 
 const requestFilters = computed(() => ({

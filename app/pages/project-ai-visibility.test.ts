@@ -65,10 +65,10 @@ describe("KI-Sichtbarkeit: results", () => {
     );
 
     expect(text).toContain(
-      "Lauf am 21.12.2026 ausgelassen: Monatslimit des Projekts erreicht",
+      "Lauf am 21.12.2026 ausgelassen: Ausgabenlimit des Projekts erreicht",
     );
-    expect(text).toContain("Wende dich an sie");
-    expect(text).not.toContain("Monatslimit ändern");
+    expect(text).toContain("Wende dich an ihn");
+    expect(text).not.toMatch(/Ausgabenlimit ändern(?!\.)/);
     expect(text).toContain("Stand 21.12.");
   });
 
@@ -159,6 +159,31 @@ describe("KI-Sichtbarkeit: states of the page", () => {
     });
     expect(visibleText(html)).toContain("Nennen KI-Suchen deine Website?");
     expect(html).toContain("data-start");
+  });
+
+  it("names only the switched-on AI searches in the empty state", async () => {
+    const html = await renderScreen(INDEX, {
+      settings: {
+        ...settingsView({ enabled: false, costConfirmedAt: null }, 0),
+        engines: ["gemini", "chatgpt"],
+      },
+      questions: [],
+      results: { latestRun: null, results: [] },
+    });
+    expect(visibleText(html)).toContain(
+      "Rankheld prüft sie einmal pro Woche in ChatGPT und Gemini.",
+    );
+    expect(visibleText(html)).not.toContain("KI-Modus");
+  });
+
+  it("drops a switched-off AI search from the table", async () => {
+    const html = await renderScreen(INDEX, {
+      settings: { ...settingsView(), engines: ["chatgpt", "gemini"] },
+    });
+    expect(visibleText(html)).not.toContain("Google (KI-Modus)");
+    expect(visibleText(html)).not.toContain("Keine KI-Antwort");
+    const cells = [...html.matchAll(/data-result="([a-zA-Z]+)"/g)];
+    expect(cells).toHaveLength(4);
   });
 
   it("says when the weekly check is switched off", async () => {
@@ -327,6 +352,23 @@ describe("KI-Sichtbarkeit: one question", () => {
       "unchecked",
       "noAnswer",
     ]);
+  });
+
+  it("keeps the answers of a switched-off AI search readable", async () => {
+    const html = await renderScreen(DETAIL, {
+      settings: { ...settingsView(), engines: ["gemini"] },
+      detail: detail(),
+      route: { question: "q1" },
+    });
+    const text = visibleText(html);
+    /* ChatGPT is off but answered before; Google (KI-Modus) is off as well. */
+    expect(html.match(/data-engine-off/g)).toHaveLength(2);
+    expect(text).toContain("Wird nicht mehr geprüft");
+    expect(text).toContain("Antwort vom 21.12.2026");
+    expect(text).toContain("Beispiel Studio begleitet Hochzeiten.");
+    expect(text).toContain("Bisherige Läufe");
+    /* The panel shows the last answer, not "noch nicht geprüft". */
+    expect(html).toContain('data-shown="mentionedLinked"');
   });
 
   it("says when the question is gone", async () => {

@@ -80,6 +80,19 @@ useHead({ title: () => question.value?.text ?? t("aiVisibility.title") });
 const engines = computed(() =>
   orderEngines(settings.data.value?.engines ?? []),
 );
+/*
+ * A tab per switched-on AI search, plus one per switched-off search that
+ * still has answers: those stay readable, but are no longer checked.
+ */
+const tabEngines = computed(() =>
+  orderEngines([
+    ...new Set([
+      ...engines.value,
+      ...(question.value?.results.map((result) => result.engine) ?? []),
+    ]),
+  ]),
+);
+const isOff = (name: string) => !engines.value.includes(name);
 const nextRun = computed(() => nextRunDay(new Date()));
 const day = (value: string) => formatLongDay(value, locale.value);
 const engineName = (engine: string) => t(`aiVisibility.engines.${engine}`);
@@ -91,7 +104,7 @@ const currentVersion = computed(() => question.value?.versionId);
 
 const selectedEngine = ref<string | null>(null);
 const engine = computed(
-  () => selectedEngine.value ?? engines.value[0] ?? "chatgpt",
+  () => selectedEngine.value ?? tabEngines.value[0] ?? "chatgpt",
 );
 const latestOf = (name: string) =>
   question.value?.results
@@ -107,7 +120,7 @@ function onTabKey(event: KeyboardEvent, index: number) {
     event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
   if (!step && event.key !== "Home" && event.key !== "End") return;
   event.preventDefault();
-  const count = engines.value.length;
+  const count = tabEngines.value.length;
   const next =
     event.key === "Home"
       ? 0
@@ -115,7 +128,7 @@ function onTabKey(event: KeyboardEvent, index: number) {
         ? count - 1
         : (index + step + count) % count;
   selectRun(null);
-  selectedEngine.value = engines.value[next]!;
+  selectedEngine.value = tabEngines.value[next]!;
   tabs.value[next]?.focus();
 }
 
@@ -143,7 +156,9 @@ const shown = computed(() => {
   }
   /* Until the current wording was asked, the tab says "noch nicht geprüft". */
   return (
-    all.find((result) => result.versionId === currentVersion.value) ?? null
+    all.find((result) => result.versionId === currentVersion.value) ??
+    /* A switched-off search is not asked again: show its last answer. */
+    (isOff(engine.value) ? (all[0] ?? null) : null)
   );
 });
 const shownKind = computed(() => resultKind(shown.value));
@@ -318,10 +333,13 @@ const storedAnswers = computed(
       <div
         role="tablist"
         :aria-label="t('aiVisibility.detail.engineTabs')"
-        class="mt-6 grid grid-cols-3 gap-2.5 max-sm:gap-1.5"
+        class="mt-6 grid gap-2.5 max-sm:gap-1.5"
+        :style="{
+          gridTemplateColumns: `repeat(${tabEngines.length}, minmax(0, 1fr))`,
+        }"
       >
         <button
-          v-for="(name, index) in engines"
+          v-for="(name, index) in tabEngines"
           :id="`aiv-tab-${name}`"
           :key="name"
           ref="tabs"
@@ -345,7 +363,15 @@ const storedAnswers = computed(
           <b class="mb-2 block text-sm font-medium text-fg">{{
             engineName(name)
           }}</b>
+          <span
+            v-if="isOff(name)"
+            class="block text-[13px] text-fg-2"
+            data-engine-off
+          >
+            {{ t("aiVisibility.detail.engineOff") }}
+          </span>
           <AppAiVisibilityResult
+            v-else
             :result="latestOf(name)"
             :next-run="nextRun"
             compact

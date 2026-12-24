@@ -33,9 +33,7 @@ const FIELD_KIND = {
 
 export function classifyStartError(error: unknown): StartError {
   const failure = error as
-    | { statusCode?: number; data?: { data?: ErrorData } }
-    | null
-    | undefined;
+    { statusCode?: number; data?: { data?: ErrorData } } | null | undefined;
   const status = failure?.statusCode;
   const data = failure?.data?.data;
   const code = data?.code;
@@ -80,7 +78,10 @@ export function startErrorText(error: StartError): {
       return {
         key: "pageComparison.pickerErrors.queueBusy",
         params: {
-          minutes: Math.max(1, Math.ceil((error.retryAfterSeconds ?? 300) / 60)),
+          minutes: Math.max(
+            1,
+            Math.ceil((error.retryAfterSeconds ?? 300) / 60),
+          ),
         },
       };
     case "queueUnavailable":

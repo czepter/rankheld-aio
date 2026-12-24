@@ -159,6 +159,8 @@ async function runPageStatusChecks() {
       :label="$t('admin.settings.analyticsForEveryone')"
     />
 
+    <AdminAiVisibilitySettings />
+
     <AdminSpendSettings />
   </div>
 </template>

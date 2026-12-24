@@ -15,7 +15,7 @@ import {
   monthEstimate,
 } from "~/composables/useAiVisibility";
 import { usePaidAction } from "~/composables/usePaidAction";
-import { splitVariants } from "~/utils/ai-visibility";
+import { engineList, orderEngines, splitVariants } from "~/utils/ai-visibility";
 import type {
   AiVisibilityCostPreviewDto,
   AiVisibilityQuestionDto,
@@ -38,7 +38,7 @@ const emit = defineEmits<{
   enabled: [view: AiVisibilitySettingsViewDto];
 }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const money = useMoney();
 const api = aiVisibilityApi(props.projectId);
 const max = computed(() => props.view.maxActiveQuestions);
@@ -225,7 +225,9 @@ function submit() {
 /* ── What the bar shows ───────────────────────────────────────────── */
 
 const engineNames = computed(() =>
-  props.view.engines.map((engine) => t(`aiVisibility.engines.${engine}`)),
+  orderEngines(props.view.engines).map((engine) =>
+    t(`aiVisibility.engines.${engine}`),
+  ),
 );
 const marketReady = computed(
   () => locationCode.value !== null && !!languageCode.value,
@@ -424,7 +426,15 @@ const variantsHint = computed(() =>
         </div>
       </dl>
       <p class="mt-3 text-[13.5px] text-fg-2" data-privacy>
-        {{ t("aiVisibility.setup.privacy") }}
+        {{
+          t("aiVisibility.setup.privacy", {
+            engines: engineList(
+              view.engines,
+              (engine) => t(`aiVisibility.engines.${engine}`),
+              locale,
+            ),
+          })
+        }}
       </p>
       <div class="mt-4 space-y-3">
         <RhButton

@@ -9,6 +9,7 @@ import {
   failedEngines,
   formatLongDay,
   nextRunDay,
+  engineList,
   orderEngines,
   resultRows,
   runProgress,
@@ -258,7 +259,15 @@ async function changed(message: string) {
             {{ t("aiVisibility.empty.title") }}
           </h2>
           <p class="mt-2 mb-[18px] text-[15px] text-fg-2">
-            {{ t("aiVisibility.empty.text") }}
+            {{
+              t("aiVisibility.empty.text", {
+                engines: engineList(
+                  view?.engines ?? [],
+                  (engine) => t(`aiVisibility.engines.${engine}`),
+                  locale,
+                ),
+              })
+            }}
           </p>
           <RhButton data-start @click="setupOpen = true">
             {{ t("aiVisibility.empty.start") }}
@@ -411,6 +420,7 @@ async function changed(message: string) {
         :active-now="activeNow"
         :max-active="maxActive"
         :next-run="nextRun"
+        :engines="view?.engines ?? []"
         @added="changed(t('aiVisibility.actions.saved'))"
       />
       <AppAiVisibilityBrandDialog

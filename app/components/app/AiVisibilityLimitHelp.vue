@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /*
- * The way out of a monthly limit that is too low. Only instance admins may
+ * The way out of a spend limit that is too low. Only instance admins may
  * change a project's limit; everyone else reads whom to ask.
  */
 const { isAdmin } = useAuth();

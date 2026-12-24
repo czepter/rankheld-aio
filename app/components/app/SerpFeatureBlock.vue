@@ -161,9 +161,8 @@ const ownershipLabel = computed(() => {
         <span
           v-if="(item.question || item.title) && item.domain"
           class="ml-1 text-fg-3"
-          >{{
-          item.domain
-        }}</span>
+          >{{ item.domain }}</span
+        >
         <span v-if="item.rating" class="ml-1 text-fg-3"
           >★ {{ item.rating.value.toFixed(1) }} ({{
             item.rating.votesCount

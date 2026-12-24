@@ -11,7 +11,9 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("AppPageComparisonTrust", () => {
   it("draws the eight rows of the board for each page", async () => {
-    const own = signalsOf({ trust: { reviews: { count: 0, ratingValue: null } } });
+    const own = signalsOf({
+      trust: { reviews: { count: 0, ratingValue: null } },
+    });
     const rival = signalsOf({
       trust: {
         authorName: "Anna Muster",
@@ -47,7 +49,10 @@ describe("AppPageComparisonTrust", () => {
 
   it("leaves a page that could not be read at dashes", async () => {
     const { text } = await mountSection("PageComparisonTrust", {
-      cmp: comparison([page(0, { signals: signalsOf() }), page(1, { signals: null })]),
+      cmp: comparison([
+        page(0, { signals: signalsOf() }),
+        page(1, { signals: null }),
+      ]),
     });
     expect(text()).toMatch(/Autor genannt.*nein.*–/);
   });

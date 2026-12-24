@@ -55,7 +55,8 @@ type Call = { url: string; method: string; body?: Record<string, unknown> };
 async function render({
   fits = true,
   failSwitchOn = 0,
-}: { fits?: boolean; failSwitchOn?: number } = {}) {
+  engines,
+}: { fits?: boolean; failSwitchOn?: number; engines?: string[] } = {}) {
   const calls: Call[] = [];
   let failuresLeft = failSwitchOn;
   let created = 0;
@@ -132,7 +133,10 @@ async function render({
     setup,
     () => ({
       projectId: "p1",
-      view: settingsView({ enabled: false, brandName: "" }, 0),
+      view: {
+        ...settingsView({ enabled: false, brandName: "" }, 0),
+        ...(engines ? { engines } : {}),
+      },
       questions: [],
       domain: "beispiel-studio.de",
       onEnabled: (view: unknown) => enabled.push(view),
@@ -194,12 +198,21 @@ async function filled(options?: Parameters<typeof render>[0]) {
 }
 
 describe("AI visibility setup", () => {
+  it("names only the AI searches that are switched on", async () => {
+    const page = await render({ engines: ["google_ai_mode", "chatgpt"] });
+    expect(page.text()).toContain(
+      "Deine Fragen werden dafür an ChatGPT und Google (KI-Modus) übermittelt.",
+    );
+    expect(page.text()).toContain("ChatGPT, Google (KI-Modus)");
+    expect(page.text()).not.toContain("Gemini");
+  });
+
   it("says what is sent where before anything is priced", async () => {
     const page = await render();
     expect(page.text()).toContain(
-      "Deine Fragen werden dafür an ChatGPT, Gemini und Google übermittelt. Gib keine personenbezogenen Daten ein.",
+      "Deine Fragen werden dafür an ChatGPT, Gemini und Google (KI-Modus) übermittelt. Gib keine personenbezogenen Daten ein.",
     );
-    expect(page.text()).toContain("Höchstens 10 aktive Fragen.");
+    expect(page.text()).toContain("Höchstens 10 aktive Fragen je Projekt.");
     expect(page.text()).toContain("beispiel-studio.de zählt immer mit.");
   });
 
@@ -222,7 +235,7 @@ describe("AI visibility setup", () => {
     expect(page.calls).toEqual([]);
     expect(page.text()).toContain("1 Frage in 3 KI-Suchen");
     expect(page.text()).toContain("3 Antworten je Lauf");
-    expect(page.text()).toContain("Frei im Monatslimit des Projekts");
+    expect(page.text()).toContain("Frei im Ausgabenlimit des Projekts");
     expect(textOf(page.confirmButton()!)).toBe(
       "Für höchstens 0,03 $ im Monat einschalten",
     );
@@ -276,9 +289,9 @@ describe("AI visibility setup", () => {
     const page = await filled({ fits: false });
     await page.press("Weiter");
 
-    expect(page.text()).toContain("Das Monatslimit reicht nicht.");
-    expect(page.text()).toContain("Wende dich an sie");
-    expect(page.text()).not.toContain("Monatslimit ändern");
+    expect(page.text()).toContain("Das Ausgabenlimit reicht nicht.");
+    expect(page.text()).toContain("Wende dich an ihn");
+    expect(page.text()).not.toMatch(/Ausgabenlimit ändern(?!\.)/);
     expect(isDisabled(page.confirmButton()!)).toBe(true);
     expect(page.calls).toEqual([]);
   });

@@ -14,7 +14,9 @@ describe("RhMeter", () => {
   it("fills in the series colours, grey included", async () => {
     expect(await render({ pct: 40 })).toContain("bg-blue");
     expect(await render({ pct: 40, color: "orange" })).toContain("bg-orange");
-    expect(await render({ pct: 40, color: "grey" })).toContain("bg-grey-series");
+    expect(await render({ pct: 40, color: "grey" })).toContain(
+      "bg-grey-series",
+    );
   });
 
   it("clamps the width and draws nothing for zero", async () => {

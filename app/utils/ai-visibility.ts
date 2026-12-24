@@ -22,6 +22,17 @@ export function orderEngines(engines: readonly string[]): string[] {
   return [...engines].sort((a, b) => rank(a) - rank(b));
 }
 
+/** The names of the switched-on AI searches as one phrase, "A, B und C". */
+export function engineList(
+  engines: readonly string[],
+  name: (engine: string) => string,
+  locale: string,
+): string {
+  return new Intl.ListFormat(locale, { type: "conjunction" }).format(
+    orderEngines(engines).map(name),
+  );
+}
+
 /**
  * What one cell says. Every kind has its own icon and words, so no two are told
  * apart by colour alone: "keine KI-Antwort" is neither "nicht genannt" nor

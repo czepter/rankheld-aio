@@ -45,11 +45,15 @@ describe("classifyStartError", () => {
         refusal(400, { code: "own_url_foreign_domain", field: "ownUrl" }),
       ),
     ).toEqual({ kind: "foreignDomain", field: "ownUrl" });
-    expect(classifyStartError(refusal(400, { code: "duplicate_url" }))).toEqual({
-      kind: "duplicate",
-    });
+    expect(classifyStartError(refusal(400, { code: "duplicate_url" }))).toEqual(
+      {
+        kind: "duplicate",
+      },
+    );
     expect(
-      classifyStartError(refusal(400, { code: "url_not_allowed", field: "ownUrl" })),
+      classifyStartError(
+        refusal(400, { code: "url_not_allowed", field: "ownUrl" }),
+      ),
     ).toEqual({ kind: "urlNotAllowed", field: "ownUrl" });
     expect(classifyStartError(refusal(400, { code: "rivals_count" }))).toEqual({
       kind: "rivalsCount",
