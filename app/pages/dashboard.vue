@@ -13,6 +13,11 @@ import {
   propertyCard,
 } from "~/utils/property-card";
 import { sectionState, stateText } from "~/utils/section-state";
+import {
+  gscOauthNotice,
+  withoutGscOauthNotice,
+  type GscOauthNotice,
+} from "~/utils/gsc-oauth-notice";
 
 definePageMeta({
   middleware: "auth",
@@ -90,6 +95,22 @@ const route = useRoute();
 const router = useRouter();
 const { $toast } = useNuxtApp();
 const showCreateDialog = ref(route.query.add === "1");
+
+/* Google sent the user back without a connection. Read once, then taken out
+   of the URL so a reload or a shared link does not repeat it. */
+const gscNotice = ref<GscOauthNotice | null>(null);
+onMounted(() => {
+  gscNotice.value = gscOauthNotice(
+    route.query,
+    projects.value.map((project) => ({
+      id: project.id,
+      synced: propertyCard(project).synced,
+    })),
+  );
+  if (route.query.gsc !== undefined) {
+    void router.replace({ query: withoutGscOauthNotice(route.query) });
+  }
+});
 const createLoading = ref(false);
 const newProjectUrl = ref("");
 const newProjectName = ref("");
@@ -172,6 +193,27 @@ const createProject = async () => {
         </RhButton>
       </template>
     </RhPageHeader>
+
+    <div
+      v-if="gscNotice"
+      role="alert"
+      class="mt-[30px] flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-bg px-4 py-3"
+      data-gsc-oauth-notice
+    >
+      <p class="text-sm text-amber">{{ t("gscOauth.cancelled") }}</p>
+      <AppCapabilityGate
+        v-if="gscNotice.reconnect"
+        capability="google.connect"
+        :project-id="gscNotice.reconnect.projectId"
+      >
+        <a
+          :href="gscNotice.reconnect.href"
+          class="shrink-0 rounded-md border border-amber/50 px-3 py-1.5 text-sm font-medium text-amber hover:bg-amber/10 focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          {{ t("gscOauth.reconnect") }}
+        </a>
+      </AppCapabilityGate>
+    </div>
 
     <RhCard v-if="notice !== null" class="mt-[30px]">
       <p

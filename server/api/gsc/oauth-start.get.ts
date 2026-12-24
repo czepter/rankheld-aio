@@ -10,7 +10,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 401 });
   }
 
-  const { projectCuid, onboarding, returnTo } = getQuery(event);
+  const { projectCuid, onboarding, returnTo, selectAccount } = getQuery(event);
   if (typeof projectCuid !== "string" || !projectCuid) {
     throw createError({ statusCode: 400, message: "projectCuid is required" });
   }
@@ -22,6 +22,7 @@ export default defineEventHandler(async (event) => {
     const url = await startGscOauth(session.user.id, projectCuid, {
       onboarding: isOnboarding,
       returnTo: safeReturnTo,
+      selectAccount: selectAccount === "1",
     });
     return sendRedirect(event, url);
   } catch (error) {

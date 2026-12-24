@@ -17,10 +17,13 @@ defineProps<{
   pending: boolean;
   returnPath: string;
   selectedSiteUrl: string;
+  /** Starts Google's sign-in again with its account chooser. */
+  switchAccountHref: string;
   verifiedSites: GscSite[];
 }>();
 
 defineEmits<{
+  reload: [];
   submit: [];
   "update:backfillMonths": [value: number];
   "update:selectedSiteUrl": [value: string];
@@ -68,15 +71,34 @@ const named = (keys: Record<string, string>, value: string) =>
       {{ $t("gscSelect.loading") }}
     </div>
 
-    <div v-else-if="error" role="alert" class="py-8 text-sm text-destructive">
-      {{ $t("gscSelect.failed") }}
+    <div v-else-if="error" class="space-y-4 py-8">
+      <p role="alert" class="text-sm text-destructive">
+        {{ $t("gscSelect.failed") }}
+      </p>
+      <Button type="button" variant="outline" @click="$emit('reload')">
+        {{ $t("gscSelect.reload") }}
+      </Button>
     </div>
 
-    <div
-      v-else-if="!verifiedSites.length"
-      class="py-8 text-sm text-muted-foreground"
-    >
-      {{ $t("gscSelect.empty") }}
+    <div v-else-if="!verifiedSites.length" class="space-y-4 py-8">
+      <p class="text-sm text-muted-foreground">
+        {{ $t("gscSelect.empty") }}
+      </p>
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <Button as-child variant="outline">
+          <a :href="switchAccountHref" data-gsc-switch-account>
+            {{ $t("gscSelect.switchAccount") }}
+          </a>
+        </Button>
+        <a
+          href="https://search.google.com/search-console"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-sm font-medium text-foreground underline underline-offset-4 hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          {{ $t("gscSelect.openSearchConsole") }}
+        </a>
+      </div>
     </div>
 
     <form v-else class="space-y-5" @submit.prevent="$emit('submit')">

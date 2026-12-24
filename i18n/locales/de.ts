@@ -8,13 +8,13 @@ export default {
       title: "Startseite",
       description: "Beschreibung der Startseite.",
     },
-    about: {
-      title: "Über uns",
-      description: "Beschreibung der Über-uns-Seite.",
-    },
   },
   error: {
     goHome: "Zurück zur Startseite",
+  },
+  input: {
+    showPassword: "Passwort anzeigen",
+    hidePassword: "Passwort verbergen",
   },
   colorMode: {
     light: "Hell",
@@ -25,7 +25,7 @@ export default {
   linkGroups: [
     {
       name: "Allgemein",
-      links: ["Startseite", "Über uns"],
+      links: ["Startseite"],
     },
     {
       name: "Soziale Medien",
@@ -61,6 +61,7 @@ export default {
       forgot: "Passwort vergessen?",
       rememberMe: "Angemeldet bleiben",
       noAccount: "Konto erstellen",
+      noAccountPrompt: "Noch kein Konto?",
     },
     register: {
       title: "Konto erstellen",
@@ -7452,6 +7453,11 @@ export default {
       error: "Fehler",
     },
   },
+  gscOauth: {
+    cancelled:
+      "Google wurde nicht verbunden. Du kannst es jederzeit erneut versuchen.",
+    reconnect: "Erneut verbinden",
+  },
   gscSelect: {
     title: "GSC-Property auswählen",
     heading: "Search Console Property",
@@ -7460,6 +7466,9 @@ export default {
     failed: "Properties konnten nicht geladen werden.",
     empty:
       "In diesem Google-Konto wurden keine verifizierten Search Console Properties gefunden.",
+    reload: "Erneut laden",
+    switchAccount: "Anderes Google-Konto wählen",
+    openSearchConsole: "Search Console öffnen",
     monthsBefore: "Daten der letzten",
     monthsAfter: "Monate laden",
     monthsHint:
