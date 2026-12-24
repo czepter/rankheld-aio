@@ -8,6 +8,7 @@ import { click, findAll, mount, settle, textOf } from "../test/mount";
 import * as kpiSelect from "../utils/kpi-select";
 import * as rhChart from "../utils/rh-chart";
 import * as serpHeadline from "../utils/serp-headline";
+import * as asOfLine from "../utils/as-of-line";
 import * as auditOverview from "../utils/audit-overview";
 import * as isoDay from "../utils/iso-day";
 import * as onpageSection from "../utils/onpage-section";
@@ -146,8 +147,24 @@ const overviewData: ShareOverviewData = {
   changes: { visibility: 8.2, averagePosition: -2.6, top3: 3, top10: 7 },
   distribution: { current: bucket, previous: { ...bucket, top1: 0 } },
   counts: { keywordCount: 64, rankingCount: 60, top3: 9, top10: 30 },
-  winners: [{ keyword: "fotograf jena", position: 6, change: 8 }],
-  losers: [{ keyword: "passbilder jena", position: null, change: -5 }],
+  winners: [
+    {
+      keyword: "fotograf jena",
+      position: 6,
+      change: 8,
+      measuredOn: "2026-12-22",
+    },
+  ],
+  losers: [
+    {
+      keyword: "passbilder jena",
+      position: null,
+      change: -5,
+      measuredOn: "2026-12-23",
+    },
+  ],
+  winnersAsOf: { from: "2026-12-22", to: "2026-12-22" },
+  losersAsOf: { from: "2026-12-19", to: "2026-12-23" },
   competitors: [
     { domain: "mitbewerber-a.de", isOwn: false, visibility: 31.8 },
     { domain: "beispiel-studio.de", isOwn: true, visibility: 22.4 },
@@ -266,6 +283,7 @@ async function setup(
     "~~/shared/utils/locale-tag": localeTag,
     "~~/shared/utils/detail-format": detailFormat,
     "@vueuse/core": vueuse,
+    "~/utils/as-of-line": asOfLine,
     "~/utils/audit-overview": auditOverview,
     "~/utils/iso-day": isoDay,
     "~/utils/onpage-section": onpageSection,
@@ -806,6 +824,8 @@ describe("/s/[token]", () => {
         },
         winners: [],
         losers: [],
+        winnersAsOf: null,
+        losersAsOf: null,
         competitors: [],
       },
     });
@@ -848,6 +868,168 @@ describe("/s/[token]", () => {
     click(root, "Erneut versuchen");
     expect(context.$fetch).toHaveBeenCalledTimes(2);
   });
+
+  it("names the days the winners and losers speak for", async () => {
+    const german = await render(overview);
+    expect(german.text).toContain("Gewinner Stand 22.12.2026");
+    expect(german.text).toContain("Verlierer Stand 19.12.2026–23.12.2026");
+
+    const english = await render(overview, { locale: "en" });
+    expect(english.text).toContain("As of 22/12/2026");
+    expect(english.text).toContain("As of 19/12/2026–23/12/2026");
+  });
+
+  // RANKH-144: tiles, positions and competitors each name their day.
+  it.each([
+    [
+      "de",
+      "Stand 21.12.2026",
+      ["Keywords", "Positionen", "Sichtbarkeit im Vergleich"],
+    ],
+    [
+      "en",
+      "As of 21/12/2026",
+      ["Keywords", "Positions", "Visibility compared"],
+    ],
+  ] as const)(
+    "dates the tiles, positions and competitors (%s)",
+    async (locale, line, [firstTile, positions, competitors]) => {
+      const page = await render(overview, { locale });
+
+      expect(page.text).toContain(`${line} ${firstTile} 64`);
+      expect(page.text).toContain(`${positions} ${line}`);
+      expect(page.text).toContain(`${competitors} ${line}`);
+      expect(page.text.split(line)).toHaveLength(4);
+    },
+  );
+
+  it.each([
+    ["de", "unbekannt", "22,4"],
+    ["en", "unknown", "22.4"],
+  ] as const)(
+    "writes unknown for a competitor without a visibility (%s)",
+    async (locale, unknown, own) => {
+      const page = await render(
+        {
+          ...overview,
+          view: "serp_overview",
+          data: {
+            ...overviewData,
+            competitors: [
+              { domain: "beispiel-studio.de", isOwn: true, visibility: 22.4 },
+              { domain: "mitbewerber-a.de", isOwn: false, visibility: null },
+            ],
+          },
+        },
+        { locale },
+      );
+
+      expect(page.text).toContain(`mitbewerber-a.de ${unknown}`);
+      expect(page.text).toContain(`beispiel-studio.de ${own}`);
+      expect(page.text).not.toMatch(/mitbewerber-a\.de 0/);
+    },
+  );
+
+  // RANKH-138: measured, but no complete day in the period.
+  it.each([
+    [
+      "de",
+      "unbekannt",
+      ["Positionen", "Sichtbarkeit im Vergleich"],
+      "Keine Messung",
+      "Stand",
+    ],
+    [
+      "en",
+      "unknown",
+      ["Positions", "Visibility compared"],
+      "No measurement",
+      "As of",
+    ],
+  ] as const)(
+    "says unknown where no day of the period is complete (%s)",
+    async (locale, unknown, [positions, competitors], unmeasured, asOf) => {
+      const page = await render(
+        {
+          ...overview,
+          view: "serp_overview",
+          data: {
+            ...overviewData,
+            asOf: null,
+            trend: [
+              { date: "2026-12-21", visibility: null, averagePosition: null },
+            ],
+            distribution: { current: null, previous: null },
+            winners: [],
+            losers: [],
+            winnersAsOf: null,
+            losersAsOf: null,
+            competitors: [],
+          },
+        },
+        { locale },
+      );
+
+      expect(page.text).toContain(`${positions} ${unknown}`);
+      expect(page.text).toContain(`${competitors} ${unknown}`);
+      /* The trend, the positions and the competitors. */
+      expect(page.text.split(unknown)).toHaveLength(4);
+      expect(page.text).not.toContain(unmeasured);
+      expect(page.text).not.toContain(asOf);
+      expect(page.html).not.toContain("<polyline");
+    },
+  );
+
+  /** Two measured days on each side of an incomplete one. */
+  const gapped: SharePayload = {
+    ...overview,
+    view: "serp_overview",
+    data: {
+      ...overviewData,
+      trend: [
+        { date: "2026-09-23", visibility: 14.2, averagePosition: 16.7 },
+        { date: "2026-10-01", visibility: 15, averagePosition: 16 },
+        { date: "2026-11-04", visibility: null, averagePosition: null },
+        { date: "2026-12-01", visibility: 20, averagePosition: 15 },
+        { date: "2026-12-21", visibility: 22.4, averagePosition: 14.1 },
+      ],
+    },
+  };
+
+  it.each([
+    ["de", "04.11.2026"],
+    ["en", "04/11/2026"],
+  ] as const)(
+    "leaves a gap in the trend for an incomplete day (%s)",
+    async (locale, date) => {
+      const page = await render(gapped, { locale });
+
+      /* The line breaks; the day has no point to hover and no 0 in the table. */
+      expect(page.html.match(/<polyline/g)).toHaveLength(2);
+      expect(page.html.match(/<title>/g)).toHaveLength(4);
+      expect(page.text).toContain(`${date} —`);
+      expect(page.text).not.toContain(`${date} 0`);
+    },
+  );
+
+  it.each([
+    ["de", "Ø Position", "04.11.2026", "23.09.2026 16,7"],
+    ["en", "Avg. position", "04/11/2026", "23/09/2026 16.7"],
+  ] as const)(
+    "leaves the same gap for the average position (%s)",
+    async (locale, metric, date, measured) => {
+      const context = await setup(gapped, { locale });
+      const root = mount(context.host, () => ({}), context.register);
+      await settle();
+      click(root, metric);
+      await settle();
+
+      expect(textOf(root)).toContain(measured);
+      expect(findAll(root, (node) => node.tag === "polyline")).toHaveLength(2);
+      expect(textOf(root)).toContain(`${date} —`);
+      expect(textOf(root)).not.toContain(`${date} 0`);
+    },
+  );
 
   it("speaks English under the English address", async () => {
     const page = await render(overview, { locale: "en" });

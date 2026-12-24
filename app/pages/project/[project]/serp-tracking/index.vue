@@ -26,6 +26,7 @@ import {
   weeklyDistribution,
   type Translate,
 } from "~/utils/serp-section";
+import { asOfLine } from "~/utils/as-of-line";
 import type {
   ProjectPerformanceFilterQuery,
   ProjectPerformanceFilters,
@@ -209,12 +210,13 @@ const longDay = new Intl.DateTimeFormat("de-DE", {
   timeZone: "UTC",
 });
 
+const formatLongDay = (day: string) =>
+  longDay.format(new Date(`${day}T00:00:00Z`));
+
 const rankBucketsTitle = computed(() =>
   latestDay.value?.measuredOn
     ? t("serp.overview.rankBucketsAsOf", {
-        date: longDay.format(
-          new Date(`${latestDay.value.measuredOn}T00:00:00Z`),
-        ),
+        date: formatLongDay(latestDay.value.measuredOn),
       })
     : "",
 );
@@ -243,6 +245,7 @@ const moverLists = computed(() =>
       key,
       title: t(`serp.overview.movers.${key}`),
       rows,
+      asOf: asOfLine(t, movers.value[`${key}AsOf`], formatLongDay),
       notice:
         rankingsState.value !== "ready"
           ? stateText(rankingsState.value)
@@ -281,6 +284,7 @@ const extras = computed(() => [
           current: trendRequest.data.value.summary.volatility,
           previous: trendRequest.data.value.comparisonSummary.volatility,
         },
+        asOfLine(t, rankingsRequest.data.value.summary.movedOn, formatLongDay),
       )
     : []),
 ]);
@@ -622,7 +626,8 @@ const moverPath = (id: string) =>
           v-for="list in moverLists"
           :key="list.key"
           :title="list.title"
-          stacked="narrow"
+          :subtitle="list.asOf"
+          :stacked="list.asOf ? 'always' : 'narrow'"
           :link-to="viewPath(list.key)"
           :link-label="t('serp.overview.movers.link')"
         >

@@ -327,9 +327,11 @@ const KEYS = {
       "counts",
       "distribution",
       "losers",
+      "losersAsOf",
       "measurementDepth",
       "trend",
       "winners",
+      "winnersAsOf",
     ]),
     ...under("data.trend[]", ["averagePosition", "date", "visibility"]),
     ...under("data.changes", [
@@ -341,8 +343,10 @@ const KEYS = {
     ...under("data.distribution", ["current", "previous"]),
     ...under("data.distribution.current", BUCKETS),
     ...under("data.counts", ["keywordCount", "rankingCount", "top10", "top3"]),
-    ...under("data.winners[]", ["change", "keyword", "position"]),
-    ...under("data.losers[]", ["change", "keyword", "position"]),
+    ...under("data.winners[]", ["change", "keyword", "measuredOn", "position"]),
+    ...under("data.winnersAsOf", ["from", "to"]),
+    ...under("data.losers[]", ["change", "keyword", "measuredOn", "position"]),
+    ...under("data.losersAsOf", ["from", "to"]),
     ...under("data.competitors[]", ["domain", "isOwn", "visibility"]),
   ].sort(),
 };
@@ -503,12 +507,19 @@ describeIntegration("shared view payloads", () => {
         unranked: 0,
       });
       expect(body.data.winners).toEqual([
-        { keyword: "shoe-a up", position: 3, change: 5 },
+        { keyword: "shoe-a up", position: 3, change: 5, measuredOn: day(1) },
       ]);
       expect(body.data.losers).toEqual([
-        { keyword: "shoe-a down", position: 12, change: -7 },
-        { keyword: "loose-a", position: 4, change: -2 },
+        {
+          keyword: "shoe-a down",
+          position: 12,
+          change: -7,
+          measuredOn: day(1),
+        },
+        { keyword: "loose-a", position: 4, change: -2, measuredOn: day(1) },
       ]);
+      expect(body.data.winnersAsOf).toEqual({ from: day(1), to: day(1) });
+      expect(body.data.losersAsOf).toEqual({ from: day(1), to: day(1) });
 
       const board = await buildCompetitorBoard(
         a.project.id,
@@ -856,6 +867,49 @@ describeIntegration("shared view payloads", () => {
     });
   });
 
+  it("leaves a gap for an incomplete newest day and dates the one before", async () => {
+    await withCleanDb(async () => {
+      const a = await seedProject("a");
+      /* The list of 30 results ends before the 100 measured and lacks the
+         domain: the keyword's position is unknown on that day. */
+      await makeSerpRanking({
+        serpKeywordId: a.up.serpKeywordId,
+        date: day(0),
+        items: serp(
+          ...Array.from({ length: 30 }, (_, i): [string, number] => [
+            `other-${i}.example`,
+            i + 1,
+          ]),
+        ),
+      });
+      await db.insert(serpMeasurements).values({
+        serpKeywordId: a.up.serpKeywordId,
+        date: day(0),
+        status: "partial",
+        depthRequested: 100,
+        depthFetched: 30,
+        pagesRequested: 10,
+        pagesOk: 3,
+        startedAt: new Date(),
+        finishedAt: new Date(),
+      });
+
+      const body = await payload<ShareOverviewData>(a.tokens.overview);
+
+      expect(body.data.asOf).toBe(day(1));
+      expect(body.data.trend.at(-1)).toEqual({
+        date: day(0),
+        visibility: null,
+        averagePosition: null,
+      });
+      expect(body.data.trend.at(-2)).toEqual({
+        date: day(1),
+        visibility: expect.any(Number),
+        averagePosition: expect.any(Number),
+      });
+    });
+  });
+
   it("states a keyword's change as its page does, within the period", async () => {
     await withCleanDb(async () => {
       const a = await seedProject("a");
@@ -994,6 +1048,8 @@ describeIntegration("shared view payloads", () => {
         },
         winners: [],
         losers: [],
+        winnersAsOf: null,
+        losersAsOf: null,
         competitors: [],
       });
       const emptyGroup = await payload<ShareGroupData>(

@@ -285,6 +285,7 @@ export async function buildTrackedKeywordDtos(
       positionUnknown,
       checkedDepth: ranking.current?.coverage.checkedDepth ?? null,
       change,
+      measuredOn: ranking.current?.date ?? null,
       features: ranking.current ? toFeatures(ranking.current.features) : [],
       searchVolume: volume?.searchVolume ?? null,
       lastMeasuredAt: ranking.current

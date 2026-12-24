@@ -44,7 +44,9 @@ import { toItems } from "./ranking-shapes";
  * Ranking metrics come from the newest day of the window on which the own
  * position is known on every keyword (`meta.asOf`); matrix positions from the
  * LATEST measurement of each keyword. A domain whose position is unknown on any
- * keyword of a day has no figures for it, only a gap (RANKH-138). On every
+ * keyword of a day has no figures for it, only a gap (RANKH-138). A day that is
+ * incomplete for the own domain is a gap in every series, because the ranking
+ * does not speak for it either (RANKH-144). On every
  * measured day a weekly or monthly keyword counts with its last result in
  * between (see ./carry-forward). `compareSites` counts only the real rows of
  * the window, and feeds nothing else.
@@ -58,7 +60,10 @@ export type CompetitorBoardFilters = {
 
 export type CompetitorBoardSeriesPoint = {
   date: string;
-  /** All three are null on a day with an unknown position: a gap. */
+  /**
+   * All three are null, a gap, on a day with an unknown position of this
+   * domain or of the own one.
+   */
   visibility: number | null;
   avgPosition: number | null;
   coverage: number | null;
@@ -417,7 +422,9 @@ export async function buildCompetitorBoard(
   );
   const seriesOf = (domain: string): CompetitorBoardSeriesPoint[] =>
     pointDates.map((date) => {
-      const day = current.get(domain)!.get(date) ?? null;
+      const day = current.get(ownDomain)!.get(date)
+        ? (current.get(domain)!.get(date) ?? null)
+        : null;
       return {
         date,
         visibility: day?.visibility ?? null,
