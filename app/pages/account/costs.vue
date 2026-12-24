@@ -142,9 +142,22 @@ const NUM = `${TD} text-right tabular-nums whitespace-nowrap`;
                   <td :class="[TD, amounts ? 'text-right' : '']">
                     <span
                       v-if="project.month.limitSource === 'none'"
+                      :data-account-limit="
+                        overview.accountSpend ? '' : undefined
+                      "
                       class="text-fg-3"
                     >
-                      {{ t("account.costs.noLimit") }}
+                      {{
+                        overview.accountSpend
+                          ? t("account.costs.accountLimitApplies")
+                          : t("account.costs.noLimit")
+                      }}
+                      <span
+                        v-if="overview.accountSpend && project.month.reached"
+                        class="ml-2 rounded-full bg-red-bg px-2 py-0.5 text-xs text-red"
+                      >
+                        {{ t("account.costs.reached") }}
+                      </span>
                     </span>
                     <template v-else-if="amounts">
                       <span class="tabular-nums">{{

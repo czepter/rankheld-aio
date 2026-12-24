@@ -242,4 +242,64 @@ describe("account cost page", () => {
     expect(page.text()).toContain(germanT("cost.limit.accountHelp"));
     expect(page.text()).not.toContain("Das Limit von");
   });
+
+  describe("a project without a limit of its own", () => {
+    const cap = {
+      limitUsd: 2.5,
+      spentUsd: 1,
+      plannedUsd: null,
+      freeUsd: null,
+      freeUsedUp: false,
+      resumesOn: null,
+    };
+    const none = { limitSource: "none" as const, limitUsd: null };
+
+    it.each([
+      ["visible", true],
+      ["hidden", false],
+    ])("says the account limit applies with %s amounts", async (_, shown) => {
+      const page = await open(
+        overview({
+          amountsVisible: shown,
+          accountSpend: cap,
+          projects: [project(shown ? none : { ...none, spentUsd: null }, null)],
+        }),
+      );
+
+      expect(page.text()).toContain(
+        germanT("account.costs.accountLimitApplies"),
+      );
+      expect(page.text()).not.toContain(germanT("account.costs.noLimit"));
+    });
+
+    it("says no limit without an account limit", async () => {
+      const page = await open(overview({ projects: [project(none)] }));
+
+      expect(page.text()).toContain(germanT("account.costs.noLimit"));
+      expect(page.text()).not.toContain(
+        germanT("account.costs.accountLimitApplies"),
+      );
+    });
+
+    it("marks it reached once the account limit is used up", async () => {
+      const page = await open(
+        overview({
+          accountSpend: { ...cap, limitUsd: 0, spentUsd: 0, freeUsedUp: true },
+          projects: [
+            project({
+              ...none,
+              reached: true,
+              reachedScope: "account_month",
+            }),
+          ],
+        }),
+      );
+
+      const cell = findAll(
+        page.root,
+        (node) => node.props["data-account-limit"] !== undefined,
+      )[0]!;
+      expect(textOf(cell)).toContain(germanT("account.costs.reached"));
+    });
+  });
 });

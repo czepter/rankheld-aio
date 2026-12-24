@@ -21,8 +21,6 @@ const STATE: AccountSpendState = {
 
 const HIDDEN: AccountSpendState = {
   ...STATE,
-  limitUsd: null,
-  spentUsd: null,
   plannedUsd: null,
   freeUsd: null,
 };
@@ -67,15 +65,33 @@ describe("AccountSpendLine", () => {
     expect(text).toContain("Neue Aufträge gehen wieder ab 01.01.2027.");
   });
 
-  it("shows nothing for hidden amounts while there is room", async () => {
-    expect((await open(HIDDEN)).text).toBe("");
+  it("shows the cap and the spend for hidden amounts", async () => {
+    const { text } = await open(HIDDEN);
+
+    expect(text).toContain("5,00 $ von 20,00 $ in diesem Monat verwendet");
+    expect(text).not.toContain("vorgemerkt");
+    expect(text).not.toContain("frei");
   });
 
-  it("shows only the state for hidden amounts once used up", async () => {
+  it("adds the used up state for hidden amounts", async () => {
     const { text } = await open({ ...HIDDEN, freeUsedUp: true });
 
+    expect(text).toContain("5,00 $ von 20,00 $ in diesem Monat verwendet.");
     expect(text).toContain("Das Monatsbudget des Kontos ist verplant.");
     expect(text).toContain("Pausiere Keywords");
-    expect(text).not.toContain("$");
+    expect(text).not.toContain("vorgemerkt");
+  });
+
+  it("shows a cap of 0 $", async () => {
+    const { text, root } = await open({
+      ...HIDDEN,
+      limitUsd: 0,
+      spentUsd: 0,
+      freeUsedUp: true,
+    });
+
+    expect(text).toContain("0,00 $ von 0,00 $ in diesem Monat verwendet.");
+    const line = findAll(root, (node) => node.tag === "p")[0]!;
+    expect(line.props.class).toContain("text-red");
   });
 });
