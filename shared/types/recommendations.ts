@@ -88,8 +88,11 @@ export type RecommendationSignals = {
         status: "tracked";
         keyword: string;
         trackedKeywordId: string;
-        /** null when not found in the last measurement. */
+        /** null when not found in the last measurement, or unknown. */
         rank: number | null;
+        /** The list ended early without the own page. Absent on older cards. */
+        rankUnknown?: boolean;
+        checkedDepth?: number | null;
         /** Rank 7 days ago minus rank now: positive is better. */
         change7d: number | null;
         /** Results between position 5 and the own rank. */

@@ -11,6 +11,9 @@ const mocks = vi.hoisted(() => ({
   listRulesByGroupIds: vi.fn(),
 }));
 
+vi.mock("#server/repositories/account-quota.repo", () => ({
+  findSerpDepthByProjectIds: async () => new Map(),
+}));
 vi.mock("#server/repositories/tracked-keyword.repo", () => ({
   findByProjectAndCuid: mocks.findByProjectAndCuid,
 }));
@@ -24,6 +27,9 @@ vi.mock("#server/repositories/serp-keyword.repo", () => ({
 }));
 vi.mock("#server/repositories/serp-day-withheld.repo", () => ({
   listDates: vi.fn(async () => []),
+}));
+vi.mock("#server/repositories/serp-measurement.repo", () => ({
+  listByUnitsInRange: vi.fn(async () => []),
 }));
 vi.mock("#server/repositories/serp-ranking.repo", () => ({
   findLatestBySerpKeywordId: mocks.findLatestBySerpKeywordId,

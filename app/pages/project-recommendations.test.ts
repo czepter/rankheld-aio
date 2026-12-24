@@ -109,6 +109,12 @@ describe("Maßnahmen-Seite", () => {
     expect(card()).toContain("md:grid-cols-[1.7fr_1fr_1fr_.8fr]");
   });
 
+  it("says unknown, not not-found, for a list that ended early", () => {
+    expect(card()).toMatch(
+      /signals\.serp\.rankUnknown\s*\?\s*unknownRankText\(t, signals\.serp\.checkedDepth/,
+    );
+  });
+
   it("prints no keyboard hints", () => {
     expect(everything()).not.toMatch(/Esc|Strg|Cmd/);
   });

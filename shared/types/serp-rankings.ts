@@ -152,7 +152,15 @@ export type TrackedKeywordDto = {
   position: number | null;
   /** rank on the previous measured day, null when unranked then (or pending). Carried explicitly because `position + change` cannot reconstruct it once either day is unranked — which is exactly the lost/recovered case. */
   previousPosition: number | null;
-  /** signed change vs the previous measured day (positive = improved). */
+  /**
+   * The current list ended before the measurement depth and the own page is
+   * not in it: the position is unknown, not lost (RANKH-115). `position` is
+   * null then, and `change` compares nothing.
+   */
+  positionUnknown: boolean;
+  /** Depth the current list was checked to; null when pending or not recorded. */
+  checkedDepth: number | null;
+  /** signed change vs the previous measured day with a known position (positive = improved). */
   change: number | null;
   features: SerpFeatureFlag[];
   searchVolume: number | null;
@@ -250,8 +258,12 @@ export type KeywordRankingDetail = {
   groupIsManual: boolean;
   fetchFrequency: SerpFetchFrequency;
   /** This project's own choice; never the mode resolved across projects. */
-  /** current exact rank, null if not in top-100 or not yet measured. */
+  /** current exact rank, null if not found, unknown or not yet measured. */
   position: number | null;
+  /** See `TrackedKeywordDto.positionUnknown` (RANKH-115). */
+  positionUnknown: boolean;
+  /** Depth the latest list was checked to; null when pending or not recorded. */
+  checkedDepth: number | null;
   bestPosition: number | null;
   /** ISO date (YYYY-MM-DD) the best position was first reached within the selected range. */
   bestPositionDate: string | null;
@@ -325,6 +337,14 @@ export type RankHistoryPoint = {
   date: string;
   /** null on days with no measurement (should not happen once tracking starts). */
   exactRank: number | null;
+  /**
+   * The day's list ended before the measurement depth without the own page:
+   * `exactRank` is null because the position is unknown, not because the page
+   * was not found (RANKH-115).
+   */
+  rankUnknown: boolean;
+  /** Depth the day's list was checked to; null when not recorded. */
+  checkedDepth: number | null;
   /** null on days with no GSC data — never 0, so charts must not interpolate. */
   gscClicks: number | null;
   /** Tracked competitors that stood on this SERP that day. */
@@ -513,6 +533,11 @@ export type SerpSnapshot = {
   competitors: KeywordCompetitor[];
   /** URLs that entered/left since previousMeasuredAt. Both 0 when there is no previous day. */
   movement: SerpMovement;
+  /**
+   * How far both compared lists were checked; null without a limit. A result
+   * below it is not "new" since the previous measurement.
+   */
+  comparedDepth: number | null;
   /** serp_rankings.se_results_count: Google's estimated result count. */
   seResultsCount: number | null;
   /** serp_rankings.check_url: the Google URL DataForSEO checked. */

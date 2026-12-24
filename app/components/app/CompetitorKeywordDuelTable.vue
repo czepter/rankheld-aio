@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { unknownRankLabel } from "~/utils/unknown-rank";
 import { normalizePageUrl, projectPagePath } from "~/utils/project-page-paths";
 import { duelRows, gapBar, maxPlaceDistance } from "~/utils/competitor-gap";
 import {
@@ -22,6 +23,8 @@ type Row = {
   rival: Side;
   gap: number | null;
   gapScore: number;
+  ownUnknown: boolean;
+  rivalUnknown: boolean;
 };
 type SortMode = "gap" | "volume";
 type PageOption = { id: string; url: string };
@@ -94,6 +97,7 @@ const tableRows = computed(() =>
 /* The bar in words, so neither its side nor its colour is the only carrier. */
 function barText(row: (typeof tableRows.value)[number]) {
   const { state, places } = row.bar;
+  if (state === "unknown") return unknownRankLabel(t);
   if (places === null) {
     return t(
       state === "ahead"
@@ -185,8 +189,20 @@ function barText(row: (typeof tableRows.value)[number]) {
               <td class="text-right">
                 {{ row.volume === null ? "—" : formatCount(row.volume) }}
               </td>
-              <td class="text-right">{{ row.own.position ?? "—" }}</td>
-              <td class="text-right">{{ row.rival.position ?? "—" }}</td>
+              <td class="text-right">
+                {{
+                  row.ownUnknown
+                    ? unknownRankLabel(t)
+                    : (row.own.position ?? "—")
+                }}
+              </td>
+              <td class="text-right">
+                {{
+                  row.rivalUnknown
+                    ? unknownRankLabel(t)
+                    : (row.rival.position ?? "—")
+                }}
+              </td>
               <td class="text-center">
                 <span
                   class="relative inline-block h-2 w-[120px] align-middle before:absolute before:-top-1 before:-bottom-1 before:left-1/2 before:w-px before:bg-chart-guide"

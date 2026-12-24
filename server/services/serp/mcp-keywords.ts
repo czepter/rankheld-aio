@@ -90,6 +90,8 @@ export async function listSerpKeywordsForMcp(input: {
       fetchFrequency: k.fetchFrequency,
       active: k.active,
       position: k.position,
+      positionUnknown: k.positionUnknown,
+      checkedDepth: k.checkedDepth,
       targetPageUrl: k.targetPageUrl,
       groupName: k.groupName,
     })),

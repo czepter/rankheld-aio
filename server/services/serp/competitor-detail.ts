@@ -19,6 +19,8 @@ import {
   summarizeCompareSites,
 } from "./competitor-block-presence";
 import { normalizeDomain } from "./competitors";
+import type { DateItemsWithKeywordRow } from "#server/repositories/serp-ranking.repo";
+import { loadCoverage, type CoverageOf } from "./coverage";
 import { toItems, visibilityScore } from "./ranking-shapes";
 
 /**
@@ -79,6 +81,9 @@ export type CompetitorDetail = {
     rival: Side;
     gap: number | null;
     gapScore: number;
+    /** The list ended early without the page: the position is unknown. */
+    ownUnknown: boolean;
+    rivalUnknown: boolean;
   }[];
   rivalPages: {
     url: string;
@@ -124,10 +129,11 @@ function rankFor(items: ReturnType<typeof toItems>, domain: string): Side {
  * same domain. Reuses the rows already fetched for the duel; no extra query.
  */
 function fieldVisibilityRanking(
-  rows: readonly { serpKeywordId: number; date: string; items: unknown }[],
+  rows: readonly DateItemsWithKeywordRow[],
   keywords: readonly KeywordMeta[],
   volumeBySerpKeywordId: ReadonlyMap<number, number | null>,
   participantDomains: readonly string[],
+  coverage: CoverageOf,
 ): { domain: string; visibility: number }[] {
   const latestByKeywordAndDomain = new Map<
     number,
@@ -139,21 +145,29 @@ function fieldVisibilityRanking(
     if (seen && row.date < seen) continue;
     seenDate.set(row.serpKeywordId, row.date);
     const items = toItems(row.items);
+    // No entry: missing from a list that ended early, so unknown (RANKH-115).
+    const { complete } = coverage({ ...row, resultCount: items.length });
     const perDomain = new Map<string, number | null>();
     for (const domain of participantDomains) {
-      perDomain.set(domain, rankFor(items, domain).position);
+      const rank = rankFor(items, domain).position;
+      if (rank !== null || complete) perDomain.set(domain, rank);
     }
     latestByKeywordAndDomain.set(row.serpKeywordId, perDomain);
   }
 
   return participantDomains
     .map((domain) => {
-      const entries = keywords.map((keyword) => ({
-        rank:
-          latestByKeywordAndDomain.get(keyword.serpKeywordId)?.get(domain) ??
-          null,
-        volume: volumeBySerpKeywordId.get(keyword.serpKeywordId) ?? null,
-      }));
+      const entries = keywords
+        .filter((keyword) => {
+          const perDomain = latestByKeywordAndDomain.get(keyword.serpKeywordId);
+          return !perDomain || perDomain.has(domain);
+        })
+        .map((keyword) => ({
+          rank:
+            latestByKeywordAndDomain.get(keyword.serpKeywordId)?.get(domain) ??
+            null,
+          volume: volumeBySerpKeywordId.get(keyword.serpKeywordId) ?? null,
+        }));
       return { domain, visibility: visibilityScore(entries).score };
     })
     .sort((a, b) => b.visibility - a.visibility);
@@ -183,11 +197,12 @@ function summarize(
  * its actual date instead of an artificial Monday.
  */
 function buildSeries(
-  rows: readonly { serpKeywordId: number; date: string; items: unknown }[],
+  rows: readonly DateItemsWithKeywordRow[],
   keywords: readonly KeywordMeta[],
   ownDomain: string,
   rivalDomain: string,
   bucketToWeeks: boolean,
+  coverage: CoverageOf,
 ): CompetitorDetailSeriesPoint[] {
   const volumeByKeywordId = new Map(
     keywords.map((k) => [k.serpKeywordId, k.volume]),
@@ -199,10 +214,12 @@ function buildSeries(
 
   for (const row of rows) {
     const items = toItems(row.items);
-    const perDomain = new Map<string, number | null>([
-      [ownDomain, rankFor(items, ownDomain).position],
-      [rivalDomain, rankFor(items, rivalDomain).position],
-    ]);
+    const { complete } = coverage({ ...row, resultCount: items.length });
+    const perDomain = new Map<string, number | null>();
+    for (const domain of [ownDomain, rivalDomain]) {
+      const rank = rankFor(items, domain).position;
+      if (rank !== null || complete) perDomain.set(domain, rank);
+    }
 
     const bucketKey = bucketToWeeks ? weekStartIso(row.date) : row.date;
     const bucket = byBucket.get(bucketKey) ?? new Map();
@@ -218,10 +235,15 @@ function buildSeries(
     positions: Map<number, Map<string, number | null>>,
     domain: string,
   ) => {
-    const entries = keywords.map((keyword) => ({
-      rank: positions.get(keyword.serpKeywordId)?.get(domain) ?? null,
-      volume: volumeByKeywordId.get(keyword.serpKeywordId) ?? null,
-    }));
+    const entries = keywords
+      .filter((keyword) => {
+        const perDomain = positions.get(keyword.serpKeywordId);
+        return !perDomain || perDomain.has(domain);
+      })
+      .map((keyword) => ({
+        rank: positions.get(keyword.serpKeywordId)?.get(domain) ?? null,
+        volume: volumeByKeywordId.get(keyword.serpKeywordId) ?? null,
+      }));
     const ranked = entries.filter((entry) => entry.rank !== null);
     return {
       visibility: visibilityScore(entries).score,
@@ -347,20 +369,33 @@ export async function buildCompetitorDetail(
   }
 
   const comparisonRange = getProjectPerformanceComparisonDateRange(filters);
-  const [rows, comparisonRows] = await Promise.all([
-    serpRankingRepo.listDateItemsAndFeatureItemsBySerpKeywordIdsInRange(
-      serpKeywordIds,
-      filters.startDate,
-      filters.endDate,
-      projectId,
-    ),
-    serpRankingRepo.listDateItemsBySerpKeywordIdsInRange(
-      serpKeywordIds,
-      comparisonRange.startDate,
-      comparisonRange.endDate,
-      projectId,
-    ),
-  ]);
+  const [rows, comparisonRows, { coverage }, { coverage: comparisonCoverage }] =
+    await Promise.all([
+      serpRankingRepo.listDateItemsAndFeatureItemsBySerpKeywordIdsInRange(
+        serpKeywordIds,
+        filters.startDate,
+        filters.endDate,
+        projectId,
+      ),
+      serpRankingRepo.listDateItemsBySerpKeywordIdsInRange(
+        serpKeywordIds,
+        comparisonRange.startDate,
+        comparisonRange.endDate,
+        projectId,
+      ),
+      loadCoverage(
+        projectId,
+        serpKeywordIds,
+        filters.startDate,
+        filters.endDate,
+      ),
+      loadCoverage(
+        projectId,
+        serpKeywordIds,
+        comparisonRange.startDate,
+        comparisonRange.endDate,
+      ),
+    ]);
 
   const allParticipantDomains = [
     ownDomain,
@@ -371,6 +406,7 @@ export async function buildCompetitorDetail(
     keywords,
     volumeBySerpKeywordId,
     allParticipantDomains,
+    coverage,
   );
   const rank =
     fieldRanking.findIndex((entry) => entry.domain === rivalDomain) + 1;
@@ -381,10 +417,15 @@ export async function buildCompetitorDetail(
       serpKeywordId: number;
       date: string;
       items: unknown;
+      seResultsCount: number | null;
     }[],
+    coverageOfRow: CoverageOf,
   ) {
     const seenDate = new Map<number, string>();
     const latest = new Map<number, { own: Side; rival: Side }>();
+    /* Missing from a list that ended early: unknown, not behind or lost. */
+    const unknownOwn = new Set<number>();
+    const unknownRival = new Set<number>();
     let lastMeasuredAt: string | null = null;
     for (const row of dateRows) {
       if (!lastMeasuredAt || row.date > lastMeasuredAt)
@@ -393,30 +434,44 @@ export async function buildCompetitorDetail(
       if (seen && row.date < seen) continue;
       seenDate.set(row.serpKeywordId, row.date);
       const items = toItems(row.items);
-      latest.set(row.serpKeywordId, {
-        own: rankFor(items, ownDomain),
-        rival: rankFor(items, rivalDomain),
+      const own = rankFor(items, ownDomain);
+      const rival = rankFor(items, rivalDomain);
+      latest.set(row.serpKeywordId, { own, rival });
+      const { complete } = coverageOfRow({
+        ...row,
+        resultCount: items.length,
       });
+      for (const [side, unknown] of [
+        [own, unknownOwn],
+        [rival, unknownRival],
+      ] as const) {
+        if (side.position === null && !complete) unknown.add(row.serpKeywordId);
+        else unknown.delete(row.serpKeywordId);
+      }
     }
-    return { latest, lastMeasuredAt };
+    return { latest, lastMeasuredAt, unknownOwn, unknownRival };
   }
 
-  const current = latestByKeyword(rows);
-  const previous = latestByKeyword(comparisonRows);
+  const current = latestByKeyword(rows, coverage);
+  const previous = latestByKeyword(comparisonRows, comparisonCoverage);
+  const knownIn = (unknown: ReadonlySet<number>) =>
+    keywords.filter((k) => !unknown.has(k.serpKeywordId));
+  const unsure = (window: typeof current, id: number) =>
+    window.unknownOwn.has(id) || window.unknownRival.has(id);
 
-  const ownEntries = keywords.map((k) => ({
+  const ownEntries = knownIn(current.unknownOwn).map((k) => ({
     rank: current.latest.get(k.serpKeywordId)?.own.position ?? null,
     volume: volumeBySerpKeywordId.get(k.serpKeywordId) ?? null,
   }));
-  const rivalEntries = keywords.map((k) => ({
+  const rivalEntries = knownIn(current.unknownRival).map((k) => ({
     rank: current.latest.get(k.serpKeywordId)?.rival.position ?? null,
     volume: volumeBySerpKeywordId.get(k.serpKeywordId) ?? null,
   }));
-  const ownEntriesBefore = keywords.map((k) => ({
+  const ownEntriesBefore = knownIn(previous.unknownOwn).map((k) => ({
     rank: previous.latest.get(k.serpKeywordId)?.own.position ?? null,
     volume: volumeBySerpKeywordId.get(k.serpKeywordId) ?? null,
   }));
-  const rivalEntriesBefore = keywords.map((k) => ({
+  const rivalEntriesBefore = knownIn(previous.unknownRival).map((k) => ({
     rank: previous.latest.get(k.serpKeywordId)?.rival.position ?? null,
     volume: volumeBySerpKeywordId.get(k.serpKeywordId) ?? null,
   }));
@@ -448,12 +503,15 @@ export async function buildCompetitorDetail(
     };
 
     const state = classifyCompetitorCell(now.own.position, now.rival.position);
-    if (state === "ahead") ownWins += 1;
+    const unknownNow = unsure(current, k.serpKeywordId);
+    if (unknownNow) {
+      /* No verdict against a position nobody saw. */
+    } else if (state === "ahead") ownWins += 1;
     else if (state === "behind") rivalWins += 1;
     else if (state === "tie") ties += 1;
 
     const gap =
-      now.own.position === null && now.rival.position === null
+      unknownNow || (now.own.position === null && now.rival.position === null)
         ? null
         : (now.rival.position ?? UNRANKED_POSITION) -
           (now.own.position ?? UNRANKED_POSITION);
@@ -465,11 +523,11 @@ export async function buildCompetitorDetail(
       own: now.own,
       rival: now.rival,
       gap,
-      gapScore: competitorGapScore(
-        now.own.position,
-        [now.rival.position],
-        k.volume,
-      ),
+      gapScore: current.unknownOwn.has(k.serpKeywordId)
+        ? 0
+        : competitorGapScore(now.own.position, [now.rival.position], k.volume),
+      ownUnknown: current.unknownOwn.has(k.serpKeywordId),
+      rivalUnknown: current.unknownRival.has(k.serpKeywordId),
     });
 
     const beforeState = classifyCompetitorCell(
@@ -477,7 +535,7 @@ export async function buildCompetitorDetail(
       before.rival.position,
     );
     const direction = detectLeadChange(beforeState, state);
-    if (direction) {
+    if (direction && !unknownNow && !unsure(previous, k.serpKeywordId)) {
       movements.push({
         cuid: k.cuid,
         keyword: k.keyword,
@@ -529,6 +587,7 @@ export async function buildCompetitorDetail(
     ownDomain,
     rivalDomain,
     shouldDownsampleToWeeks(filters.startDate, filters.endDate),
+    coverage,
   );
 
   return {
@@ -560,9 +619,10 @@ export async function buildCompetitorDetail(
       coverage: {
         own: ownNow.coveragePct,
         rival: rivalNow.coveragePct,
-        rivalOnlyKeywordCount: keywordRowsOut.filter(
-          (row) => row.own.position === null && row.rival.position !== null,
-        ).length,
+        rivalOnlyKeywordCount: knownIn(current.unknownOwn).filter((k) => {
+          const now = current.latest.get(k.serpKeywordId);
+          return now?.own.position == null && now?.rival.position != null;
+        }).length,
       },
       headToHead: { ownWins, rivalWins, ties },
     },

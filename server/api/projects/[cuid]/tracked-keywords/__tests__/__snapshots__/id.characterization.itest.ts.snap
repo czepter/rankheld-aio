@@ -14,6 +14,7 @@ exports[`GET /api/projects/:cuid/tracked-keywords/:id characterization > matches
   "bestPosition": 2,
   "bestPositionDate": "2026-07-15",
   "change": 1,
+  "checkedDepth": null,
   "compareSites": {
     "latest": null,
     "measuredDays": 3,
@@ -46,6 +47,7 @@ exports[`GET /api/projects/:cuid/tracked-keywords/:id characterization > matches
   "monthlySearches": [],
   "pending": false,
   "position": 2,
+  "positionUnknown": false,
   "searchVolume": 800,
   "spendLimitedDays": [],
   "targetPageUrl": null,

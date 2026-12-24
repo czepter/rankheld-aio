@@ -8,6 +8,7 @@ exports[`GET /api/projects/:cuid/rankings characterization > matches the committ
       "addedOn": null,
       "cannibalizationUrls": [],
       "change": 3,
+      "checkedDepth": null,
       "competitors": {
         "ahead": 0,
         "onSerp": 0,
@@ -30,6 +31,7 @@ exports[`GET /api/projects/:cuid/rankings characterization > matches the committ
       "locationName": null,
       "pending": false,
       "position": 2,
+      "positionUnknown": false,
       "previousPosition": 5,
       "rankingPage": null,
       "rankingTitle": "Alpha",
@@ -43,6 +45,7 @@ exports[`GET /api/projects/:cuid/rankings characterization > matches the committ
       "addedOn": "2026-07-02",
       "cannibalizationUrls": [],
       "change": null,
+      "checkedDepth": null,
       "competitors": {
         "ahead": 0,
         "onSerp": 0,
@@ -63,6 +66,7 @@ exports[`GET /api/projects/:cuid/rankings characterization > matches the committ
       "locationName": null,
       "pending": false,
       "position": null,
+      "positionUnknown": false,
       "previousPosition": null,
       "rankingPage": null,
       "rankingTitle": null,
@@ -76,6 +80,7 @@ exports[`GET /api/projects/:cuid/rankings characterization > matches the committ
       "addedOn": "2026-07-03",
       "cannibalizationUrls": [],
       "change": null,
+      "checkedDepth": null,
       "competitors": {
         "ahead": 0,
         "onSerp": 0,
@@ -96,6 +101,7 @@ exports[`GET /api/projects/:cuid/rankings characterization > matches the committ
       "locationName": null,
       "pending": true,
       "position": null,
+      "positionUnknown": false,
       "previousPosition": null,
       "rankingPage": null,
       "rankingTitle": null,

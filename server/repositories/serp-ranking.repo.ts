@@ -224,15 +224,16 @@ export async function findLatestBySerpKeywordId(
 }
 
 /**
- * Most recent measured day strictly before `date`, within the 90-day
- * lookback (an unbounded `date <` scan touches every chunk). Consumed by the
- * SERP import's miss recheck.
+ * The newest `limit` measured days strictly before `date`, newest first, within
+ * the 90-day lookback (an unbounded `date <` scan touches every chunk).
+ * Consumed by the SERP import's miss recheck.
  */
-export async function findLatestBefore(
+export async function listRecentBefore(
   serpKeywordId: number,
   date: string,
-): Promise<SerpRankingRow | undefined> {
-  const rows = await db
+  limit: number,
+): Promise<SerpRankingRow[]> {
+  return db
     .select()
     .from(serpRankings)
     .where(
@@ -246,9 +247,7 @@ export async function findLatestBefore(
       ),
     )
     .orderBy(desc(serpRankings.date))
-    .limit(1);
-
-  return rows[0];
+    .limit(limit);
 }
 
 /** Most recent `limit` measured days for a technical unit, newest first. Consumed by `getTrackedKeywordDetail`. */
@@ -410,6 +409,8 @@ export type DateItemsWithKeywordRow = {
   serpKeywordId: number;
   date: string;
   items: unknown;
+  /** Says whether a short list was the end of the results (RANKH-115). */
+  seResultsCount: number | null;
 };
 
 /**
@@ -431,6 +432,7 @@ export async function listDateItemsBySerpKeywordIdsInRange(
       serpKeywordId: serpRankings.serpKeywordId,
       date: serpRankings.date,
       items: serpRankings.items,
+      seResultsCount: serpRankings.seResultsCount,
     })
     .from(serpRankings)
     .where(
@@ -465,6 +467,7 @@ export async function listDateItemsAndFeaturesBySerpKeywordIdsInRange(
       serpKeywordId: serpRankings.serpKeywordId,
       date: serpRankings.date,
       items: serpRankings.items,
+      seResultsCount: serpRankings.seResultsCount,
       features: serpRankings.features,
     })
     .from(serpRankings)
@@ -505,6 +508,7 @@ export async function listDateItemsAndFeatureItemsBySerpKeywordIdsInRange(
       serpKeywordId: serpRankings.serpKeywordId,
       date: serpRankings.date,
       items: serpRankings.items,
+      seResultsCount: serpRankings.seResultsCount,
       featureItems: serpRankings.featureItems,
     })
     .from(serpRankings)
@@ -763,8 +767,8 @@ const UNIT_DATE_CHUNK = 200;
 export async function listItemsByUnitDates(
   pairs: readonly UnitDate[],
   visibleToProject?: number,
-): Promise<{ serpKeywordId: number; date: string; items: unknown }[]> {
-  const found: { serpKeywordId: number; date: string; items: unknown }[] = [];
+): Promise<DateItemsWithKeywordRow[]> {
+  const found: DateItemsWithKeywordRow[] = [];
   for (let start = 0; start < pairs.length; start += UNIT_DATE_CHUNK) {
     const values = sql.join(
       pairs
@@ -777,6 +781,7 @@ export async function listItemsByUnitDates(
         serpKeywordId: serpRankings.serpKeywordId,
         date: serpRankings.date,
         items: serpRankings.items,
+        seResultsCount: serpRankings.seResultsCount,
       })
       .from(serpRankings)
       .where(

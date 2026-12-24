@@ -15,7 +15,7 @@ import * as cardRepo from "#server/repositories/recommendation-card.repo";
 import * as ruleRepo from "#server/repositories/recommendation-rule.repo";
 import * as runRepo from "#server/repositories/recommendation-run.repo";
 import * as stepRepo from "#server/repositories/recommendation-step.repo";
-import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
+import { loadRankStates } from "./rank-states";
 import { openCriticalFindings } from "#server/services/audit/results";
 import { asSystem } from "#server/services/context";
 import {
@@ -204,7 +204,7 @@ export async function computeProjectRecommendations(
           },
         )
       : Promise.resolve([]),
-    trackedKeywordRepo.listRankStates(projectId, domain, now),
+    loadRankStates(projectId, domain, now),
     openCriticalFindings(projectId),
     auditRunRepo.findLatestCompleted(projectId),
     auditScheduleRepo.findByProject(projectId),
@@ -421,6 +421,8 @@ export async function computeProjectRecommendations(
               keyword: state.keyword,
               trackedKeywordId: state.cuid,
               rank: state.rank,
+              rankUnknown: !state.rankKnown,
+              checkedDepth: state.checkedDepth,
               change7d:
                 state.rank !== null && state.weekAgoRank !== null
                   ? state.weekAgoRank - state.rank

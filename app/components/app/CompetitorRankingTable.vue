@@ -18,7 +18,11 @@ type RankingRow = {
 
 type SeriesPoint = { date: string; visibility: number };
 type Series = { domain: string; own: boolean; points: SeriesPoint[] };
-type Matrix = { domains: string[]; cells: (number | null)[][] };
+type Matrix = {
+  domains: string[];
+  cells: (number | null)[][];
+  unknown: boolean[][];
+};
 
 const props = defineProps<{
   rows: RankingRow[];
@@ -155,13 +159,15 @@ const duelByDomain = computed(() => {
  * back-computed from the coverage percentage, which loses the count on any
  * keyword total that does not divide cleanly. */
 const rankedCountByDomain = computed(() => {
-  const map = new Map<string, number>();
+  const map = new Map<string, { ranked: number; known: number }>();
   props.matrix.domains.forEach((domain, columnIndex) => {
-    map.set(
-      domain,
-      props.matrix.cells.filter((row) => (row[columnIndex] ?? null) !== null)
-        .length,
-    );
+    map.set(domain, {
+      ranked: props.matrix.cells.filter(
+        (row) => (row[columnIndex] ?? null) !== null,
+      ).length,
+      /* Keywords whose position for this domain is known at all. */
+      known: props.matrix.unknown.filter((row) => !row[columnIndex]).length,
+    });
   });
   return map;
 });
@@ -169,7 +175,7 @@ const rankedCountByDomain = computed(() => {
 const tableRows = computed(() =>
   props.rows.map((row) => {
     const duel = duelByDomain.value.get(row.domain);
-    const rankedCount = rankedCountByDomain.value.get(row.domain) ?? 0;
+    const counts = rankedCountByDomain.value.get(row.domain);
 
     return {
       id: row.id ?? "",
@@ -192,7 +198,7 @@ const tableRows = computed(() =>
       avgPosition: row.avgPosition ?? "—",
       coverage: `${row.coveragePct.toFixed(1)} %`,
       coveragePct: row.coveragePct,
-      coverageCount: `${rankedCount} / ${props.matrix.cells.length}`,
+      coverageCount: `${counts?.ranked ?? 0} / ${counts?.known ?? 0}`,
       compareSitesDays: row.compareSites.compareSitesDays,
       measuredDays: row.compareSites.measuredDays,
       duelWon: duel?.won ?? 0,

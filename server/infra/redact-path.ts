@@ -75,6 +75,18 @@ export function redactError(error: unknown, depth = 0): unknown {
   for (const key of Reflect.ownKeys(error)) {
     const descriptor = Object.getOwnPropertyDescriptor(error, key);
     if (!descriptor) continue;
+    // V8 (Node 21+) installs `stack` as an accessor that reads from the
+    // object it was created on; copied over, it returns undefined. Read it
+    // here and keep the string.
+    if (descriptor.get && key === "stack") {
+      Object.defineProperty(copy, key, {
+        value: redactValue(Reflect.get(error, key), 1),
+        writable: true,
+        configurable: true,
+        enumerable: descriptor.enumerable,
+      });
+      continue;
+    }
     if ("value" in descriptor) {
       descriptor.value =
         key === "cause" && depth < MAX_DEPTH

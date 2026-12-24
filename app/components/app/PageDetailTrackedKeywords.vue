@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { unknownRankHint, unknownRankLabel } from "~/utils/unknown-rank";
 import {
   DETAIL_TABLE_CLASS,
   DETAIL_TABLE_SCROLL_CLASS,
@@ -18,10 +19,13 @@ const props = defineProps<{
   /** Search volume by tracked keyword id; null while it is unknown. */
   volumes: ReadonlyMap<string, number | null> | null;
   volumesFailed: boolean;
+  /** Checked depth by keyword id, for the positions that are unknown. */
+  unknownDepths: ReadonlyMap<string, number | null>;
 }>();
 
 defineEmits<{ retry: [] }>();
 
+const { t } = useI18n();
 const localePath = useLocalePath();
 
 const link = (id: string) =>
@@ -70,7 +74,15 @@ const link = (id: string) =>
                 {{ row.keyword }}
               </NuxtLink>
             </td>
-            <td class="text-right">{{ row.position ?? "—" }}</td>
+            <td class="text-right">
+              <span
+                v-if="row.position === null && unknownDepths.has(row.id)"
+                class="text-fg-2"
+                :title="unknownRankHint(t, unknownDepths.get(row.id) ?? null)"
+                >{{ unknownRankLabel(t) }}</span
+              >
+              <template v-else>{{ row.position ?? "—" }}</template>
+            </td>
             <td class="text-right">
               <AppRankDeltaCell :change="row.change" />
             </td>

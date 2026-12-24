@@ -15,6 +15,7 @@ import * as overviewKpis from "../utils/overview-kpis";
 import * as searchSection from "../utils/search-console-section";
 import * as lighthouse from "~~/shared/utils/lighthouse";
 import * as shareView from "../utils/share-view";
+import * as unknownRank from "../utils/unknown-rank";
 import * as detailFormat from "~~/shared/utils/detail-format";
 import * as localeTag from "~~/shared/utils/locale-tag";
 import * as rhDelta from "~~/shared/utils/rh-delta";
@@ -54,11 +55,14 @@ const keywordData: ShareKeywordData = {
   bestPosition: 3,
   rankingUrl: "https://beispiel-studio.de/hochzeit/",
   lastMeasuredOn: "2026-12-21",
+  positionUnknown: false,
+  checkedDepth: 100,
+  measurementDepth: 100,
   history: [
-    { date: "2026-12-08", position: 11 },
-    { date: "2026-12-09", position: 3 },
-    { date: "2026-12-10", position: null },
-    { date: "2026-12-21", position: 4 },
+    { date: "2026-12-08", position: 11, unknown: false, checkedDepth: 100 },
+    { date: "2026-12-09", position: 3, unknown: false, checkedDepth: 100 },
+    { date: "2026-12-10", position: null, unknown: false, checkedDepth: 100 },
+    { date: "2026-12-21", position: 4, unknown: false, checkedDepth: 100 },
   ],
   features: [
     { flag: "local_pack", owned: true, rank: 2 },
@@ -85,6 +89,7 @@ const keywordData: ShareKeywordData = {
 };
 
 const groupData: ShareGroupData = {
+  measurementDepth: 100,
   name: "Hochzeit Thüringen",
   summary: {
     keywordCount: 2,
@@ -100,6 +105,8 @@ const groupData: ShareGroupData = {
       location: null,
       device: "mobile",
       position: 2,
+      positionUnknown: false,
+      checkedDepth: 100,
       change: -3,
       rankingUrl: "https://beispiel-studio.de/gera/",
       lastMeasuredOn: "2026-12-21",
@@ -109,6 +116,8 @@ const groupData: ShareGroupData = {
       location: "Weimar",
       device: "desktop",
       position: null,
+      positionUnknown: false,
+      checkedDepth: null,
       change: null,
       rankingUrl: null,
       lastMeasuredOn: null,
@@ -127,6 +136,7 @@ const bucket = {
 };
 
 const overviewData: ShareOverviewData = {
+  measurementDepth: 100,
   trend: [
     { date: "2026-09-23", visibility: 14.2, averagePosition: 16.7 },
     { date: "2026-11-04", visibility: null, averagePosition: null },
@@ -247,6 +257,7 @@ async function setup(
   };
   const modules = {
     "~/utils/share-view": shareView,
+    "~/utils/unknown-rank": unknownRank,
     "~/utils/rh-chart": rhChart,
     "~/utils/serp-headline": serpHeadline,
     "~/utils/kpi-select": kpiSelect,
@@ -443,13 +454,85 @@ describe("/s/[token]", () => {
         ...keywordData,
         position: null,
         bestPosition: null,
-        history: [{ date: "2026-11-25", position: null }],
+        history: [
+          {
+            date: "2026-11-25",
+            position: null,
+            unknown: false,
+            checkedDepth: 100,
+          },
+        ],
       },
     });
 
     expect(page.text).toContain("Beste Position — Rankende Seite");
     expect(page.text).toContain("Nicht in den Top 100");
     expect(page.text).not.toContain("Keine Messung in diesem Zeitraum");
+  });
+
+  it("says unknown, not missing, where the list ended early", async () => {
+    const page = await render({
+      ...keyword,
+      view: "serp_keyword",
+      data: {
+        ...keywordData,
+        position: null,
+        positionUnknown: true,
+        checkedDepth: 30,
+        measurementDepth: 50,
+        bestPosition: null,
+        history: [
+          {
+            date: "2026-12-21",
+            position: null,
+            unknown: true,
+            checkedDepth: 30,
+          },
+        ],
+      },
+    });
+
+    expect(page.text).toContain("unbekannt nur bis Platz 30 geprüft");
+    expect(page.text).toContain("unbekannt (nur bis Platz 30 geprüft)");
+    expect(page.text).not.toContain("Nicht in den Top");
+  });
+
+  it("names the measured depth for a page that is not ranking", async () => {
+    const page = await render({
+      ...keyword,
+      view: "serp_keyword",
+      data: {
+        ...keywordData,
+        position: null,
+        measurementDepth: 50,
+        history: [
+          {
+            date: "2026-12-21",
+            position: null,
+            unknown: false,
+            checkedDepth: 50,
+          },
+        ],
+      },
+    });
+
+    expect(page.text).toContain("Nicht in den Top 50");
+    expect(page.text).not.toContain("unbekannt");
+  });
+
+  it("marks an unknown position in a group row", async () => {
+    const page = await render({
+      ...group,
+      view: "serp_group",
+      data: {
+        ...groupData,
+        rows: [
+          { ...groupData.rows[1]!, positionUnknown: true, checkedDepth: 30 },
+        ],
+      },
+    });
+
+    expect(page.text).toContain("unbekannt nur bis Platz 30 geprüft");
   });
 
   it("shows a group, with dashes for what is unknown", async () => {
@@ -475,6 +558,41 @@ describe("/s/[token]", () => {
     }
     expect(page.text).not.toContain("null");
   });
+
+  // RANKH-115: the last range ends at the depth the owner's account measures.
+  it.each([
+    [30, ["Platz 21–30"], ["Platz 21–100"]],
+    [20, ["Platz 11–20"], ["Platz 21"]],
+  ])(
+    "names the depth %s in the overview's ranges",
+    async (measurementDepth, shown, hidden) => {
+      const page = await render({
+        ...overview,
+        view: "serp_overview",
+        data: { ...overviewData, measurementDepth },
+      });
+
+      for (const text of shown) expect(page.text).toContain(text);
+      for (const text of hidden) expect(page.text).not.toContain(text);
+    },
+  );
+
+  it.each([
+    [30, ["Top 20 1", "Top 30 1"], ["Top 100"]],
+    [20, ["Top 20 1"], ["Top 100"]],
+  ])(
+    "names the depth %s in the group's tiles",
+    async (measurementDepth, shown, hidden) => {
+      const page = await render({
+        ...group,
+        view: "serp_group",
+        data: { ...groupData, measurementDepth },
+      });
+
+      for (const text of shown) expect(page.text).toContain(text);
+      for (const text of hidden) expect(page.text).not.toContain(text);
+    },
+  );
 
   /** The change line of each tile: its text and its colour. */
   const changeLines = (html: string) =>
@@ -559,6 +677,7 @@ describe("/s/[token]", () => {
       updatedAt: null,
       view: "serp_overview",
       data: {
+        measurementDepth: 100,
         trend: [],
         changes: {
           visibility: null,

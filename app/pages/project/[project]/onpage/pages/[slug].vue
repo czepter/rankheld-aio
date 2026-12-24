@@ -551,6 +551,16 @@ const volumes = computed(() => {
   return list ? new Map(list.map((row) => [row.id, row.searchVolume])) : null;
 });
 
+/* Keywords whose list ended too early to hold this site's position. */
+const trackedUnknownDepths = computed(
+  () =>
+    new Map(
+      (trackedRequest.data.value?.keywords ?? [])
+        .filter((row) => row.positionUnknown)
+        .map((row) => [row.id, row.checkedDepth]),
+    ),
+);
+
 /* ── Rail ────────────────────────────────────────────────────────────── */
 
 const targets = computed(() =>
@@ -840,6 +850,7 @@ const indexFacts = computed<RhFact[]>(() => {
             <AppPageDetailTrackedKeywords
               v-if="data.serpKeywords.length > 0"
               :project-id="projectId"
+              :unknown-depths="trackedUnknownDepths"
               :filter-query-string="filterQueryString"
               :keywords="data.serpKeywords"
               :volumes="volumes"

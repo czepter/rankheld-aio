@@ -12,6 +12,7 @@ import type {
   SerpFeatureItem,
   SerpSnapshot,
 } from "~~/shared/types/serp-rankings";
+import { unknownRankText } from "~/utils/unknown-rank";
 import { AGGREGATOR_DOMAIN_BLOCKLIST } from "~~/shared/utils/aggregator-domain-blocklist";
 import { findOwnProfile } from "~~/shared/utils/own-profiles";
 import {
@@ -20,6 +21,7 @@ import {
   summarizeAds,
   summarizeAiOverview,
   summarizeLocalPack,
+  isNewResult,
 } from "~/utils/serp-snapshot-insights";
 import { isOwnBlockItem } from "~~/shared/utils/serp-blocks";
 import {
@@ -38,11 +40,16 @@ const props = withDefaults(
     /** Name of the Google business profile; null when none is saved. */
     businessName?: string | null;
     ownProfileUrls?: string[];
+    /** The latest list ended too early to say the own page is not ranking. */
+    positionUnknown?: boolean;
+    checkedDepth?: number | null;
   }>(),
   {
     keyword: null,
     aiOverviewDays: null,
     businessName: undefined,
+    positionUnknown: false,
+    checkedDepth: null,
     ownProfileUrls: () => [],
   },
 );
@@ -104,10 +111,15 @@ function rankDelta(url: string, currentRank: number): number | null {
   return previousRank === undefined ? null : previousRank - currentRank;
 }
 
-function isNewSinceLastMeasurement(url: string): boolean {
+function isNewSinceLastMeasurement(url: string, rank: number): boolean {
   return (
     props.snapshot.previousMeasuredAt !== null &&
-    !previousRankByUrl.value.has(url)
+    isNewResult(
+      url,
+      rank,
+      previousRankByUrl.value,
+      props.snapshot.comparedDepth,
+    )
   );
 }
 
@@ -529,7 +541,7 @@ function jumpToOwnResult() {
             :is-competitor="isCompetitorDomain(row.item.domain)"
             :competitor-label="competitorLabelFor(row.item.domain)"
             :rank-delta="rankDelta(row.item.url, row.item.rank)"
-            :is-new="isNewSinceLastMeasurement(row.item.url)"
+            :is-new="isNewSinceLastMeasurement(row.item.url, row.item.rank)"
             :can-track="canTrackDomain(row.item.domain) && !row.item.ownProfile"
             :is-aggregator-domain="isAggregatorDomain(row.item.domain)"
             @track-competitor="$emit('track-competitor', $event)"
@@ -577,7 +589,9 @@ function jumpToOwnResult() {
         {{
           ownOnlyInBlock
             ? $t("serp.compareSites.inBlock")
-            : $t("serp.detail.snapshot.ownNotRanking")
+            : positionUnknown
+              ? unknownRankText(t, checkedDepth ?? null)
+              : $t("serp.detail.snapshot.ownNotRanking")
         }}
       </span>
     </div>

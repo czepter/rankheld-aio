@@ -8,6 +8,7 @@ import {
   computeSerpMovement,
   matchKeywordCompetitors,
 } from "./keyword-competitors";
+import { loadCoverage } from "./coverage";
 import { buildSnapshotFromRanking } from "./ranking-shapes";
 
 /**
@@ -52,6 +53,22 @@ export async function getTrackedKeywordSnapshot(
     competitorsWithSummary.map((c) => [c.domain, c.avgPosition]),
   );
 
+  let comparedDepth: number | null = null;
+  if (previous) {
+    const { coverage } = await loadCoverage(
+      projectId,
+      [tracked.serpKeywordId],
+      previous.date,
+      latest.date,
+    );
+    const depth = Math.min(
+      ...[latest, previous].map(
+        (row) => coverage(row).checkedDepth ?? Number.POSITIVE_INFINITY,
+      ),
+    );
+    if (Number.isFinite(depth)) comparedDepth = depth;
+  }
+
   return {
     ...base,
     competitors: matchKeywordCompetitors(
@@ -60,6 +77,11 @@ export async function getTrackedKeywordSnapshot(
       base.ownRank,
       avgPositionByDomain,
     ),
-    movement: computeSerpMovement(base.items, base.previousItems),
+    movement: computeSerpMovement(
+      base.items,
+      base.previousItems,
+      comparedDepth ?? undefined,
+    ),
+    comparedDepth,
   };
 }

@@ -9,6 +9,7 @@ exports[`GET /api/projects/:cuid/tracked-keyword-groups/:groupId characterizatio
       "addedOn": null,
       "cannibalizationUrls": [],
       "change": null,
+      "checkedDepth": null,
       "competitors": {
         "ahead": 0,
         "onSerp": 0,
@@ -29,6 +30,7 @@ exports[`GET /api/projects/:cuid/tracked-keyword-groups/:groupId characterizatio
       "locationName": null,
       "pending": false,
       "position": 10,
+      "positionUnknown": false,
       "previousPosition": null,
       "rankingPage": null,
       "rankingTitle": "Running",

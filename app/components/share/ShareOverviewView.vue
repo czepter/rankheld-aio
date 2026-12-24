@@ -72,17 +72,25 @@ const pointText = (value: number | null) => {
     : shareNumber(value, locale.value);
 };
 
-const RANGES: Array<{ key: string; of: (keyof SerpRankBuckets)[] }> = [
+/* `from`: a range that starts below the measured depth is not shown. */
+const RANGES: Array<{
+  key: string;
+  from?: number;
+  of: (keyof SerpRankBuckets)[];
+}> = [
   { key: "top3", of: ["top1", "top2to3"] },
   { key: "top10", of: ["top4to10"] },
-  { key: "top20", of: ["top11to20"] },
-  { key: "top100", of: ["top21to50", "top51to100"] },
+  { key: "top20", from: 11, of: ["top11to20"] },
+  { key: "top100", from: 21, of: ["top21to50", "top51to100"] },
   { key: "unranked", of: ["unranked"] },
 ];
 const distribution = computed(() => {
   const { current, previous } = props.data.distribution;
   if (!current) return [];
-  const rows = RANGES.map(({ key, of }) => ({
+  const measured = RANGES.filter(
+    ({ from = 1 }) => from <= props.data.measurementDepth,
+  );
+  const rows = measured.map(({ key, of }) => ({
     key,
     now: of.reduce((sum, bucket) => sum + current[bucket], 0),
     before: previous && of.reduce((sum, bucket) => sum + previous[bucket], 0),
@@ -208,7 +216,9 @@ const BAR_ROW =
       </p>
       <ul v-else class="mt-1">
         <li v-for="row in distribution" :key="row.key" :class="BAR_ROW">
-          <span class="text-fg">{{ t(`sharePage.range.${row.key}`) }}</span>
+          <span class="text-fg">{{
+            t(`sharePage.range.${row.key}`, { depth: data.measurementDepth })
+          }}</span>
           <span class="flex flex-col gap-1">
             <RhMeter :pct="row.nowPct" />
             <RhMeter

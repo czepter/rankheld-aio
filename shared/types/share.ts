@@ -107,8 +107,25 @@ export type ShareKeywordData = {
   bestPosition: number | null;
   rankingUrl: string | null;
   lastMeasuredOn: string | null;
-  /** One point per measured day of the period, oldest first. */
-  history: { date: string; position: number | null }[];
+  /**
+   * The latest list ended before the measurement depth and the own page is not
+   * in it: the position is unknown, not lost (RANKH-115). `position` is null.
+   */
+  positionUnknown: boolean;
+  /** Depth the latest list was checked to; null when not recorded. */
+  checkedDepth: number | null;
+  /** The depth this project measures at: "not in the top {measurementDepth}". */
+  measurementDepth: number;
+  /**
+   * One point per measured day of the period, oldest first. `unknown`: that
+   * day's list ended early without the own page; `position` is null then.
+   */
+  history: {
+    date: string;
+    position: number | null;
+    unknown: boolean;
+    checkedDepth: number | null;
+  }[];
   /** SERP features on the latest result page. */
   features: ShareFeature[];
   /** Rows of the latest result page. */
@@ -122,6 +139,9 @@ export type ShareGroupRow = {
   location: string | null;
   device: SerpKeywordDevice;
   position: number | null;
+  /** See `ShareKeywordData.positionUnknown`. */
+  positionUnknown: boolean;
+  checkedDepth: number | null;
   change: number | null;
   rankingUrl: string | null;
   lastMeasuredOn: string | null;
@@ -129,6 +149,8 @@ export type ShareGroupRow = {
 
 export type ShareGroupData = {
   name: string;
+  /** The depth this project measures at. */
+  measurementDepth: number;
   summary: {
     keywordCount: number;
     averagePosition: number | null;
@@ -147,6 +169,8 @@ export type ShareMover = {
 };
 
 export type ShareOverviewData = {
+  /** The depth this project measures at: "not in the top {measurementDepth}". */
+  measurementDepth: number;
   trend: {
     date: string;
     visibility: number | null;
