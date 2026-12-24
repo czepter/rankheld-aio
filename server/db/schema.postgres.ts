@@ -4740,6 +4740,8 @@ export const accountQuotas = pgTable(
       scale: 2,
       mode: "number",
     }),
+    /** Organic positions per rank check (RANKH-106); null: the instance value. */
+    serpDepth: integer("serp_depth"),
     updatedBy: text("updated_by").references(() => user.id, {
       onDelete: "set null",
     }),
@@ -4751,6 +4753,10 @@ export const accountQuotas = pgTable(
     weeklyMeasurementsCheck: check(
       "account_quotas_weekly_measurements_check",
       sql`${table.weeklyMeasurements} >= 0`,
+    ),
+    serpDepthCheck: check(
+      "account_quotas_serp_depth_check",
+      sql`${table.serpDepth} BETWEEN 10 AND 100 AND ${table.serpDepth} % 10 = 0`,
     ),
   }),
 );
@@ -4775,6 +4781,8 @@ export const accountInvitations = pgTable(
     })
       .notNull()
       .default(1),
+    /** Copied to the account on sign-up; null (older invitations): the instance value. */
+    serpDepth: integer("serp_depth"),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     claimedAt: timestamp("claimed_at", { withTimezone: true }),
     usedAt: timestamp("used_at", { withTimezone: true }),
@@ -4795,6 +4803,10 @@ export const accountInvitations = pgTable(
     monthlySpendCheck: check(
       "account_invitations_monthly_spend_usd_check",
       sql`${table.monthlySpendUsd} >= 0`,
+    ),
+    serpDepthCheck: check(
+      "account_invitations_serp_depth_check",
+      sql`${table.serpDepth} BETWEEN 10 AND 100 AND ${table.serpDepth} % 10 = 0`,
     ),
   }),
 );
