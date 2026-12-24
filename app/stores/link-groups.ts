@@ -4,10 +4,7 @@ export const useLinkGroupsStore = defineStore("link-groups", () => {
 
   const general = computed<LinkGroup>(() => ({
     name: t("linkGroups.0.name"),
-    links: [
-      { name: t("linkGroups.0.links.0"), to: localePath("/") },
-      { name: t("linkGroups.0.links.1"), to: localePath("/about") },
-    ],
+    links: [{ name: t("linkGroups.0.links.0"), to: localePath("/") }],
   }));
 
   const social = computed<LinkGroup>(() => ({

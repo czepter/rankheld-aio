@@ -149,7 +149,7 @@ async function devAutoLogin() {
         </svg>
       </div>
       <span class="text-sm font-bold tracking-tight text-foreground">
-        Search Console
+        Rankheld
       </span>
     </div>
 
@@ -222,7 +222,7 @@ async function devAutoLogin() {
       </form>
 
       <p class="mt-5 text-center text-[13px] text-muted-foreground">
-        {{ $t("auth.register.haveAccount") }}
+        {{ $t("auth.login.noAccountPrompt") }}
         <NuxtLink
           :to="registerPath"
           class="text-foreground font-medium hover:text-primary transition-colors ml-1"

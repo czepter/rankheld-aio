@@ -128,6 +128,38 @@ describeIntegration("GET /api/gsc/oauth-callback characterization", () => {
     });
   });
 
+  it("names the project of a verified state after Google reports an error", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser({ id: "oauth-cb-user-err" });
+      await mockSession(user.id);
+      const state = createOAuthState("proj-cuid-1", { onboarding: true });
+      const result = await callRedirectEndpoint(handler, {
+        query: { error: "access_denied", state },
+      });
+      const location = new URL(result.location!);
+      expect(location.pathname).toBe("/dashboard");
+      expect(Object.fromEntries(location.searchParams)).toEqual({
+        gsc: "access_denied",
+        project: "proj-cuid-1",
+        onboarding: "1",
+      });
+    });
+  });
+
+  it("names no project when the state does not verify", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser({ id: "oauth-cb-user-forged" });
+      await mockSession(user.id);
+      const result = await callRedirectEndpoint(handler, {
+        query: { error: "access_denied", state: "forged.state" },
+      });
+      const location = new URL(result.location!);
+      expect(Object.fromEntries(location.searchParams)).toEqual({
+        gsc: "access_denied",
+      });
+    });
+  });
+
   it("400s when code or state is missing", async () => {
     await withCleanDb(async () => {
       const user = await makeUser({ id: "oauth-cb-user-2" });

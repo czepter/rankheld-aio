@@ -8,13 +8,13 @@ export default {
       title: "Home",
       description: "Home page description.",
     },
-    about: {
-      title: "About",
-      description: "About page description.",
-    },
   },
   error: {
     goHome: "Go back to home",
+  },
+  input: {
+    showPassword: "Show password",
+    hidePassword: "Hide password",
   },
   colorMode: {
     light: "Light",
@@ -25,7 +25,7 @@ export default {
   linkGroups: [
     {
       name: "General",
-      links: ["Home", "About"],
+      links: ["Home"],
     },
     {
       name: "Social Media",
@@ -61,6 +61,7 @@ export default {
       forgot: "Forgot password?",
       rememberMe: "Remember me",
       noAccount: "Create account",
+      noAccountPrompt: "No account yet?",
     },
     register: {
       title: "Create account",
@@ -7383,6 +7384,10 @@ export default {
       error: "Error",
     },
   },
+  gscOauth: {
+    cancelled: "Google was not connected. You can try again at any time.",
+    reconnect: "Connect again",
+  },
   gscSelect: {
     title: "Select GSC property",
     heading: "Search Console property",
@@ -7391,6 +7396,9 @@ export default {
     failed: "Properties could not be loaded.",
     empty:
       "No verified Search Console properties were found in this Google account.",
+    reload: "Load again",
+    switchAccount: "Choose another Google account",
+    openSearchConsole: "Open Search Console",
     monthsBefore: "Load the last",
     monthsAfter: "months of data",
     monthsHint:

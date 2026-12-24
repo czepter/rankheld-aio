@@ -61,7 +61,7 @@ const fetchOptions = import.meta.server
   ? { headers: useRequestHeaders(["cookie"]) }
   : undefined;
 
-const { data, pending, error } = await useAsyncData(
+const { data, pending, error, refresh } = await useAsyncData(
   `gsc-sites:${connectionId.value}`,
   () =>
     $fetch<{
@@ -104,11 +104,23 @@ const selectedSite = computed(() =>
   verifiedSites.value.find((site) => site.siteUrl === selectedSiteUrl.value),
 );
 
+/* The same sign-in as before, but Google asks which account to use. */
+const switchAccountHref = computed(() => {
+  const params = new URLSearchParams({
+    projectCuid: projectId,
+    selectAccount: "1",
+  });
+  if (isOnboarding.value) params.set("onboarding", "1");
+  if (returnTo.value) params.set("returnTo", returnTo.value);
+  return `/api/gsc/oauth-start?${params.toString()}`;
+});
+
 const formState = computed(() => ({
   error: error.value,
   loading: loading.value,
   pending: pending.value,
   returnPath: returnPath.value,
+  switchAccountHref: switchAccountHref.value,
   verifiedSites: verifiedSites.value,
 }));
 
@@ -152,6 +164,7 @@ const connectSelectedProperty = async () => {
         v-model:selected-site-url="selectedSiteUrl"
         v-bind="formState"
         heading-tag="h1"
+        @reload="refresh()"
         @submit="connectSelectedProperty"
       />
     </AppGscPropertySelectOnboarding>
@@ -164,6 +177,7 @@ const connectSelectedProperty = async () => {
           v-model:selected-site-url="selectedSiteUrl"
           v-bind="formState"
           heading-tag="h2"
+          @reload="refresh()"
           @submit="connectSelectedProperty"
         />
       </AppGscPropertySelectApp>
