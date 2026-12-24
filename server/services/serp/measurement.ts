@@ -380,6 +380,33 @@ export function isUnitDueOn(
 }
 
 /**
+ * Whether a unit missed its measurement on `date`. A weekly or monthly unit
+ * that was due is not judged until the day after has closed too: its run may
+ * come a day late, and a result on the next day is the measurement it owed
+ * (the carry-forward lets it stand for that day, see `serpCarryDays`). Later
+ * than that it missed. `measuredNextDay` is null while the next day is open.
+ */
+export function isMissedOn(
+  unit: {
+    fetchFrequency: string;
+    lastRowDate: string | null;
+    measuredNextDay: boolean | null;
+  },
+  date: string,
+): boolean {
+  const { fetchFrequency, lastRowDate, measuredNextDay } = unit;
+  if (!isUnitDueOn(fetchFrequency, lastRowDate, date)) return false;
+  if (fetchFrequency === "high" || !lastRowDate) return true;
+  const window =
+    fetchFrequency === "low" ? STALENESS_DAYS.low : STALENESS_DAYS.medium;
+  const elapsed =
+    (Date.parse(`${date}T00:00:00Z`) - Date.parse(`${lastRowDate}T00:00:00Z`)) /
+    DAY_MS;
+  if (elapsed > window) return true;
+  return measuredNextDay === false;
+}
+
+/**
  * "Measurement did not happen": after a day's window closed, every unit that
  * was due that day but has no row gets a `failed`/`unknown` row, so a silent
  * night is visible instead of a quiet gap. Idempotent; an existing row (or a
@@ -387,7 +414,8 @@ export function isUnitDueOn(
  *
  * Due-ness follows the fetch cadence: high-frequency units are due every day,
  * medium/low only once their staleness window since the last stored row passed
- * — otherwise a weekly keyword would be flagged six days out of seven.
+ * — otherwise a weekly keyword would be flagged six days out of seven. A weekly
+ * or monthly run that comes a day late is no miss (see `isMissedOn`).
  */
 export async function fillMissingMeasurements(now = new Date()): Promise<{
   dates: string[];
@@ -402,8 +430,12 @@ export async function fillMissingMeasurements(now = new Date()): Promise<{
       .toISOString()
       .slice(0, 10);
     const lacking = await serpMeasurementRepo.listActiveUnitsLackingRowOn(date);
+    // The day after the first closed day is still open.
     const due = lacking.filter((unit) =>
-      isUnitDueOn(unit.fetchFrequency, unit.lastRowDate, date),
+      isMissedOn(
+        { ...unit, measuredNextDay: back === 1 ? null : unit.measuredNextDay },
+        date,
+      ),
     );
     if (due.length === 0) continue;
 

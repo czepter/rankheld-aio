@@ -9,7 +9,8 @@ import { ServiceError } from "#server/services/errors";
 import { requireProjectAccess } from "#server/services/projects/access";
 import { toIsoDate } from "#server/services/serp/clock";
 import { projectDomain } from "#server/services/serp/constants";
-import { isUnitDueOn } from "#server/services/serp/measurement";
+import { isMissedOn } from "#server/services/serp/measurement";
+import { addDaysIso } from "#server/utils/date-window";
 import {
   completeOwnPositions,
   ownPositionDomain,
@@ -413,11 +414,22 @@ export async function serpHealthForMcp(input: {
         unitsWithoutMeasurement += 1;
         continue;
       }
-      const earlier = (rowDatesByUnit.get(id) ?? [])
+      const unitDates = rowDatesByUnit.get(id) ?? [];
+      const earlier = unitDates
         .filter((d) => d < date)
         .sort()
         .at(-1);
-      if (earlier && isUnitDueOn(frequency, earlier, date)) {
+      // A run a day late is no miss; past the window the next day is unknown.
+      const nextDay = addDaysIso(date, 1);
+      const measuredNextDay =
+        nextDay > input.to ? null : unitDates.includes(nextDay);
+      if (
+        earlier &&
+        isMissedOn(
+          { fetchFrequency: frequency, lastRowDate: earlier, measuredNextDay },
+          date,
+        )
+      ) {
         unitsWithoutMeasurement += 1;
       }
     }
