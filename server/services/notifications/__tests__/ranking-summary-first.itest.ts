@@ -91,6 +91,7 @@ async function seed(withCandidate: boolean) {
       rootUrl: projects.rootUrl,
       ownerEmail: users.email,
       mailsEnabled: projects.mailsEnabled,
+      weeklyReportEnabled: projects.weeklyReportEnabled,
       ownerName: users.name,
       ownerLocale: users.locale,
     })

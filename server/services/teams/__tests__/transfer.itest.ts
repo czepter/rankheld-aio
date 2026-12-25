@@ -8,6 +8,10 @@ import {
   projects,
   projectShareLinks,
 } from "#server/db/schema.postgres";
+import {
+  getWeeklyReport,
+  setWeeklyReport,
+} from "#server/services/notifications/weekly-report";
 import { updateInstanceSettings } from "#server/services/settings/instance-settings";
 import { requireProjectAccess } from "#server/services/projects/access";
 import { listMembers, transferProject } from "#server/services/teams/members";
@@ -127,6 +131,19 @@ describeIntegration("ownership transfer", () => {
         ).toBe(403);
       }
       await requireProjectAccess(w.editor.id, "tr-project", "project.delete");
+    });
+  });
+
+  it("switches the weekly report on again for the new owner", async () => {
+    await withCleanDb(async () => {
+      const w = await world();
+      await setWeeklyReport(w.owner.id, "tr-project", false);
+
+      await transferProject(w.owner.id, "tr-project", w.editorRow.cuid);
+
+      expect(await getWeeklyReport(w.editor.id, "tr-project")).toMatchObject({
+        enabled: true,
+      });
     });
   });
 

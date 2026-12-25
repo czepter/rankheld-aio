@@ -11,6 +11,7 @@ import {
   rankingSummarySubject,
   type RankingSummaryProps,
 } from "#server/emails/templates/rankingSummary";
+import { footNote } from "#server/emails/templates/ranking-parts";
 import { summarizeWeek } from "#server/services/notifications/summary-rules";
 import {
   SCENARIO_DEPTH,
@@ -52,6 +53,8 @@ const summaryProps: RankingSummaryProps = {
   periodStart: "2026-08-31",
   periodEnd: "2026-09-06",
   link: "https://aio.rankheld.de/project/proj_1/serp-tracking/rankings",
+  reportSettingsLink:
+    "https://aio.rankheld.de/project/proj_1/settings/project?section=weekly-report",
   serp: {
     trackedCount: 312,
     visibility: 42.8,
@@ -96,6 +99,28 @@ const summaryProps: RankingSummaryProps = {
 };
 
 describe("rankingSummary", () => {
+  it.each([
+    ["de", "Wochenbericht abschalten"],
+    ["en", "Turn off the weekly report"],
+  ] as const)(
+    "links to the switch that turns it off (%s)",
+    async (locale, label) => {
+      const html = await render(rankingSummary({ ...summaryProps, locale }));
+      const anchor = [...html.matchAll(/<a [^>]*>[^<]*<\/a>/g)]
+        .map((match) => match[0])
+        .find((tag) => tag.includes(label));
+      expect(anchor).toContain(`href="${summaryProps.reportSettingsLink}"`);
+    },
+  );
+
+  it("leaves a footnote without a link as it was, as the ranking alert uses it", () => {
+    const plain = footNote("Why & how");
+    expect(plain).toMatch(
+      /<mj-text font-size="12px" line-height="1\.55" color="[^"]+">\n {10}Why &amp; how\n {8}<\/mj-text>$/,
+    );
+    expect(plain).not.toContain("<a ");
+  });
+
   /* RANKH-148: the scenario every reader shares, a week apart. */
   const scenarioSerp = summarizeWeek(
     SCENARIO_KEYWORDS.map((entry) => ({

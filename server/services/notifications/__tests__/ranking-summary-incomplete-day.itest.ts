@@ -107,6 +107,7 @@ async function sendSummary(days: Days) {
       rootUrl: `https://${OWN}/`,
       ownerEmail: owner.email,
       mailsEnabled: true,
+      weeklyReportEnabled: true,
       ownerName: owner.name,
       ownerLocale: "en",
     },

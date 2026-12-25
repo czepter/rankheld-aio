@@ -199,6 +199,7 @@ export const emailStrings = {
       quietBody:
         "Kein Keyword hat sich um mehr als {threshold} Positionen bewegt und keines hat die Top 10 gewechselt.",
       cta: "Alle Rankings ansehen",
+      turnOff: "Wochenbericht abschalten",
       footer:
         "Du bekommst diese E-Mail, weil der Wochenbericht für {projectName} aktiv ist. Versand montags, 07:00 Uhr.",
       headlineVisibility: "Sichtbarkeit {delta}",
@@ -460,6 +461,7 @@ export const emailStrings = {
       quietBody:
         "No keyword moved more than {threshold} positions and none crossed the top 10.",
       cta: "View all rankings",
+      turnOff: "Turn off the weekly report",
       footer:
         "You are receiving this because the weekly report is enabled for {projectName}. Sent Mondays, 07:00.",
       headlineVisibility: "visibility {delta}",

@@ -799,6 +799,13 @@
       "when": 1789000118000,
       "tag": "0118_ai_visibility_confirmed_engines",
       "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1789000119000,
+      "tag": "0119_project_weekly_report_enabled",
+      "breakpoints": true
     }
   ]
 }

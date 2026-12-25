@@ -7819,4 +7819,20 @@ export default {
       siteRestrictedUser: "Eingeschränkter Zugriff",
     },
   },
+  weeklyReport: {
+    title: "Wochenbericht",
+    on: "Jeden Montag um 07:00 kommt eine Mail mit den Rankings der letzten Woche. Ranking-Warnungen kommen weiter, auch wenn du ihn abschaltest.",
+    off: "Aus",
+    offText:
+      "Für {property} kommt kein Wochenbericht. Ranking-Warnungen kommen weiter.",
+    paused: "Pausiert",
+    mailsOff:
+      "Für {property} sind gerade alle Mails aus, auch der Wochenbericht. Das änderst du unter Mitglieder bei „Mails zu {property}“.",
+    mailsOffLink: "Zu den Mitgliedern",
+    switchLabel: "Wochenbericht für {property}",
+    loadFailed: "Ob der Wochenbericht an ist, ließ sich nicht laden.",
+    retry: "Erneut laden",
+    saveFailed: "Die Änderung ließ sich nicht speichern.",
+    loading: "Wird geladen …",
+  },
 };

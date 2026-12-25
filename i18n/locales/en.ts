@@ -7754,4 +7754,20 @@ export default {
       siteRestrictedUser: "Restricted user",
     },
   },
+  weeklyReport: {
+    title: "Weekly report",
+    on: "Every Monday at 07:00 you get a mail with last week's rankings. Ranking alerts keep coming even if you turn it off.",
+    off: "Off",
+    offText:
+      "No weekly report is sent for {property}. Ranking alerts keep coming.",
+    paused: "Paused",
+    mailsOff:
+      "All mails for {property} are off right now, including the weekly report. You can change that under Members at “Mails for {property}”.",
+    mailsOffLink: "Go to members",
+    switchLabel: "Weekly report for {property}",
+    loadFailed: "Couldn't load whether the weekly report is on.",
+    retry: "Try again",
+    saveFailed: "Couldn't save the change.",
+    loading: "Loading …",
+  },
 };
