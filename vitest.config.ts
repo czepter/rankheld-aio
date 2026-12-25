@@ -19,12 +19,22 @@ export default defineConfig({
   test: {
     projects: [
       {
-        resolve: { alias },
+        resolve: {
+          alias: {
+            ...alias,
+            "nitropack/runtime": resolvePath(
+              "./server/test/nitropack-runtime-stub.ts",
+            ),
+          },
+        },
         oxc: nestedCheckoutOxcOptions,
         test: {
           name: "unit",
           environment: "node",
           globals: true,
+          // Run through Vite, so the alias above reaches what the module
+          // imports from Nitro (server/utils/__tests__/api-rate-limit.test.ts).
+          server: { deps: { inline: [/nuxt-security/] } },
           include: [
             "server/**/*.test.ts",
             "server/**/__tests__/**/*.ts",

@@ -1,5 +1,5 @@
 import type { NuxtApp } from "#app";
-import { authClient } from "~/lib/auth-client";
+import { useSessionCheck } from "~/composables/useSessionCheck";
 import { apiError } from "~/utils/analytics-ui";
 import {
   chosenTeam,
@@ -54,6 +54,8 @@ export function useTeams() {
     ? (useRequestHeaders(["cookie"]) as Record<string, string>)
     : undefined;
 
+  const loadSession = useSessionCheck();
+
   const request = useAsyncData(
     TEAMS_DATA_KEY,
     async (): Promise<TeamList> => {
@@ -67,10 +69,8 @@ export function useTeams() {
         if (apiError(failure).status === 404) return off();
         throw failure;
       }
-      const { data } = await authClient.getSession({
-        fetchOptions: headers ? { headers } : undefined,
-      });
-      return { enabled: true, userId: data?.user?.id ?? null, teams };
+      const data = await loadSession();
+      return { enabled: true, userId: data?.user.id ?? null, teams };
     },
     {
       default: off,

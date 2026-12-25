@@ -23,6 +23,7 @@ COPY server ./server
 COPY shared ./shared
 # nuxt.config.ts imports this helper; `pnpm build` fails to load without it.
 COPY scripts/nested-checkout.mjs ./scripts/nested-checkout.mjs
+COPY scripts/api-rate-limit.mjs ./scripts/api-rate-limit.mjs
 COPY components.json drizzle.config.ts eslint.config.mjs nuxt.config.ts tsconfig.json ./
 COPY package.json pnpm-lock.yaml .npmrc ./
 RUN pnpm build
