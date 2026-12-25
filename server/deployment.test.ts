@@ -139,3 +139,47 @@ describe("legal page links", () => {
     },
   );
 });
+
+/* Service name -> its block, read as text from the top-level `services:`. */
+function composeServices(compose: string) {
+  const section = compose.split("\nservices:\n")[1]?.split(/\n(?=\S)/)[0] ?? "";
+  return Object.fromEntries(
+    section
+      .split(/\n(?= {2}[a-z0-9_-]+:\n)/)
+      .map((block) => [block.match(/^ {2}([a-z0-9_-]+):\n/)?.[1], block])
+      .filter((entry): entry is [string, string] => Boolean(entry[0])),
+  );
+}
+
+// A build on the test server is what overloaded it: the image comes from
+// GHCR, built by docker-ci.yml for the deployed commit, and every service is
+// capped so the stack cannot take the whole host.
+describe("test environment on Coolify", () => {
+  const compose = readFileSync("docker-compose.coolify-dev.yml", "utf8");
+  const services = composeServices(compose);
+
+  it("builds nothing on the server", () => {
+    expect(compose).not.toMatch(/^\s*build:/m);
+  });
+
+  it("runs app and worker from the image of the deployed commit", () => {
+    for (const name of ["app", "worker"]) {
+      expect(services[name], name).toContain(
+        '\n    image: "ghcr.io/czepter/rankheld-aio:sha-${SOURCE_COMMIT}"\n',
+      );
+    }
+  });
+
+  it("caps memory and CPU of every service, at most one CPU each", () => {
+    expect(Object.keys(services)).toEqual(
+      expect.arrayContaining(["timescaledb", "redis", "app", "worker"]),
+    );
+    for (const [name, block] of Object.entries(services)) {
+      expect(block, `${name} mem_limit`).toMatch(/^ {4}mem_limit: \d+[mg]$/m);
+      const cpus = block.match(/^ {4}cpus: ([\d.]+)$/m)?.[1];
+      expect(cpus, `${name} cpus`).toBeDefined();
+      expect(Number(cpus), `${name} cpus`).toBeGreaterThan(0);
+      expect(Number(cpus), `${name} cpus`).toBeLessThanOrEqual(1);
+    }
+  });
+});

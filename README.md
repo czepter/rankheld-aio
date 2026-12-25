@@ -122,6 +122,7 @@ Never commit real values. `.gitignore` excludes `.env` and `.env.*` except `.env
 **Deployment files.**
 
 - `docker-compose.coolify.yml`: template for Coolify. Secrets come from Coolify's `SERVICE_*` variables.
+- `docker-compose.coolify-dev.yml`: test environment on Coolify. It builds nothing on the server and pulls `ghcr.io/czepter/rankheld-aio:sha-<full commit>`, which `docker-ci.yml` publishes for dev only when started by hand. Steps and the GHCR read access the server needs are in the file's header.
 - `docker-compose.prod.yml`: plain Compose deployment. It requires the variables marked `:?` in the file (Google, `OAUTH_STATE_SECRET`, `GSC_TOKEN_ENC_KEY`, `BETTER_AUTH_*`, `OG_IMAGE_SECRET`, `NUXT_SMTP_*`, `NUXT_MAIL_FROM`). The database credentials and the Browserless token are written into the file, so change them before you use it. It does not publish the app port; put a reverse proxy in front.
 - The image names in the Compose files are fixed. CI pushes to `ghcr.io/<owner>/<repository>` (`.github/workflows/docker-ci.yml`), so make sure the name in the file you deploy is the one your CI pushes.
 

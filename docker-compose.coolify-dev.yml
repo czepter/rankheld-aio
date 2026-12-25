@@ -1,10 +1,31 @@
-# Rankheld test environment on Coolify: builds the checked-out branch (dev)
-# instead of pulling a release. Never for production: test data only.
+# Rankheld test environment on Coolify. Never for production: test data only.
+#
+# The server builds nothing: app and worker run the image GitHub Actions built
+# for the deployed commit, ghcr.io/czepter/rankheld-aio:sha-<full commit>.
+# Coolify fills SOURCE_COMMIT with the commit it deploys. If no image exists
+# for it, the deploy fails at the pull; there is no build to fall back to.
+#
+# Deploying a test:
+#   1. Build the image for the head of dev:
+#        gh workflow run docker-ci.yml --ref dev
+#   2. Wait until the run is green, both architectures and the manifest:
+#        gh run watch "$(gh run list --workflow docker-ci.yml --branch dev \
+#          --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId')"
+#   3. Deploy in Coolify. Push nothing to dev in between: Coolify deploys the
+#      branch head, and the image exists only for the commit built in step 1.
+#
+# The server needs read access to the package on GHCR: in Coolify, a registry
+# login for ghcr.io with a GitHub token that has read:packages (not needed only
+# if the package is public). Without it the pull fails like a missing image.
 #
 # Coolify: new application -> Docker Compose build pack, branch dev, compose
 # file /docker-compose.coolify-dev.yml. Domains: app on 3000, mailpit on 8025.
 # Coolify fills the SERVICE_* magic variables. Set by hand: MAILPIT_UI_AUTH,
 # htpasswd lines (user:bcrypt) for the Mailpit inbox.
+#
+# Every service has mem_limit and cpus (at most 1 CPU each), so the test stack
+# cannot take the whole server. server/deployment.test.ts fails when a limit
+# is missing or a build: section comes back.
 #
 # On purpose without DataForSEO credentials: nothing here can cost money, and
 # no rank check is dispatched. Google is a placeholder, so Search Console
@@ -20,6 +41,7 @@ services:
     image: "timescale/timescaledb:2.32.3-pg18"
     restart: unless-stopped
     mem_limit: 1g
+    cpus: 1
     environment:
       - POSTGRES_USER=app
       - POSTGRES_PASSWORD=${SERVICE_PASSWORD_DB}
@@ -38,6 +60,7 @@ services:
     image: "redis:7-alpine"
     restart: unless-stopped
     mem_limit: 256m
+    cpus: 0.5
     volumes:
       - "redis_data:/data"
     healthcheck:
@@ -69,6 +92,7 @@ services:
     image: "axllent/mailpit:v1.35.1"
     restart: unless-stopped
     mem_limit: 128m
+    cpus: 0.25
     expose: ["8025"]
     environment:
       - SERVICE_FQDN_MAILPIT_8025
@@ -76,10 +100,10 @@ services:
       - MP_MAX_MESSAGES=1000
 
   app:
-    build:
-      context: .
+    image: "ghcr.io/czepter/rankheld-aio:sha-${SOURCE_COMMIT}"
     restart: unless-stopped
     mem_limit: 1g
+    cpus: 1
     expose: ["3000"]
     volumes:
       - "serp_raw_data:/app/.data/serp-raw"
@@ -123,10 +147,10 @@ services:
       - NUXT_MAIL_FROM=rankheld-test@example.com
 
   worker:
-    build:
-      context: .
+    image: "ghcr.io/czepter/rankheld-aio:sha-${SOURCE_COMMIT}"
     restart: unless-stopped
     mem_limit: 1g
+    cpus: 1
     command: "node .output/server/workers/index.mjs"
     volumes:
       - "serp_raw_data:/app/.data/serp-raw"
