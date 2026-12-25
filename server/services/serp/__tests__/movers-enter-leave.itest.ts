@@ -201,10 +201,7 @@ describeIntegration(
         /* "Top 10 verlassen" counts as before: Jena (4 → out) and Weimar (5 → 25). */
         expect(serpBlock.leftTop10).toBe(2);
 
-        for (const [locale, left, entered] of [
-          ["de", "herausgefallen", "neu"],
-          ["en", "dropped out", "new"],
-        ] as const) {
+        for (const locale of ["de", "en"] as const) {
           const html = rankingSummary({
             locale,
             projectName: "Own",
@@ -215,9 +212,10 @@ describeIntegration(
             serp: serpBlock,
             gsc: null,
           });
-          expect(html).toContain(left);
-          expect(html).toContain(entered);
-          expect(html).toContain("30+");
+          /* The old and the new place, past the depth as "30+" (RANKH-148). */
+          expect(html).toContain("4 → 30+");
+          expect(html).toContain("30+ → 4");
+          expect(html).toContain("5 → 25");
         }
       }));
   },

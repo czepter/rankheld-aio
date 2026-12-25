@@ -41,6 +41,10 @@ export function layout({ locale, preview, body }: LayoutArgs): string {
       :root { color-scheme: light only; supported-color-schemes: light only; }
       @media only screen and (max-width: 480px) {
         .rh-card > table > tbody > tr > td { padding: 28px 22px !important; }
+        .rh-stack { display: block !important; width: 100% !important; padding: 0 0 8px !important; box-sizing: border-box; }
+      }
+      @media only screen and (min-width: 481px) {
+        .rh-desk { display: table-cell !important; }
       }
     </mj-style>
   </mj-head>

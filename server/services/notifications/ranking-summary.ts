@@ -26,9 +26,11 @@ import {
 } from "~~/shared/utils/complete-day";
 import {
   buildSerpTrend,
-  getProjectSerpComparison,
+  getProjectSerpTrend,
+  latestDayDeltas,
   loadCarriedPositions,
 } from "#server/services/serp/trend";
+import { buildCompetitorBoard } from "#server/services/serp/competitor-board";
 import { subtractDaysIso } from "#server/utils/date-window";
 import { withDbRetry } from "#server/utils/db-retry";
 import { releaseNotification, reserveNotification } from "./dedupe";
@@ -268,6 +270,55 @@ export async function loadGscBlock(
   };
 }
 
+/** The headline figures of the SERP overview for the reported week. */
+export type WeekHeadline = Pick<
+  SummarySerp,
+  "visibility" | "visibilityDelta" | "avgPosition" | "avgPositionDelta"
+>;
+
+/**
+ * Sichtbarkeit and Ø Position exactly as the SERP overview shows them for the
+ * week with "previous" as comparison (RANKH-148): the newest complete day of
+ * the week against the newest complete day of the week before, not a mean over
+ * the week.
+ *
+ * The same calls as the page: the visibility is the own row of the competitor
+ * board (`board.get`), the position the newest complete day of the daily trend
+ * and its change `latestDayDeltas` (`serp-trend.get`). No complete day in the
+ * week leaves both empty; none in the week before leaves only the changes
+ * empty.
+ */
+export async function loadWeekHeadline(
+  projectId: number,
+  rootUrl: string,
+  window: ReportWindow,
+): Promise<WeekHeadline> {
+  const domain = projectDomain(rootUrl);
+  const prior = previousWindow(window);
+  const [trend, trendBefore, board] = await Promise.all([
+    getProjectSerpTrend(projectId, domain, window.startDate, window.endDate),
+    getProjectSerpTrend(projectId, domain, prior.startDate, prior.endDate),
+    buildCompetitorBoard(projectId, rootUrl, {
+      startDate: window.startDate,
+      endDate: window.endDate,
+      compare: "previous",
+    }),
+  ]);
+  /* Without a measurement the board sends 0, which is no visibility of 0 %. */
+  const own =
+    board.meta.lastMeasuredAt !== null
+      ? board.ranking.find((row) => row.own)
+      : undefined;
+  const day = lastCompleteDay(trend, isCompleteTrendDay);
+  return {
+    visibility: own?.visibility ?? null,
+    visibilityDelta: own?.visibilityDelta ?? null,
+    avgPosition: day?.avgPosition ?? null,
+    avgPositionDelta: latestDayDeltas(trend, trendBefore)
+      .latestAvgPositionDelta,
+  };
+}
+
 export type RankingSummaryRunResult =
   | { status: "sent" }
   | { status: "skipped"; reason: "no_keywords" | "deduped" | "mails_off" }
@@ -319,8 +370,22 @@ export async function loadFirstThisWeek(
   }
 }
 
-function rankingsLink(baseUrl: string, projectCuid: string) {
-  return `${baseUrl.replace(/\/+$/, "")}/project/${encodeURIComponent(projectCuid)}/serp-tracking`;
+/**
+ * The SERP overview with the reported week as its period, compared with the
+ * week before: the page reads `startDate`, `endDate` and `compare` from the
+ * URL, and the login keeps them in its redirect.
+ */
+export function rankingsLink(
+  baseUrl: string,
+  projectCuid: string,
+  window: ReportWindow,
+) {
+  const query = new URLSearchParams({
+    startDate: window.startDate,
+    endDate: window.endDate,
+    compare: "previous",
+  });
+  return `${baseUrl.replace(/\/+$/, "")}/project/${encodeURIComponent(projectCuid)}/serp-tracking?${query}`;
 }
 
 export async function runRankingSummaryForProject(
@@ -348,13 +413,9 @@ export async function runRankingSummaryForProject(
   // GSC-only project has the performance dashboard for its clicks.
   if (rows.length === 0) return { status: "skipped", reason: "no_keywords" };
 
-  const [comparison, gsc, firstThisWeek] = await Promise.all([
+  const [headline, gsc, firstThisWeek] = await Promise.all([
     withDbRetry(() =>
-      getProjectSerpComparison(context.projectId, domain, {
-        startDate: window.startDate,
-        endDate: window.endDate,
-        compare: "previous",
-      }),
+      loadWeekHeadline(context.projectId, context.rootUrl, window),
     ),
     withDbRetry(() => loadGscBlock(context.projectId)),
     (deps.loadFirstThisWeek ?? loadFirstThisWeek)(context, baseUrl),
@@ -366,10 +427,7 @@ export async function runRankingSummaryForProject(
       previous: previousDay !== null,
     }),
     asOf: currentDay,
-    visibility: comparison.summary.visibilityScore,
-    visibilityDelta: comparison.deltas.visibilityScoreDelta,
-    avgPosition: comparison.summary.avgPosition,
-    avgPositionDelta: comparison.deltas.avgPositionDelta,
+    ...headline,
   };
 
   // Keyed on the reported week, not on the send date: a worker that comes up
@@ -390,7 +448,7 @@ export async function runRankingSummaryForProject(
     weekNumber: isoWeekNumber(window.startDate),
     periodStart: window.startDate,
     periodEnd: window.endDate,
-    link: rankingsLink(baseUrl, context.projectCuid),
+    link: rankingsLink(baseUrl, context.projectCuid, window),
     serp,
     gsc,
     firstThisWeek,

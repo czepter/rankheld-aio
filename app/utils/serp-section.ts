@@ -23,6 +23,7 @@ import {
   keywordMovement,
   movedUp,
   movementEnds,
+  movementPlaces,
   type RankMovement,
 } from "~~/shared/utils/rank-movement";
 import type { SerpKpiCard } from "~/composables/useSerpKpiCards";
@@ -529,7 +530,23 @@ type KeywordView = {
   matches: (keyword: TrackedKeywordDto) => boolean;
   /** Without one the list keeps its order by search volume. */
   sort?: (a: TrackedKeywordDto, b: TrackedKeywordDto) => number;
+  /**
+   * The column the list is sorted by when the view opens; without one by
+   * position. The user's own choice of column goes first.
+   */
+  initialSort?: { columnKey: "change"; direction: "asc" | "desc" };
 };
+
+/**
+ * What the Δ column sorts by: the places a keyword gained (positive) or lost,
+ * leaving or entering the list counted as in the SERP overview ("4 → 30+" at
+ * depth 30 at least 27 lost, `movementPlaces`), else the plain difference.
+ */
+export const keywordChangeSortValue = (keyword: {
+  change: number | null;
+  movement: RankMovement | null;
+}): number | null =>
+  keyword.movement ? movementPlaces(keyword.movement) : keyword.change;
 
 /** One step of the distribution chart: 1–3, 4–10 or 11 and below. */
 const rankBand = (min: number, max: number) => (keyword: TrackedKeywordDto) =>
@@ -558,15 +575,19 @@ const KEYWORD_VIEWS: KeywordView[] = [
          in the recommendation that links here. */
       !keyword.positionUnknown,
   },
+  /* Ordered as the overview lists them, largest movement first: by the Δ
+     column, so "4 → 30+" stands before "5 → 25" (RANKH-137). */
   {
     key: "winners",
     matches: (keyword) => moved(keyword) && movedUp(keyword.movement),
     sort: (a, b) => byMovement(a as MovedKeyword, b as MovedKeyword),
+    initialSort: { columnKey: "change", direction: "desc" },
   },
   {
     key: "losers",
     matches: (keyword) => moved(keyword) && !movedUp(keyword.movement),
     sort: (a, b) => byMovement(a as MovedKeyword, b as MovedKeyword),
+    initialSort: { columnKey: "change", direction: "asc" },
   },
 ];
 
