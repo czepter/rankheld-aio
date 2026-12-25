@@ -3,7 +3,13 @@
    the table are stubbed; the test speaks to them through their events. */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { BASE, mountPage, settle, type Answer } from "../test/research-page";
+import {
+  BASE,
+  mountPage,
+  settle,
+  type Answer,
+  SPEND,
+} from "../test/research-page";
 import { textOf } from "../test/mount";
 
 const PAGE = "app/pages/project/[project]/research/keywords.vue";
@@ -340,5 +346,28 @@ describe("keyword research page", () => {
 
     expect(page.marked("data-gaps")).toHaveLength(1);
     expect(page.text()).toContain("Ein Teil der Ideen fehlt.");
+  });
+});
+
+/* RANKH-133: the closed note under a blocked trigger names whom to ask, once. */
+describe("keyword research while the account's cap is too low", () => {
+  it("says so on the closed note and names whom to ask, once", async () => {
+    const page = await mountPage(PAGE, answers(), {
+      spend: {
+        ...SPEND,
+        state: "reached",
+        scope: "account_month",
+        limitEndsOn: null,
+        accountTooSmall: true,
+      },
+    });
+
+    expect(page.text().split("Das Ausgabenlimit reicht nicht.")).toHaveLength(
+      2,
+    );
+    expect(page.marked("data-ask-admin")).toHaveLength(1);
+    expect(page.text()).toContain(
+      "Nur ein Rankheld-Admin kann das Ausgabenlimit",
+    );
   });
 });

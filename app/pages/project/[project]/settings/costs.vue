@@ -78,9 +78,11 @@ const reached = computed<Notice | null>(() => {
     if (now.accountTooSmall) {
       return { title: t("cost.limit.tooSmallTitle"), text: "", help: true };
     }
+    /* No date: the cap is stopped by its size, pausing keywords frees nothing. */
     return {
       title: t("cost.limit.accountReachedTitle"),
-      text: resume || t("cost.limit.accountHelp"),
+      text: resume,
+      help: !resume,
     };
   }
   return { title: t("cost.project.reached"), text: resume };

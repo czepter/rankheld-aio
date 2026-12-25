@@ -2,7 +2,7 @@
    one shows. */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { BASE, mountPage, type Answer } from "../test/research-page";
+import { BASE, mountPage, type Answer, SPEND } from "../test/research-page";
 
 const PAGE = "app/pages/project/[project]/research/serp-preview.vue";
 
@@ -148,5 +148,28 @@ describe("SERP preview page", () => {
     expect(input.props.value).toBe("neugeborenenfotos ideen");
     expect(page.marked("data-result")).toHaveLength(1);
     expect(page.calls.filter((call) => call.method === "POST")).toHaveLength(0);
+  });
+});
+
+/* RANKH-133: the closed note under a blocked trigger names whom to ask, once. */
+describe("serp preview while the account's cap is too low", () => {
+  it("says so on the closed note and names whom to ask, once", async () => {
+    const page = await mountPage(PAGE, answers(), {
+      spend: {
+        ...SPEND,
+        state: "reached",
+        scope: "account_month",
+        limitEndsOn: null,
+        accountTooSmall: true,
+      },
+    });
+
+    expect(page.text().split("Das Ausgabenlimit reicht nicht.")).toHaveLength(
+      2,
+    );
+    expect(page.marked("data-ask-admin")).toHaveLength(1);
+    expect(page.text()).toContain(
+      "Nur ein Rankheld-Admin kann das Ausgabenlimit",
+    );
   });
 });

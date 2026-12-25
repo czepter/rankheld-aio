@@ -366,7 +366,7 @@ const sourceLine = (source: NonNullable<PaaLookupQuestion["source"]>) =>
             :verb="t('research.questions.verb')"
             :facts="facts"
             :up-to="false"
-            block-note
+            :block-note="!limitReached"
           />
         </form>
       </RhCard>

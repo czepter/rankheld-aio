@@ -12,8 +12,10 @@ import {
   getAccountStanding,
   type AccountStanding,
 } from "#server/services/spend/account-spend";
+import { loadSpendSettings } from "#server/services/spend/limits";
 import {
   accountFreeState,
+  capStopsEmptyMonth,
   getProjectMonthSummaries,
 } from "#server/services/spend/project-spend";
 import type {
@@ -32,6 +34,7 @@ function shownAccountSpend(
   visible: boolean,
   now: Date,
   depth: number,
+  tooSmall: boolean,
 ): AccountSpendState {
   const free = accountFreeState(standing, now, depth);
   // The cap is the owner's own, so it and the spend against it always show.
@@ -43,6 +46,7 @@ function shownAccountSpend(
     freeUsd: visible ? standing.freeUsd : null,
     freeUsedUp: free.usedUp,
     resumesOn: free.resumesOn,
+    tooSmall,
   };
 }
 
@@ -65,9 +69,10 @@ export async function getAccountCostOverview(
   const ids = projects.map((project) => project.id);
   const now = new Date();
   const standing = await getAccountStanding(userId, now);
-  const [rowsByProject, months] = await Promise.all([
+  const [rowsByProject, months, spendSettings] = await Promise.all([
     listForecastRowsByProject(ids),
     getProjectMonthSummaries(ids, now, standing),
+    loadSpendSettings(),
   ]);
 
   const computed = projects.map((project) => {
@@ -100,7 +105,13 @@ export async function getAccountCostOverview(
     total: visible ? total : null,
     quota,
     accountSpend: standing
-      ? shownAccountSpend(standing, visible, now, depth)
+      ? shownAccountSpend(
+          standing,
+          visible,
+          now,
+          depth,
+          capStopsEmptyMonth(standing.limitUsd, depth, spendSettings),
+        )
       : null,
     keywords: computed.reduce((sum, item) => sum + item.forecast.keywords, 0),
     overBudget: visible && budgetUsd !== null && total.typicalUsd > budgetUsd,

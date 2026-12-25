@@ -316,7 +316,6 @@ const applyLabel = computed(() =>
           :subtitle="barText"
           :verb="t('research.backlinks.archive.verb')"
           :confirm-text="confirmText"
-          :block-note="paid.blocked?.kind === 'accountMonth'"
         />
       </AppReadOnlyFields>
     </form>
