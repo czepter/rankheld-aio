@@ -191,6 +191,9 @@ const tableRows = computed(() =>
           ? unknownRankLabel(t)
           : `${row.visibility.toFixed(1)} %`,
       visibilityValue: row.visibility ?? -1,
+      /* An unknown value draws no bar: an empty one would read as 0 %. The
+         table takes numbers, not booleans. */
+      visibilityKnown: row.visibility === null ? 0 : 1,
       barPct:
         Math.round(((row.visibility ?? 0) / maxVisibility.value) * 1000) / 10,
       spark: sparklineFor(row.domain),
@@ -199,6 +202,7 @@ const tableRows = computed(() =>
       deltaValue: row.visibilityDelta,
       avgPosition: row.avgPosition ?? "—",
       coveragePct: row.coveragePct ?? -1,
+      coverageKnown: row.rankedCount === null ? 0 : 1,
       coverageCount:
         row.rankedCount === null
           ? unknownRankLabel(t)
@@ -262,11 +266,17 @@ const duelWidth = (part: number, total: number) =>
       <template #cell-visibility="{ row }">
         <div class="flex items-center gap-2">
           <span
-            class="w-12 shrink-0 tabular-nums"
-            :class="row.own ? 'font-semibold' : ''"
+            class="shrink-0 tabular-nums"
+            :class="[
+              row.own ? 'font-semibold' : '',
+              row.visibilityKnown
+                ? 'w-12'
+                : 'whitespace-nowrap text-muted-foreground',
+            ]"
             >{{ row.visibility }}</span
           >
           <span
+            v-if="row.visibilityKnown"
             class="h-1.5 min-w-8 flex-1 overflow-hidden rounded-full bg-secondary"
           >
             <span
@@ -308,6 +318,7 @@ const duelWidth = (part: number, total: number) =>
       <template #cell-coverage="{ row }">
         <div class="flex items-center gap-2">
           <span
+            v-if="row.coverageKnown"
             class="h-1.5 min-w-8 flex-1 overflow-hidden rounded-full bg-secondary"
           >
             <span
@@ -317,9 +328,11 @@ const duelWidth = (part: number, total: number) =>
               }"
             />
           </span>
-          <span class="shrink-0 tabular-nums text-xs">{{
-            row.coverageCount
-          }}</span>
+          <span
+            class="shrink-0 whitespace-nowrap tabular-nums text-xs"
+            :class="row.coverageKnown ? '' : 'text-muted-foreground'"
+            >{{ row.coverageCount }}</span
+          >
         </div>
       </template>
 

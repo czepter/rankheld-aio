@@ -99,3 +99,129 @@ describe("CompetitorRankingTable similar-sites block column", () => {
     expect(source).not.toContain("prototype-card overflow-hidden");
   });
 });
+
+/* RANKH-137 point 16: "unbekannt" ran into the grey bar beside it. */
+describe("CompetitorRankingTable with an unknown value", () => {
+  const BAR = "h-1.5 min-w-8 flex-1";
+
+  async function renderRows(rows: Array<Record<string, unknown>>) {
+    const { loadSfc, renderToString, vue } =
+      await import("../../test/load-sfc");
+    const component = await loadSfc(
+      "app/components/app/CompetitorRankingTable.vue",
+      {
+        modules: {
+          "~~/shared/utils/competitor-board": {
+            headToHeadRecord: () => ({ won: 0, tied: 0, lost: 0, duels: 0 }),
+          },
+          "~/utils/prototype-format": { formatTrendChange: String },
+          "~/utils/unknown-rank": {
+            unknownRankLabel: () => "unbekannt",
+          },
+          "~/utils/rh-chart": { lineSegments: () => [] },
+        },
+        globals: {
+          computed: vue.computed,
+          useI18n: () => ({ t: (key: string) => key }),
+          useLocalePath: () => (path: string) => path,
+        },
+        render: true,
+      },
+    );
+    /* The table renders one cell slot per column, as the real one does. */
+    const Table = vue.defineComponent({
+      props: { columns: Array, rows: Array },
+      setup(props, { slots }) {
+        return () =>
+          vue.h(
+            "table",
+            (props.rows as Record<string, unknown>[]).map((row) =>
+              vue.h(
+                "tr",
+                (props.columns as { key: string }[]).map((column) =>
+                  vue.h(
+                    "td",
+                    { "data-column": column.key },
+                    slots[`cell-${column.key}`]?.({ row, column }),
+                  ),
+                ),
+              ),
+            ),
+          );
+      },
+    });
+    const base = {
+      id: "c1",
+      label: null,
+      own: false,
+      rank: 1,
+      visibilityDelta: null,
+      avgPosition: null,
+      coveragePct: 40,
+      overlapCount: 2,
+      rankedCount: 2,
+      keywordCount: 5,
+      compareSites: { compareSitesDays: 0, measuredDays: 0 },
+    };
+    const app = vue.createSSRApp(component, {
+      rows: rows.map((row) => ({ ...base, ...row })),
+      series: [],
+      matrix: { domains: [], cells: [], unknown: [] },
+      compare: "previous",
+      projectId: "p1",
+    });
+    app.component("AppPrototypeDataTable", Table);
+    app.component(
+      "NuxtLink",
+      vue.defineComponent(() => () => vue.h("a")),
+    );
+    app.component(
+      "AppCapabilityGate",
+      vue.defineComponent(() => () => vue.h("span")),
+    );
+    app.config.globalProperties.$t = (key: string) => key;
+    const html = await renderToString(app);
+    const cell = (column: string) =>
+      [...html.matchAll(/<td data-column="([^"]+)">([\s\S]*?)<\/td>/g)]
+        .filter((match) => match[1] === column)
+        .map((match) => match[2]!);
+    return { cell };
+  }
+
+  it("draws no bar beside an unknown visibility or coverage", async () => {
+    const { cell } = await renderRows([
+      {
+        domain: "own.example",
+        own: true,
+        visibility: null,
+        rankedCount: null,
+        coveragePct: null,
+      },
+    ]);
+    const [visibility] = cell("visibility");
+    const [coverage] = cell("coverage");
+    expect(visibility).toContain("unbekannt");
+    expect(visibility).not.toContain(BAR);
+    /* No fixed width the word could run out of. */
+    expect(visibility).not.toContain("w-12");
+    expect(visibility).toContain("whitespace-nowrap");
+    expect(coverage).toContain("unbekannt");
+    expect(coverage).not.toContain(BAR);
+  });
+
+  it("keeps the bars of known values, 0 % included", async () => {
+    const { cell } = await renderRows([
+      { domain: "own.example", own: true, visibility: 4.2 },
+      { domain: "rival.example", visibility: 0, rankedCount: 0 },
+    ]);
+    const visibility = cell("visibility");
+    const coverage = cell("coverage");
+    expect(visibility[0]).toContain("4.2 %");
+    expect(visibility[1]).toContain("0.0 %");
+    for (const html of [...visibility, ...coverage]) {
+      expect(html).toContain(BAR);
+    }
+    expect(visibility[1]).toContain("w-12");
+    expect(visibility[1]).toContain("width:0%");
+  });
+});

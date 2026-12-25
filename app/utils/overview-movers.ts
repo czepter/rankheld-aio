@@ -1,6 +1,7 @@
 import type { MoverRow, MoverSource } from "~~/shared/types/movers";
 import { displayProjectRelativeUrl } from "./prototype-format";
 import { deltaTone, type DeltaTone } from "~~/shared/utils/rh-delta";
+import { daySpan, type DaySpan } from "~~/shared/utils/day-span";
 import {
   movedUp,
   movementEnds,
@@ -58,6 +59,19 @@ export function splitMovers(rows: readonly MoverRow[]) {
     ).slice(0, OVERVIEW_MOVERS_PER_LIST);
 
   return { winners: pick(true), losers: pick(false) };
+}
+
+/**
+ * The days the SERP rows of a list come from, as the SERP overview names its
+ * own lists (RANKH-144). Only SERP rows carry a measured day: the other
+ * sources of the list are left out rather than given a day they lack.
+ */
+export function serpMoversAsOf(rows: readonly MoverRow[]): DaySpan | null {
+  return daySpan(
+    rows
+      .filter((row) => row.source === "serp")
+      .map((row) => row.measuredOn ?? null),
+  );
 }
 
 const number = (value: number, digits: number) =>
