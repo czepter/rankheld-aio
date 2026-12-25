@@ -76,7 +76,7 @@ describe("property overview layout", () => {
 
   it("shows the notes page's clicks effect on each note", () => {
     expect(page()).toContain('"annotations/timeline"');
-    expect(page()).toContain("clicksAfter(note.clicksWindow)");
+    expect(page()).toContain("clicksAfter(note.clicksWindow, translate)");
     expect(page()).toContain(':value="row.value"');
     expect(page()).toContain(':tone="row.tone"');
   });
@@ -312,8 +312,8 @@ describe("new note dialog", () => {
     const source = notesPage();
     expect(source).toContain("sectionState(timelineRequest.status.value");
     /* The state is asked before any empty text, and gives no count. */
-    expect(source.indexOf("stateText(timelineState.value)")).toBeLessThan(
-      source.indexOf('"Noch keine Notizen."'),
+    expect(source.indexOf("stateText(timelineState.value, t)")).toBeLessThan(
+      source.indexOf('t("notesPage.empty")'),
     );
     expect(source).toContain("readyCount(timelineState.value");
   });

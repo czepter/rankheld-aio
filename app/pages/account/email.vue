@@ -7,7 +7,7 @@ import { emailField } from "~/utils/auth-schemas";
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "Email settings",
+  title: "account.email.pageTitle",
 });
 
 z.config({ jitless: true });
@@ -49,7 +49,7 @@ const submitEmail = emailForm.handleSubmit(async (values) => {
 </script>
 
 <template>
-  <AppAccountSettingsShell title="Email">
+  <AppAccountSettingsShell :title="$t('account.nav.email')">
     <Card>
       <CardHeader>
         <CardTitle>{{ $t("account.email.heading") }}</CardTitle>

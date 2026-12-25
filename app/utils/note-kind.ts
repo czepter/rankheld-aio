@@ -24,7 +24,10 @@ export const noteKindLabel = (kind: string, t?: (key: string) => string) =>
 export const ALL_NOTE_KINDS = "__all";
 
 /** "Alle" and the types among the given notes, the labelled ones first. */
-export function noteKindOptions(notes: ReadonlyArray<{ kind: string }>) {
+export function noteKindOptions(
+  notes: ReadonlyArray<{ kind: string }>,
+  t?: (key: string) => string,
+) {
   const present = new Set(notes.map((note) => note.kind));
   const known = Object.keys(NOTE_KIND_LABELS).filter((kind) =>
     present.has(kind),
@@ -32,10 +35,10 @@ export function noteKindOptions(notes: ReadonlyArray<{ kind: string }>) {
   const unknown = [...present].filter((kind) => !known.includes(kind)).sort();
 
   return [
-    { value: ALL_NOTE_KINDS, label: "Alle" },
+    { value: ALL_NOTE_KINDS, label: t ? t("noteKind.all") : "Alle" },
     ...[...known, ...unknown].map((kind) => ({
       value: kind,
-      label: noteKindLabel(kind),
+      label: noteKindLabel(kind, t),
     })),
   ];
 }

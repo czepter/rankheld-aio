@@ -20,7 +20,7 @@ import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import { projectDomain } from "#server/services/serp/constants";
 import { coverageOf } from "#server/services/serp/coverage";
 import { isPositionKnown } from "~~/shared/utils/serp-coverage";
-import { localizedAppPath } from "~~/shared/utils/oauth-locale";
+import { appLink } from "~~/shared/utils/oauth-locale";
 import {
   isCompleteTrendDay,
   lastCompleteDay,
@@ -342,19 +342,6 @@ export type RunRankingSummaryDeps = {
   ) => Promise<SummaryFirstThisWeek | null>;
 };
 
-/**
- * Every link of the weekly report into the app goes through here (RANKH-149):
- * it opens the app in the mail's language, German without a prefix and
- * English under `/en`, the same rule as the Google and Bing sign-in returns.
- */
-export function weeklyReportAppLink(
-  baseUrl: string,
-  path: string,
-  locale: EmailLocale,
-): string {
-  return `${baseUrl.replace(/\/+$/, "")}${localizedAppPath(path, locale)}`;
-}
-
 function projectPath(projectCuid: string, rest: string): string {
   return `/project/${encodeURIComponent(projectCuid)}${rest}`;
 }
@@ -364,11 +351,7 @@ export function recommendationsLink(
   projectCuid: string,
   locale: EmailLocale,
 ) {
-  return weeklyReportAppLink(
-    baseUrl,
-    projectPath(projectCuid, "/recommendations"),
-    locale,
-  );
+  return appLink(baseUrl, projectPath(projectCuid, "/recommendations"), locale);
 }
 
 /**
@@ -417,7 +400,7 @@ export function rankingsLink(
     endDate: window.endDate,
     compare: "previous",
   });
-  return weeklyReportAppLink(
+  return appLink(
     baseUrl,
     projectPath(projectCuid, `/serp-tracking?${query}`),
     locale,
@@ -434,7 +417,7 @@ export function weeklyReportSettingsLink(
   projectCuid: string,
   locale: EmailLocale,
 ) {
-  return weeklyReportAppLink(
+  return appLink(
     baseUrl,
     projectPath(projectCuid, "/settings/project?section=weekly-report"),
     locale,

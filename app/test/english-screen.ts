@@ -29,7 +29,16 @@ async function modulesOf(script: string) {
   return Object.fromEntries(entries) as Record<string, unknown>;
 }
 
-const SHOWN_SLOTS = ["default", "actions", "chips", "chip", "note"];
+const SHOWN_SLOTS = [
+  "default",
+  "actions",
+  "chips",
+  "chip",
+  "note",
+  "table",
+  "footer",
+  "meter",
+];
 
 /* What a form field hands its slot, so a page that reads it renders. */
 const SLOT_PROPS = { field: {}, errors: [] };

@@ -7,6 +7,7 @@ import {
   type DomainAlertProps,
 } from "#server/emails/templates/domainAlert";
 import * as domainWatchRepo from "#server/repositories/domain-watch.repo";
+import { appLink } from "~~/shared/utils/oauth-locale";
 import type { DomainAlert } from "~~/shared/types/domain-metrics";
 
 export async function mailDomainAlerts(
@@ -20,10 +21,6 @@ export async function mailDomainAlerts(
   if (!(await projectMailsAllowed(context))) return false;
 
   const locale: EmailLocale = context.ownerLocale ?? "en";
-  const base = (process.env.BETTER_AUTH_URL ?? "http://localhost:9999").replace(
-    /\/+$/,
-    "",
-  );
   const props: DomainAlertProps = {
     projectName: context.projectName,
     domain,
@@ -31,7 +28,11 @@ export async function mailDomainAlerts(
       dateStyle: "medium",
       timeZone: "Europe/Berlin",
     }).format(now),
-    link: `${base}/project/${encodeURIComponent(context.projectCuid)}`,
+    link: appLink(
+      process.env.BETTER_AUTH_URL ?? "http://localhost:9999",
+      `/project/${encodeURIComponent(context.projectCuid)}`,
+      locale,
+    ),
     alerts,
   };
 

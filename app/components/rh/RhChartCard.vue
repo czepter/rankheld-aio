@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { SectionState } from "~/utils/section-state";
-import { SECTION_FAILED, SECTION_LOADING } from "~/utils/section-state";
+import { stateText } from "~/utils/section-state";
 import type { RhView } from "~/components/rh/RhSegToggle.vue";
 
 /*
@@ -29,19 +29,24 @@ const props = withDefaults(
     linkTo: undefined,
     linkLabel: undefined,
     emptyText: null,
-    chartLabel: "Diagramm",
-    tableLabel: "Tabelle",
+    chartLabel: undefined,
+    tableLabel: undefined,
     tableRegionLabel: undefined,
-    loadingText: SECTION_LOADING,
-    failedText: SECTION_FAILED,
+    loadingText: undefined,
+    failedText: undefined,
   },
 );
 
+const { t } = useI18n();
 const view = ref<RhView>("chart");
 
 const notice = computed(() => {
-  if (props.state === "loading") return props.loadingText;
-  if (props.state === "failed") return props.failedText;
+  if (props.state === "loading") {
+    return props.loadingText ?? stateText("loading", t);
+  }
+  if (props.state === "failed") {
+    return props.failedText ?? stateText("failed", t);
+  }
   return props.emptyText;
 });
 </script>
@@ -78,7 +83,7 @@ const notice = computed(() => {
       v-else
       class="mt-3.5 max-h-[236px] overflow-auto"
       role="region"
-      :aria-label="tableRegionLabel ?? `${title} als Tabelle`"
+      :aria-label="tableRegionLabel ?? t('searchConsole.asTable', { title })"
       tabindex="0"
     >
       <slot name="table" />

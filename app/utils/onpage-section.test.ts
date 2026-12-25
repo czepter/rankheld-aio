@@ -83,15 +83,19 @@ const trend = (
 describe("problem pages", () => {
   it("counts each page once however many problems it has", () => {
     expect(problemPageCount(pages)).toBe(5);
-    expect(problemSubtitle(pages)).toBe("5 Seiten betroffen");
-    expect(problemSubtitle([page({ statusCode: 500 })])).toBe(
+    expect(problemSubtitle(pages, germanT)).toBe("5 Seiten betroffen");
+    expect(problemSubtitle([page({ statusCode: 500 })], germanT)).toBe(
       "1 Seite betroffen",
     );
   });
 
   it("lists the types that occur, largest first, relative to the largest", () => {
     expect(
-      problemTypes(pages).map((type) => [type.key, type.count, type.pct]),
+      problemTypes(pages, germanT).map((type) => [
+        type.key,
+        type.count,
+        type.pct,
+      ]),
     ).toEqual([
       ["notInSitemap", 3, 100],
       ["notFound", 2, (2 / 3) * 100],
@@ -103,7 +107,7 @@ describe("problem pages", () => {
   });
 
   it("filters the list to exactly the pages a row counts", () => {
-    for (const type of problemTypes(pages)) {
+    for (const type of problemTypes(pages, germanT)) {
       expect(pages.filter(problemFilter(type.key)!.matches)).toHaveLength(
         type.count,
       );
@@ -167,14 +171,17 @@ describe("problem pages", () => {
     });
     expect(hasProblem(redirect)).toBe(false);
     expect(
-      problemTypes([redirect, page({ statusCode: 301, inSitemap: false })]).map(
-        (type) => [type.key, type.count],
-      ),
+      problemTypes(
+        [redirect, page({ statusCode: 301, inSitemap: false })],
+        germanT,
+      ).map((type) => [type.key, type.count]),
     ).toEqual([["notInSitemap", 1]]);
   });
 
   it("says for HTTP types how many a sitemap lists", () => {
-    const types = new Map(problemTypes(pages).map((type) => [type.key, type]));
+    const types = new Map(
+      problemTypes(pages, germanT).map((type) => [type.key, type]),
+    );
     expect(types.get("notFound")!.secondary).toBe(
       "2 Seiten · 1 davon in einer Sitemap",
     );
@@ -185,8 +192,8 @@ describe("problem pages", () => {
   });
 
   it("hides every type without a page", () => {
-    expect(problemTypes([page()])).toEqual([]);
-    expect(problemTypes([])).toEqual([]);
+    expect(problemTypes([page()], germanT)).toEqual([]);
+    expect(problemTypes([], germanT)).toEqual([]);
   });
 });
 
@@ -325,13 +332,16 @@ describe("OnPage rollup window", () => {
 });
 
 describe("pages without status 200", () => {
-  const stack = statusStack([
-    { date: "2026-11-25", cwvGoodPct: 50 },
-    { date: "2026-11-26", http3xx: 3, http4xx: 2, http5xx: 1 },
-    { date: "2026-11-27", cwvGoodPct: 60 },
-    { date: "2026-11-29", http3xx: 0, http4xx: 0, http5xx: 0 },
-    { date: "2026-11-30", cwvGoodPct: 70 },
-  ]);
+  const stack = statusStack(
+    [
+      { date: "2026-11-25", cwvGoodPct: 50 },
+      { date: "2026-11-26", http3xx: 3, http4xx: 2, http5xx: 1 },
+      { date: "2026-11-27", cwvGoodPct: 60 },
+      { date: "2026-11-29", http3xx: 0, http4xx: 0, http5xx: 0 },
+      { date: "2026-11-30", cwvGoodPct: 70 },
+    ],
+    germanT,
+  );
 
   it("runs from the first to the last rollup day, with gaps between", () => {
     expect(stack.categories.map((day) => [day.key, day.values])).toEqual([
@@ -356,7 +366,9 @@ describe("pages without status 200", () => {
   });
 
   it("is empty without a rollup day", () => {
-    expect(statusStack([{ date: "2026-11-30", cwvGoodPct: 1 }])).toEqual({
+    expect(
+      statusStack([{ date: "2026-11-30", cwvGoodPct: 1 }], germanT),
+    ).toEqual({
       categories: [],
       latest: null,
       rows: [],
@@ -404,6 +416,7 @@ describe("vitals as they stand", () => {
     const vitals = cwvVitals(
       [row, { ...row, lcpStatus: "poor" }, { ...row, lcpStatus: null }],
       summary,
+      germanT,
     );
     expect(vitals.map((v) => [v.name, v.share, v.p75])).toEqual([
       ["LCP", "50 % gut", "2,3 s"],
@@ -418,12 +431,12 @@ describe("vitals as they stand", () => {
   });
 
   it("never shows 0 or 100 percent for nothing measured", () => {
-    for (const vital of cwvVitals([], null)) {
+    for (const vital of cwvVitals([], null, germanT)) {
       expect(vital.share).toBe("—");
       expect(vital.p75).toBe("—");
     }
     for (const rows of [null, [], [{ ...row, inp: null, inpStatus: null }]]) {
-      const inp = cwvVitals(rows, null)[1]!;
+      const inp = cwvVitals(rows, null, germanT)[1]!;
       expect(inp).toMatchObject({
         measured: false,
         good: "—",
@@ -436,7 +449,8 @@ describe("vitals as they stand", () => {
   it("does not round a miss up to 100 percent", () => {
     const many = Array.from({ length: 3000 }, () => row);
     expect(
-      cwvVitals([...many, { ...row, lcpStatus: "poor" }], null)[0]!.share,
+      cwvVitals([...many, { ...row, lcpStatus: "poor" }], null, germanT)[0]!
+        .share,
     ).toBe("99,9 % gut");
   });
 });
@@ -465,6 +479,7 @@ describe("sitemap rows", () => {
           sitemap("/c.xml", "warn"),
         ],
         "example.com",
+        germanT,
       ).map((row) => [row.path, row.chip, row.tone]),
     ).toEqual([
       ["/z.xml", "Fehler", "bad"],
@@ -482,6 +497,7 @@ describe("sitemap rows", () => {
         sitemap("/zzz.xml", "ok", { discovered: 1, lastRead: "" }),
       ],
       "example.com",
+      germanT,
     );
     expect(rows.map((row) => row.secondary)).toEqual([
       "Abruf fehlgeschlagen · zuletzt versucht am 29.11.",
@@ -494,8 +510,8 @@ describe("sitemap rows", () => {
     const many = Array.from({ length: 7 }, (_, n) =>
       sitemap(`/${n}.xml`, "ok"),
     );
-    expect(sitemapRows(many, "example.com")).toHaveLength(5);
-    expect(sitemapSubtitle(7)).toBe("5 von 7");
-    expect(sitemapSubtitle(5)).toBeUndefined();
+    expect(sitemapRows(many, "example.com", germanT)).toHaveLength(5);
+    expect(sitemapSubtitle(7, germanT)).toBe("5 von 7");
+    expect(sitemapSubtitle(5, germanT)).toBeUndefined();
   });
 });

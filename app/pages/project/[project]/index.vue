@@ -66,7 +66,10 @@ const project = computed(
 );
 
 if (!project.value) {
-  throw createError({ statusCode: 404, message: "Project not found" });
+  throw createError({
+    statusCode: 404,
+    message: t("overview.projectNotFound"),
+  });
 }
 
 useHead({
@@ -226,7 +229,7 @@ const effects = computed(
   () =>
     new Map(
       (timeline.data.value?.annotations ?? []).map((note) => {
-        const { value, tone } = clicksAfter(note.clicksWindow);
+        const { value, tone } = clicksAfter(note.clicksWindow, translate);
         return [note.id, { value, tone }] as const;
       }),
     ),

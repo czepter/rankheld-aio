@@ -6,9 +6,11 @@
  */
 import { ServiceError } from "#server/services/errors";
 import { maskInvitedEmail } from "~~/shared/utils/mask-invited-email";
+import { appLink } from "~~/shared/utils/oauth-locale";
 
 import { newInvitationToken } from "./invitation-token";
 
+import type { EmailLocale } from "#server/emails/i18n";
 import type { sendEmail } from "#server/emails/send";
 
 /** How long a link works (ADR-012 §4). */
@@ -82,13 +84,16 @@ export type CreatedInvitation = {
   mail: "sent" | "failed";
 };
 
-function inviteLink(baseUrl: string | undefined, token: string): string {
-  const base = (
-    baseUrl ??
-    process.env.BETTER_AUTH_URL ??
-    "http://localhost:9999"
-  ).replace(/\/+$/, "");
-  return `${base}/invite/${encodeURIComponent(token)}`;
+function inviteLink(
+  baseUrl: string | undefined,
+  token: string,
+  locale: EmailLocale,
+): string {
+  return appLink(
+    baseUrl ?? process.env.BETTER_AUTH_URL ?? "http://localhost:9999",
+    `/invite/${encodeURIComponent(token)}`,
+    locale,
+  );
 }
 
 /**
@@ -99,6 +104,8 @@ function inviteLink(baseUrl: string | undefined, token: string): string {
 export async function issueInvitation(input: {
   now: Date;
   baseUrl?: string;
+  /** The language of the mail; the link opens the app in it. */
+  locale: EmailLocale;
   countCreatedSince: (since: Date) => Promise<number>;
   store: (values: {
     tokenSha256: string;
@@ -123,7 +130,7 @@ export async function issueInvitation(input: {
     tokenSha256: sha256,
     expiresAt: new Date(now.getTime() + INVITATION_TTL_DAYS * DAY_MS),
   });
-  const link = inviteLink(input.baseUrl, token);
+  const link = inviteLink(input.baseUrl, token, input.locale);
 
   let mail: CreatedInvitation["mail"] = "sent";
   try {

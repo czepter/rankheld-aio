@@ -2,12 +2,15 @@ import { getRedis } from "#server/infra/redis";
 import { componentLogger } from "#server/infra/logger";
 
 import { sendEmail } from "#server/emails/send";
+import type { EmailLocale } from "#server/emails/i18n";
 import { projectMailsAllowed } from "#server/services/notifications/mail-switch";
 import {
   loadGscAuthExpiredNotificationContext as loadContextFromService,
   markGscConnectionReauthRequired,
 } from "#server/services/gsc/auth-expired-notification";
 import type { GscAuthExpiredNotificationContext } from "#server/services/gsc/auth-expired-notification";
+
+import { appLink } from "~~/shared/utils/oauth-locale";
 
 const log = componentLogger("gscAuthExpired");
 
@@ -62,9 +65,16 @@ function normalizeConnectionVersion(value: Date | string) {
   return Number.isNaN(parsed.getTime()) ? value : parsed.toISOString();
 }
 
-function reconnectLink(baseUrl: string, projectCuid: string) {
-  const trimmedBase = baseUrl.replace(/\/+$/, "");
-  return `${trimmedBase}/project/${encodeURIComponent(projectCuid)}/settings/search-console`;
+function reconnectLink(
+  baseUrl: string,
+  projectCuid: string,
+  locale: EmailLocale,
+) {
+  return appLink(
+    baseUrl,
+    `/project/${encodeURIComponent(projectCuid)}/settings/search-console`,
+    locale,
+  );
 }
 
 function notificationKey(
@@ -174,17 +184,18 @@ export async function notifyGscAuthExpired(
 
   if (!reserved) return { status: "skipped", reason: "deduped" };
 
+  const locale: EmailLocale = context.ownerLocale ?? "en";
   try {
     await send({
       template: "GscAuthExpired",
       to: context.ownerEmail,
-      locale: context.ownerLocale ?? undefined,
+      locale,
       props: {
         name: context.ownerName,
         projectName: context.projectName,
         propertyUrl: context.propertyUrl,
         googleAccountEmail: context.googleAccountEmail,
-        link: reconnectLink(baseUrl, context.projectCuid),
+        link: reconnectLink(baseUrl, context.projectCuid, locale),
       },
     });
   } catch (error) {

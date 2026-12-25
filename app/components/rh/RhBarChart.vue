@@ -36,11 +36,13 @@ const props = withDefaults(
     height: 236,
     selectable: true,
     locale: "de",
-    noData: "keine Daten",
+    noData: undefined,
   },
 );
 
 const emit = defineEmits<{ select: [date: string] }>();
+
+const { t } = useI18n();
 
 const frame = ref<HTMLElement | null>(null);
 /* The initial width is what the server renders with. */
@@ -105,7 +107,7 @@ const chart = computed(() => {
         height: point.value ? Math.max(1.5, plot.top + plot.height - y) : 0,
         text: `${formatAxisDay(point.date, props.locale)}: ${
           point.value === null
-            ? props.noData
+            ? (props.noData ?? t("common.noData"))
             : `${format(point.value)} ${props.unit}`
         }`,
       };

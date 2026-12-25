@@ -46,6 +46,8 @@ const props = withDefaults(
 );
 
 defineEmits<{ select: [] }>();
+
+const { t } = useI18n();
 </script>
 
 <template>
@@ -76,7 +78,7 @@ defineEmits<{ select: [] }>();
           <button
             type="button"
             class="relative z-10 -my-0.5 grid size-6 shrink-0 cursor-pointer place-items-center rounded-md text-fg-3 hover:text-fg focus-visible:outline-2 focus-visible:outline-ring"
-            :aria-label="infoLabel ?? `Erklärung zu ${label}`"
+            :aria-label="infoLabel ?? t('common.about', { label })"
           >
             <Icon name="lucide:info" class="size-3.5" aria-hidden="true" />
           </button>

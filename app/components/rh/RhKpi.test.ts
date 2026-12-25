@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import * as kpiSelect from "../../utils/kpi-select";
 import * as rhDelta from "~~/shared/utils/rh-delta";
 import { loadSfc, renderToString, vue } from "../../test/load-sfc";
+import { germanT } from "../../test/locale-t";
 
 const source = readFileSync(resolve(import.meta.dirname, "RhKpi.vue"), "utf8");
 
@@ -44,6 +45,7 @@ describe("RhKpi", () => {
         "~/utils/kpi-select": kpiSelect,
         "~~/shared/utils/rh-delta": rhDelta,
       },
+      globals: { useI18n: () => ({ t: germanT }) },
       render: true,
     });
     const app = vue.createSSRApp({

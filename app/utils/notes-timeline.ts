@@ -1,5 +1,9 @@
 /* The rows, the right-hand column and the drawer of the Notizen page. */
-import { deltaTone, type DeltaTone } from "~~/shared/utils/rh-delta";
+import {
+  deltaTone,
+  type DeltaTone,
+  type DeltaTranslate,
+} from "~~/shared/utils/rh-delta";
 
 export type NoteStatus = "rankt" | "teilweise" | "kein Ranking";
 
@@ -100,22 +104,28 @@ export function groupByMonth<T extends { date: string }>(rows: readonly T[]) {
   return months;
 }
 
-const plural = (count: number, one: string, many: string) =>
-  `${count} ${count === 1 ? one : many}`;
+const say = (t: DeltaTranslate, key: string, named = {}, plural?: number) =>
+  t(`notesPage.${key}`, named, plural);
 
-export function linkedLabel(note: TimelineNote) {
+export function linkedLabel(note: TimelineNote, t: DeltaTranslate) {
   const { pageCount, keywordCount } = note.targetSummary;
   return (
     [
-      pageCount > 0 ? plural(pageCount, "Seite", "Seiten") : null,
-      keywordCount > 0 ? plural(keywordCount, "Keyword", "Keywords") : null,
+      pageCount > 0 ? say(t, "pageCount", { n: pageCount }, pageCount) : null,
+      keywordCount > 0
+        ? say(t, "keywordCount", { n: keywordCount }, keywordCount)
+        : null,
     ]
       .filter(Boolean)
-      .join(" · ") || "Nichts verknüpft"
+      .join(" · ") || say(t, "nothingLinked")
   );
 }
 
-export function searchNotes(notes: readonly TimelineNote[], search: string) {
+export function searchNotes(
+  notes: readonly TimelineNote[],
+  search: string,
+  t: DeltaTranslate,
+) {
   const needle = search.trim().toLowerCase();
   if (!needle) return [...notes];
 
@@ -124,7 +134,7 @@ export function searchNotes(notes: readonly TimelineNote[], search: string) {
       note.note,
       note.date,
       formatNoteDay(note.date),
-      linkedLabel(note),
+      linkedLabel(note, t),
       note.targetSummary.label,
       ...note.keywords,
       ...note.pages,
@@ -141,14 +151,19 @@ const decimal = new Intl.NumberFormat("de-DE", {
 });
 
 /** "+1,2 Plätze": the server's delta is already positive for better. */
-export function formatPlaces(delta: number) {
+export function formatPlaces(delta: number, t: DeltaTranslate) {
   const value = Math.round(delta * 10) / 10;
-  if (value === 0) return "±0 Plätze";
-  const unit = Math.abs(value) === 1 ? "Platz" : "Plätze";
-  return `${value > 0 ? "+" : "−"}${decimal.format(Math.abs(value))} ${unit}`;
+  if (value === 0) return say(t, "placesUnchanged");
+  return say(
+    t,
+    "places",
+    {
+      sign: value > 0 ? "+" : "−",
+      n: decimal.format(Math.abs(value)),
+    },
+    Math.abs(value) === 1 ? 1 : 2,
+  );
 }
-
-export const PARTIAL_NOTE = "bisher, noch keine 14 Tage";
 
 export type PositionAfter = {
   value: string;
@@ -161,7 +176,10 @@ export type PositionAfter = {
  * The right-hand column. The change and the average can cover different
  * targets, so they are never written as "before → after".
  */
-export function positionAfter(note: TimelineNote): PositionAfter {
+export function positionAfter(
+  note: TimelineNote,
+  t: DeltaTranslate,
+): PositionAfter {
   const blank = (...lines: string[]): PositionAfter => ({
     value: "—",
     tone: "neutral",
@@ -170,30 +188,29 @@ export function positionAfter(note: TimelineNote): PositionAfter {
   const { positionDelta, averagePosition, isPartial } = note.summary;
 
   if (note.keywordDetails.length + note.pageDetails.length === 0) {
-    return blank("nichts verknüpft");
+    return blank(say(t, "nothingLinkedYet"));
   }
   if (positionDelta === null && averagePosition === null) {
-    return blank(isPartial ? "noch keine Daten" : "keine Daten");
+    return blank(say(t, isPartial ? "noDataYet" : "noData"));
   }
 
   const lines = [
-    ...(positionDelta === null ? ["kein Vergleich"] : []),
+    ...(positionDelta === null ? [say(t, "noComparison")] : []),
     ...(averagePosition === null
       ? []
       : [`Ø ${decimal.format(averagePosition)}`]),
-    ...(isPartial ? [PARTIAL_NOTE] : []),
+    ...(isPartial ? [say(t, "partialNote")] : []),
   ];
 
   return positionDelta === null
     ? blank(...lines)
     : {
-        value: formatPlaces(positionDelta),
+        value: formatPlaces(positionDelta, t),
         tone: deltaTone(positionDelta, { digits: 1 }),
         lines,
       };
 }
 
-export const CLICKS_HEADING = "Klicks, 14 Tage danach";
 const count = (value: number) => value.toLocaleString("de-DE");
 
 const percentChange = (percent: number) => {
@@ -212,7 +229,10 @@ export type ClicksAfter = {
  * The right-hand column. A change is shown for a complete window and for a
  * partial one, which compares as many final days after the note as before it.
  */
-export function clicksAfter(window: ClicksWindow): ClicksAfter {
+export function clicksAfter(
+  window: ClicksWindow,
+  t: DeltaTranslate,
+): ClicksAfter {
   const blank = (...lines: string[]): ClicksAfter => ({
     value: "—",
     tone: "neutral",
@@ -220,14 +240,17 @@ export function clicksAfter(window: ClicksWindow): ClicksAfter {
   });
 
   if (window.status === "no-property") {
-    return blank("Search Console nicht verbunden");
+    return blank(say(t, "notConnected"));
   }
-  if (window.status === "no-data") return blank("keine Daten");
-  const early = `erst ${window.afterFinalDays} ${window.afterFinalDays === 1 ? "Tag" : "Tage"} Daten`;
+  if (window.status === "no-data") return blank(say(t, "noData"));
+  const early = say(
+    t,
+    "onlyDays",
+    { n: window.afterFinalDays },
+    window.afterFinalDays,
+  );
   if (window.status === "pending") {
-    return blank(
-      window.afterFinalDays === 0 ? "noch keine Daten danach" : early,
-    );
+    return blank(window.afterFinalDays === 0 ? say(t, "noDataAfter") : early);
   }
   if (window.status === "partial") {
     return window.deltaPercent === null
@@ -244,14 +267,17 @@ export function clicksAfter(window: ClicksWindow): ClicksAfter {
     window.after === null
   ) {
     return blank(
-      "Daten unvollständig",
-      `davor ${window.beforeDaysWithData} von 14, danach ${window.afterDaysWithData} von 14 Tagen`,
+      say(t, "incomplete"),
+      say(t, "incompleteDays", {
+        before: window.beforeDaysWithData,
+        after: window.afterDaysWithData,
+      }),
     );
   }
 
   const sums = `${count(window.before)} → ${count(window.after)}`;
   return window.deltaPercent === null
-    ? blank(sums, "kein Vergleich")
+    ? blank(sums, say(t, "noComparison"))
     : {
         value: percentChange(window.deltaPercent),
         tone: deltaTone(window.deltaPercent, { digits: 0 }),
@@ -275,7 +301,7 @@ export function clicksChart(window: ClicksWindow) {
 
 export type ClicksCard = {
   key: "before" | "after";
-  label: "Davor" | "Danach";
+  label: string;
   value: string;
   change: string | null;
   tone: DeltaTone;
@@ -284,12 +310,15 @@ export type ClicksCard = {
 };
 
 /** The drawer's two cards. A missing sum says why instead of showing 0. */
-export function clicksCards(window: ClicksWindow): ClicksCard[] {
-  const column = clicksAfter(window);
+export function clicksCards(
+  window: ClicksWindow,
+  t: DeltaTranslate,
+): ClicksCard[] {
+  const column = clicksAfter(window, t);
   const why = column.lines.join(" · ");
   const card = (
     key: ClicksCard["key"],
-    label: ClicksCard["label"],
+    label: string,
     sum: number | null,
   ): ClicksCard => ({
     key,
@@ -300,10 +329,10 @@ export function clicksCards(window: ClicksWindow): ClicksCard[] {
     note: sum === null ? why : null,
   });
 
-  const after = card("after", "Danach", window.after);
+  const after = card("after", say(t, "after"), window.after);
   if (window.after !== null) {
     if (window.deltaPercent === null) {
-      after.note = "kein Vergleich";
+      after.note = say(t, "noComparison");
     } else {
       after.change = column.value;
       after.tone = column.tone;
@@ -311,19 +340,22 @@ export function clicksCards(window: ClicksWindow): ClicksCard[] {
     }
   }
 
-  return [card("before", "Davor", window.before), after];
+  return [card("before", say(t, "before"), window.before), after];
 }
 
-export function keywordTargetText(target: NoteTarget) {
+export function keywordTargetText(target: NoteTarget, t: DeltaTranslate) {
   if (target.position === null) {
-    return { text: "keine Daten", tone: "neutral" as DeltaTone };
+    return { text: say(t, "noData"), tone: "neutral" as DeltaTone };
   }
   const change =
     target.positionDelta === null
-      ? "kein Vergleich"
-      : formatPlaces(target.positionDelta);
+      ? say(t, "noComparison")
+      : formatPlaces(target.positionDelta, t);
   return {
-    text: `Position ${decimal.format(target.position)} · ${change}`,
+    text: say(t, "positionChange", {
+      position: decimal.format(target.position),
+      change,
+    }),
     tone: deltaTone(target.positionDelta, { digits: 1 }),
   };
 }
@@ -332,21 +364,34 @@ export function keywordTargetText(target: NoteTarget) {
  * While the window is partial, fewer days are compared with a full 14, so the
  * percentage would mislead and is not shown.
  */
-export function pageTargetText(target: NoteTarget, isPartial: boolean) {
+export function pageTargetText(
+  target: NoteTarget,
+  isPartial: boolean,
+  t: DeltaTranslate,
+) {
   const neutral = (text: string) => ({ text, tone: "neutral" as DeltaTone });
-  if (isPartial) return neutral("noch keine 14 Tage");
+  if (isPartial) return neutral(say(t, "notYet14Days"));
   const percent = target.clicksDeltaPercent;
-  if (percent === null) return neutral("kein Vergleich");
+  if (percent === null) return neutral(say(t, "noComparison"));
   const sign = percent > 0 ? "+" : percent < 0 ? "−" : "±";
   return {
-    text: `${sign}${Math.abs(percent).toLocaleString("de-DE")} % Klicks`,
+    text: say(t, "clicksPercent", {
+      sign,
+      n: Math.abs(percent).toLocaleString("de-DE"),
+    }),
     tone: deltaTone(percent, { digits: 0 }),
   };
 }
 
+const STATUS_KEYS: Record<NoteStatus, string> = {
+  rankt: "ranking",
+  teilweise: "partly",
+  "kein Ranking": "none",
+};
+
 /** Not shown while the window is partial: "kein Ranking" may just be early. */
-export const rankingStatus = (note: TimelineNote) =>
+export const rankingStatus = (note: TimelineNote, t: DeltaTranslate) =>
   note.summary.isPartial ||
   note.keywordDetails.length + note.pageDetails.length === 0
     ? null
-    : note.summary.status;
+    : say(t, `status.${STATUS_KEYS[note.summary.status]}`);
