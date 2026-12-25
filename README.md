@@ -123,7 +123,7 @@ Never commit real values. `.gitignore` excludes `.env` and `.env.*` except `.env
 
 - `docker-compose.coolify.yml`: template for Coolify. Secrets come from Coolify's `SERVICE_*` variables.
 - `docker-compose.prod.yml`: plain Compose deployment. It requires the variables marked `:?` in the file (Google, `OAUTH_STATE_SECRET`, `GSC_TOKEN_ENC_KEY`, `BETTER_AUTH_*`, `OG_IMAGE_SECRET`, `NUXT_SMTP_*`, `NUXT_MAIL_FROM`). The database credentials and the Browserless token are written into the file, so change them before you use it. It does not publish the app port; put a reverse proxy in front.
-- The image names in the Compose files are fixed. CI pushes to `ghcr.io/<owner>/<repository>` (`.github/workflows/docker-ci.yml`), so make sure the name in the file you deploy is the one your CI pushes.
+- The image names in the Compose files are fixed. Publishing a GitHub release whose commit is in `main` pushes the image to `ghcr.io/<owner>/<repository>` (`.github/workflows/docker-ci.yml`), so make sure the name in the file you deploy is the one your CI pushes.
 
 **Backups.** `pnpm db:dump` writes `backups/<db>-<timestamp>.dump`. Restoring needs the TimescaleDB pre- and post-restore calls; see the header of `scripts/db-dump.mjs`.
 
