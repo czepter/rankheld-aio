@@ -13,6 +13,11 @@ import {
 } from "#server/services/serp/own-positions";
 import { loadCoverage } from "#server/services/serp/coverage";
 import { isPositionKnown } from "~~/shared/utils/serp-coverage";
+import {
+  rankMovement,
+  rankSide,
+  type RankMovement,
+} from "~~/shared/utils/rank-movement";
 import { subtractDaysIso } from "#server/utils/date-window";
 
 import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
@@ -28,6 +33,8 @@ export type SharePosition = {
   checkedDepth: number | null;
   /** Against the last known position before; positive is better. */
   change: number | null;
+  /** Against the same day, with leaving or entering the list (RANKH-148). */
+  movement: RankMovement | null;
   rankingUrl: string | null;
   lastMeasuredOn: string | null;
 };
@@ -104,6 +111,7 @@ export async function loadPositions(
       isPositionKnown(day.own.rank, coverage(day)),
     );
     const position = current?.own.rank ?? null;
+    const previousRank = previous?.own.rank ?? null;
     return {
       keyword: row.keyword,
       location: unit ? (names.get(unit.locationCode) ?? null) : null,
@@ -111,7 +119,11 @@ export async function loadPositions(
       position,
       positionUnknown: covered !== null && !isPositionKnown(position, covered),
       checkedDepth: covered?.checkedDepth ?? null,
-      change: positionChange(position, previous?.own.rank ?? null),
+      change: positionChange(position, previousRank),
+      movement: rankMovement(
+        previous && rankSide(previousRank, coverage(previous)),
+        covered && rankSide(position, covered),
+      ),
       rankingUrl: current?.own.url ?? null,
       lastMeasuredOn: current?.date ?? null,
     };

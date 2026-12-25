@@ -29,6 +29,7 @@ exports[`GET /api/projects/:cuid/tracked-keyword-groups/:groupId characterizatio
       "locationCode": 2276,
       "locationName": null,
       "measuredOn": "2026-07-15",
+      "movement": null,
       "pending": false,
       "position": 10,
       "positionUnknown": false,

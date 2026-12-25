@@ -15,6 +15,7 @@ import {
   isCompleteTrendDay,
 } from "~~/shared/utils/complete-day";
 import { daySpan } from "~~/shared/utils/day-span";
+import { byLargestMovement, movedUp } from "~~/shared/utils/rank-movement";
 import { loadPositions, newestMeasurement } from "./positions";
 
 import type { SerpRankBuckets } from "~~/shared/types/serp-rankings";
@@ -85,32 +86,40 @@ export async function buildOverviewView(
   const updatedAt =
     activeMeasured ?? (await newestMeasurement(context, tracked));
 
-  /* Only movements measured in the period the page names. */
-  const moved = positions.flatMap((row): ShareMover[] =>
-    row.change === null ||
-    row.change === 0 ||
+  /* Only movements measured in the period the page names, with leaving and
+     entering the list by the app's rule (RANKH-148). */
+  const moved = positions.flatMap((row) =>
+    row.movement === null ||
     row.lastMeasuredOn === null ||
     row.lastMeasuredOn < from
       ? []
       : [
           {
-            keyword: row.keyword,
-            position: row.position,
-            change: row.change,
-            measuredOn: row.lastMeasuredOn,
+            movement: row.movement,
+            mover: {
+              keyword: row.keyword,
+              position: row.position,
+              change: row.change,
+              crossed:
+                row.movement.kind === "moved"
+                  ? null
+                  : { kind: row.movement.kind, depth: row.movement.depth },
+              measuredOn: row.lastMeasuredOn,
+            } satisfies ShareMover,
           },
         ],
   );
   /** The biggest movements in one direction: 1 up, -1 down. */
   const movers = (direction: 1 | -1) =>
     moved
-      .filter((row) => row.change * direction > 0)
+      .filter((row) => movedUp(row.movement) === (direction === 1))
       .sort(
         (left, right) =>
-          (right.change - left.change) * direction ||
-          left.keyword.localeCompare(right.keyword),
+          byLargestMovement(left.movement, right.movement) ||
+          left.mover.keyword.localeCompare(right.mover.keyword),
       )
-      .slice(0, MOVER_LIMIT);
+      .slice(0, MOVER_LIMIT)
+      .map((row) => row.mover);
   const winners = movers(1);
   const losers = movers(-1);
 

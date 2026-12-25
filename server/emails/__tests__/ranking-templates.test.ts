@@ -11,6 +11,12 @@ import {
   rankingSummarySubject,
   type RankingSummaryProps,
 } from "#server/emails/templates/rankingSummary";
+import { summarizeWeek } from "#server/services/notifications/summary-rules";
+import {
+  SCENARIO_DEPTH,
+  SCENARIO_EXPECTED,
+  SCENARIO_KEYWORDS,
+} from "~~/shared/utils/__fixtures__/rank-movement-scenario";
 
 /**
  * These two templates hand-write far more markup than the transactional ones
@@ -90,6 +96,62 @@ const summaryProps: RankingSummaryProps = {
 };
 
 describe("rankingSummary", () => {
+  /* RANKH-148: the scenario every reader shares, a week apart. */
+  const scenarioSerp = summarizeWeek(
+    SCENARIO_KEYWORDS.map((entry) => ({
+      keyword: entry.keyword,
+      position: entry.after,
+      previousPosition: entry.before,
+      change:
+        entry.before !== null && entry.after !== null
+          ? entry.before - entry.after
+          : null,
+      searchVolume: 1000,
+      measuredCurrent: true,
+      measuredPrevious: true,
+      depth: SCENARIO_DEPTH,
+      previousDepth: SCENARIO_DEPTH,
+    })),
+  );
+
+  it("lists keywords that left or entered the list among the losses and gains", () => {
+    expect(scenarioSerp.losers.map((row) => row.keyword)).toEqual(
+      SCENARIO_EXPECTED.losers,
+    );
+    expect(scenarioSerp.winners.map((row) => row.keyword)).toEqual(
+      SCENARIO_EXPECTED.winners,
+    );
+    /* No made-up difference. */
+    expect(scenarioSerp.losers[0]).toMatchObject({
+      change: null,
+      movement: { kind: "left", from: 4, depth: 30 },
+    });
+    /* "Top 10 verlassen" is counted as before. */
+    expect(scenarioSerp.leftTop10).toBe(2);
+  });
+
+  it.each([
+    ["de", "herausgefallen", "neu", "Größte Verluste"],
+    ["en", "dropped out", "new", "Biggest losses"],
+  ] as const)(
+    "writes a keyword that left or entered the list with a word and 30+ (%s)",
+    async (locale, left, entered, losses) => {
+      const html = await render(
+        rankingSummary({ ...summaryProps, locale, serp: scenarioSerp }),
+      );
+      const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
+      expect(text).toContain(`zahnarzt jena ${left} 30+`);
+      expect(text).toContain(`zahnarzt erfurt ${left} 30+`);
+      expect(text).toContain(`zahnarzt gera ${entered} 4`);
+      expect(text).toContain("zahnarzt weimar −20 25");
+      const after = text.slice(text.indexOf(losses));
+      const order = SCENARIO_EXPECTED.losers.map((name) => after.indexOf(name));
+      expect(order.every((index) => index >= 0)).toBe(true);
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+    },
+  );
+
   it("compiles to valid email HTML", async () => {
     const html = await render(
       rankingSummary({ ...summaryProps, locale: "de" }),

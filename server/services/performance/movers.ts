@@ -8,6 +8,11 @@ import { requireProjectAccess } from "#server/services/projects/access";
 import { withDbRetry } from "#server/utils/db-retry";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import type { MoverRow, MoverSource } from "#shared/types/movers";
+import {
+  byLargestMovement,
+  keywordMovement,
+  movedUp,
+} from "#shared/utils/rank-movement";
 
 export type { MoverRow, MoverSource };
 
@@ -119,24 +124,30 @@ export async function getProjectMovers(
   }
 
   /* ── SERP: biggest rank movements ────────────────────────────────────── */
-  const byRankSwing = [...trackedKeywords]
-    .filter(
-      (keyword) => typeof keyword.change === "number" && keyword.change !== 0,
-    )
-    .sort((a, b) => Math.abs(b.change ?? 0) - Math.abs(a.change ?? 0))
-    .slice(0, TOP_PER_SOURCE);
+  /* The SERP overview's rule (RANKH-148): leaving or entering the list
+     counts, the biggest of each direction first. */
+  const serpMoved = trackedKeywords.flatMap((keyword) => {
+    const movement = keywordMovement(keyword);
+    return movement ? [{ keyword, movement }] : [];
+  });
+  const byRankSwing = [true, false].flatMap((up) =>
+    serpMoved
+      .filter((row) => movedUp(row.movement) === up)
+      .sort((a, b) => byLargestMovement(a.movement, b.movement))
+      .slice(0, TOP_PER_SOURCE),
+  );
 
-  for (const keyword of byRankSwing) {
-    const change = keyword.change ?? 0;
+  for (const { keyword, movement } of byRankSwing) {
     movers.push({
       key: `serp-${keyword.id}`,
       source: "serp",
       label: keyword.keyword,
-      delta: change,
+      delta: movement.kind === "moved" ? movement.from - movement.to : null,
+      movement,
       unit: "Plätze",
       current: keyword.position === null ? "—" : `Pos. ${keyword.position}`,
-      before: keyword.previousPosition,
-      after: keyword.position,
+      before: movement.kind === "entered" ? null : movement.from,
+      after: movement.kind === "left" ? null : movement.to,
       path: `/serp-tracking/rankings/${encodeURIComponent(keyword.id)}`,
     });
   }
@@ -190,7 +201,7 @@ export async function getProjectMovers(
   movers.push(
     ...lcpSwings
       // Regressions (LCP went up) first — that's what needs attention.
-      .sort((a, b) => b.delta - a.delta)
+      .sort((a, b) => (b.delta ?? 0) - (a.delta ?? 0))
       .slice(0, TOP_PER_SOURCE),
   );
 

@@ -14,6 +14,7 @@ import {
   isPositionKnown,
   type ListCoverage,
 } from "~~/shared/utils/serp-coverage";
+import { rankMovement, rankSide } from "~~/shared/utils/rank-movement";
 import { loadCoverage } from "./coverage";
 import {
   completeOwnPositions,
@@ -285,6 +286,10 @@ export async function buildTrackedKeywordDtos(
       positionUnknown,
       checkedDepth: ranking.current?.coverage.checkedDepth ?? null,
       change,
+      movement: rankMovement(
+        ranking.previous && rankSide(previousRank, ranking.previous.coverage),
+        ranking.current && rankSide(currentRank, ranking.current.coverage),
+      ),
       measuredOn: ranking.current?.date ?? null,
       features: ranking.current ? toFeatures(ranking.current.features) : [],
       searchVolume: volume?.searchVolume ?? null,

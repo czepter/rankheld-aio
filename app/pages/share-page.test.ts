@@ -20,6 +20,12 @@ import * as unknownRank from "../utils/unknown-rank";
 import * as detailFormat from "~~/shared/utils/detail-format";
 import * as localeTag from "~~/shared/utils/locale-tag";
 import * as rhDelta from "~~/shared/utils/rh-delta";
+import * as rankMovement from "~~/shared/utils/rank-movement";
+import {
+  SCENARIO_EXPECTED,
+  SCENARIO_KEYWORDS,
+  scenarioMovement,
+} from "~~/shared/utils/__fixtures__/rank-movement-scenario";
 
 import { SHARE_AREAS } from "~~/shared/types/share";
 import * as shareTypes from "~~/shared/types/share";
@@ -280,6 +286,7 @@ async function setup(
     "~/utils/serp-headline": serpHeadline,
     "~/utils/kpi-select": kpiSelect,
     "~~/shared/utils/rh-delta": rhDelta,
+    "~~/shared/utils/rank-movement": rankMovement,
     "~~/shared/utils/locale-tag": localeTag,
     "~~/shared/utils/detail-format": detailFormat,
     "@vueuse/core": vueuse,
@@ -877,6 +884,77 @@ describe("/s/[token]", () => {
     const english = await render(overview, { locale: "en" });
     expect(english.text).toContain("As of 22/12/2026");
     expect(english.text).toContain("As of 19/12/2026–23/12/2026");
+  });
+
+  /* RANKH-148: the scenario every reader shares, as the server sends it. */
+  const scenarioMovers = (up: boolean) =>
+    SCENARIO_KEYWORDS.flatMap((entry) => {
+      const movement = scenarioMovement(entry);
+      if (!movement || rankMovement.movedUp(movement) !== up) return [];
+      return [{ entry, movement }];
+    })
+      .sort((a, b) => rankMovement.byLargestMovement(a.movement, b.movement))
+      .map(({ entry, movement }) => ({
+        keyword: entry.keyword,
+        position: entry.after,
+        change: movement.kind === "moved" ? movement.from - movement.to : null,
+        crossed:
+          movement.kind === "moved"
+            ? null
+            : { kind: movement.kind, depth: movement.depth },
+        measuredOn: "2026-12-24",
+      }));
+  const scenarioOverview: SharePayload = {
+    ...overview,
+    view: "serp_overview",
+    data: {
+      ...overviewData,
+      measurementDepth: 30,
+      winners: scenarioMovers(true),
+      losers: scenarioMovers(false),
+      winnersAsOf: { from: "2026-12-24", to: "2026-12-24" },
+      losersAsOf: { from: "2026-12-24", to: "2026-12-24" },
+    },
+  };
+
+  it.each([
+    [
+      "de",
+      "Verlierer Stand 24.12.2026",
+      "zahnarzt jena 30+ herausgefallen Aus den Top 30 gefallen",
+      "zahnarzt weimar 25 −20",
+      "zahnarzt gera 4 neu Neu in den Top 30",
+      "Keine Veränderungen",
+    ],
+    [
+      "en",
+      "As of 24/12/2026",
+      "zahnarzt jena 30+ dropped out Dropped out of the top 30",
+      "zahnarzt weimar 25 −20",
+      "zahnarzt gera 4 new New in the top 30",
+      "No changes",
+    ],
+  ] as const)(
+    "lists keywords that left or entered the list as losers and winners (%s)",
+    async (locale, asOf, left, moved, entered, none) => {
+      const page = await render(scenarioOverview, { locale });
+
+      expect(page.text).toContain(asOf);
+      expect(page.text).toContain(left);
+      expect(page.text).toContain(moved);
+      expect(page.text).toContain(entered);
+      expect(page.text).not.toContain(none);
+      const order = SCENARIO_EXPECTED.losers.map((name) =>
+        page.text.indexOf(name),
+      );
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+    },
+  );
+
+  it("still loads a payload stored before RANKH-148, without `crossed`", async () => {
+    const page = await render(overview);
+    expect(page.text).toContain("passbilder jena — −5");
+    expect(page.text).toContain("fotograf jena 6 +8");
   });
 
   // RANKH-144: tiles, positions and competitors each name their day.

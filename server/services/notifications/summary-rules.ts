@@ -3,6 +3,13 @@ import type {
   SummarySerp,
 } from "#server/emails/templates/rankingSummary";
 import { subtractDaysIso } from "#server/utils/date-window";
+import {
+  byLargestMovement,
+  movedUp,
+  movementPlaces,
+  rankMovement,
+  type RankMovement,
+} from "#shared/utils/rank-movement";
 
 // No repository imports here on purpose — see ./alert-rules.ts for why.
 
@@ -37,6 +44,10 @@ export type KeywordWeek = SummaryKeywordRow & {
    * earlier measurement. Without it, `measuredCurrent` says so.
    */
   standsCurrent?: boolean;
+  /** How deep the reported week's closing list was checked; null when not recorded. */
+  depth?: number | null;
+  /** How deep the previous week's closing list was checked. */
+  previousDepth?: number | null;
 };
 
 /** Both weeks were measured, so a difference between them is a real move. */
@@ -86,11 +97,29 @@ export function isoWeekNumber(iso: string): number {
   );
 }
 
+/**
+ * The week's movement by the app's rule (RANKH-148): only between two measured
+ * weeks, and leaving or entering the list counts. Both closing days are
+ * complete (`loadSummaryWeeks` keeps no other), so both places are known.
+ */
+const movementOf = (k: KeywordWeek): RankMovement | null =>
+  comparable(k)
+    ? rankMovement(
+        {
+          rank: k.previousPosition,
+          known: true,
+          depth: k.previousDepth ?? null,
+        },
+        { rank: k.position, known: true, depth: k.depth ?? null },
+      )
+    : null;
+
 const toRow = (k: KeywordWeek): SummaryKeywordRow => ({
   keyword: k.keyword,
   position: k.position,
   previousPosition: k.previousPosition,
   change: comparable(k) ? k.change : null,
+  movement: movementOf(k),
   searchVolume: k.searchVolume,
 });
 
@@ -98,6 +127,8 @@ const toRow = (k: KeywordWeek): SummaryKeywordRow => ({
 const toStandingRow = (k: KeywordWeek): SummaryKeywordRow => ({
   ...toRow(k),
   position: standing(k),
+  /* The top rankings keep their plain change. */
+  movement: null,
 });
 
 /**
@@ -141,7 +172,17 @@ export function summarizeWeek(
   const comparableWeeks = complete.current && complete.previous;
   const standingRows = complete.current ? rows : [];
   const both = rows.filter(comparable);
-  const moved = both.filter((r) => r.change !== null);
+  const moved = both.flatMap((row) => {
+    const movement = movementOf(row);
+    return movement ? [{ row, movement }] : [];
+  });
+  /** The biggest movements in one direction, as the app lists them. */
+  const movers = (up: boolean) =>
+    moved
+      .filter((entry) => movedUp(entry.movement) === up)
+      .sort((a, b) => byLargestMovement(a.movement, b.movement))
+      .slice(0, ROWS_PER_TABLE)
+      .map((entry) => toRow(entry.row));
   const inTop = (v: number | null, limit: number) => v !== null && v <= limit;
 
   const enteredTop10 = both.filter(
@@ -155,7 +196,7 @@ export function summarizeWeek(
   ).length;
 
   const biggestMove = moved.reduce(
-    (max, r) => Math.max(max, Math.abs(r.change ?? 0)),
+    (max, entry) => Math.max(max, Math.abs(movementPlaces(entry.movement))),
     0,
   );
 
@@ -175,16 +216,8 @@ export function summarizeWeek(
         both.filter((r) => inTop(r.previousPosition, 10)).length
       : null,
     topRankings: pickTopRankings(standingRows).map(toStandingRow),
-    winners: moved
-      .filter((r) => (r.change ?? 0) > 0)
-      .sort((a, b) => (b.change ?? 0) - (a.change ?? 0))
-      .slice(0, ROWS_PER_TABLE)
-      .map(toRow),
-    losers: moved
-      .filter((r) => (r.change ?? 0) < 0)
-      .sort((a, b) => (a.change ?? 0) - (b.change ?? 0))
-      .slice(0, ROWS_PER_TABLE)
-      .map(toRow),
+    winners: movers(true),
+    losers: movers(false),
     enteredTop10,
     enteredTop3,
     leftTop10,
