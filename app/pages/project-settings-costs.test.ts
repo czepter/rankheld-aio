@@ -214,8 +214,36 @@ describe("project cost page", () => {
     });
 
     expect(page.text()).toContain(germanT("cost.limit.accountReachedTitle"));
-    expect(page.text()).toContain(germanT("cost.limit.accountHelp"));
     expect(page.text()).not.toContain(germanT("cost.project.reached"));
+  });
+
+  /* RANKH-133 (13): used up and never ending by waiting: the way out is a
+     higher limit, not fewer keywords. */
+  it("says whom to ask, not to pause keywords, for a reached cap without an end", async () => {
+    const page = await open({
+      spend: {
+        ...SPEND,
+        state: "reached",
+        scope: "account_month",
+        limitEndsOn: null,
+        accountTooSmall: false,
+      },
+    });
+
+    expect(page.text()).toContain(germanT("cost.limit.accountReachedTitle"));
+    expect(page.has((props) => "data-ask-admin" in props)).toBe(true);
+    expect(page.text()).not.toContain(germanT("cost.limit.accountHelp"));
+  });
+
+  it("keeps the advice to pause while rankings are planned full", async () => {
+    const page = await open({
+      spend: { ...SPEND, accountFreeUsedUp: { resumesOn: null } },
+    });
+
+    expect(page.has((props) => "data-account-note" in props)).toBe(true);
+    expect(page.text()).toContain(germanT("cost.limit.accountTitle"));
+    expect(page.text()).toContain(germanT("cost.limit.accountHelp"));
+    expect(page.has((props) => "data-ask-admin" in props)).toBe(false);
   });
 
   it("does not call a cap of 0 $ with nothing spent used up", async () => {

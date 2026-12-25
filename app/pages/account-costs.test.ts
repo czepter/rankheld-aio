@@ -68,6 +68,8 @@ async function open(
   data: AccountCostOverview | null,
   error?: Error,
   locale: "de" | "en" = "de",
+  /** Render the real line above the table instead of leaving it unresolved. */
+  withLine = false,
 ) {
   const i18n = () => ({ t: localeT(locale), locale: vue.ref(locale) });
   vi.stubGlobal("useI18n", i18n);
@@ -88,6 +90,13 @@ async function open(
     },
     render: true,
   });
+  const line = withLine
+    ? await loadSfc("app/components/app/AccountSpendLine.vue", {
+        modules: { "~~/shared/utils/money": money },
+        globals: { computed: sfcVue.computed, useI18n: i18n, useMoney },
+        render: true,
+      })
+    : null;
   /* The page awaits its data, so it needs a suspense boundary. */
   const root = mount(
     {
@@ -100,6 +109,7 @@ async function open(
     (app) => {
       uiKit(app);
       app.config.globalProperties.$t = localeT(locale) as never;
+      if (line) app.component("AppAccountSpendLine", line);
       app.component("AppAiVisibilityLimitHelp", {
         render: () => sfcVue.h("p", { "data-ask-admin": "" }, "ask the admin"),
       } as Component);
@@ -227,6 +237,7 @@ describe("account cost page", () => {
           freeUsd: 5,
           freeUsedUp: false,
           resumesOn: null,
+          tooSmall: false,
         },
       }),
     );
@@ -252,8 +263,50 @@ describe("account cost page", () => {
     );
 
     expect(page.text()).toContain(germanT("cost.limit.accountReachedTitle"));
-    expect(page.text()).toContain(germanT("cost.limit.accountHelp"));
     expect(page.text()).not.toContain("Das Limit von");
+  });
+
+  /* RANKH-133 (13): used up, no end by waiting: the way out is a higher limit,
+     so the notice says whom to ask, not to pause keywords. */
+  it("says whom to ask, not to pause keywords, for a reached cap without an end", async () => {
+    const page = await open(
+      overview({
+        projects: [
+          project({
+            reached: true,
+            reachedScope: "account_month",
+            accountTooSmall: false,
+            endsOn: null,
+          }),
+        ],
+      }),
+    );
+
+    expect(page.text()).toContain(germanT("cost.limit.accountReachedTitle"));
+    expect(
+      findAll(page.root, (node) => "data-ask-admin" in node.props),
+    ).toHaveLength(1);
+    expect(page.text()).not.toContain(germanT("cost.limit.accountHelp"));
+  });
+
+  it("does not ask an admin when a new month ends the limit", async () => {
+    const page = await open(
+      overview({
+        projects: [
+          project({
+            reached: true,
+            reachedScope: "account_month",
+            accountTooSmall: false,
+            endsOn: "2027-01-01",
+          }),
+        ],
+      }),
+    );
+
+    expect(page.text()).toContain("01.01.2027");
+    expect(
+      findAll(page.root, (node) => "data-ask-admin" in node.props),
+    ).toHaveLength(0);
   });
 
   it("does not call a cap of 0 $ with nothing spent used up", async () => {
@@ -288,6 +341,7 @@ describe("account cost page", () => {
       freeUsd: null,
       freeUsedUp: false,
       resumesOn: null,
+      tooSmall: false,
     };
     const none = {
       limitSource: "none" as const,
@@ -327,7 +381,13 @@ describe("account cost page", () => {
     it("marks it reached once the account limit is used up", async () => {
       const page = await open(
         overview({
-          accountSpend: { ...cap, limitUsd: 0, spentUsd: 0, freeUsedUp: true },
+          accountSpend: {
+            ...cap,
+            limitUsd: 0,
+            spentUsd: 0,
+            freeUsedUp: true,
+            tooSmall: true,
+          },
           projects: [
             project({
               ...none,
@@ -477,4 +537,116 @@ describe("the account limit hint in the limit column", () => {
       );
     },
   );
+});
+
+/* RANKH-133 (11b): the line above the table and the notice under it name the
+   same reason. */
+describe("account cap line and notice", () => {
+  const line = (page: Awaited<ReturnType<typeof open>>) =>
+    textOf(findAll(page.root, (node) => "aria-live" in node.props)[0]!).replace(
+      /\s/g,
+      " ",
+    );
+  const cap = (
+    changes: Partial<AccountCostOverview["accountSpend"] & object>,
+  ) => ({
+    limitUsd: 0,
+    spentUsd: 0,
+    plannedUsd: 0,
+    freeUsd: 0,
+    freeUsedUp: true,
+    resumesOn: null,
+    tooSmall: true,
+    ...changes,
+  });
+  const reachedProject = (changes: Partial<AccountProjectCost["month"]>) =>
+    project({
+      limitSource: "none",
+      limitUsd: null,
+      freeLimit: "account",
+      reached: true,
+      reachedScope: "account_month",
+      endsOn: null,
+      ...changes,
+    });
+
+  it.each([
+    ["de", "0,00 $ von 0,00 $", "Das Ausgabenlimit reicht nicht."],
+    ["en", "$0.00 of $0.00", "The spend limit is too low."],
+  ] as const)(
+    "%s: a cap of 0 $ with nothing used says it is too low above and below, never planned or pause",
+    async (locale, used, reason) => {
+      const page = await open(
+        overview({
+          accountSpend: cap({}),
+          projects: [reachedProject({ accountTooSmall: true })],
+        }),
+        undefined,
+        locale,
+        true,
+      );
+
+      expect(line(page)).toContain(used);
+      expect(line(page)).toContain(reason);
+      expect(page.text().split(reason)).toHaveLength(3);
+      expect(page.text()).not.toMatch(
+        /verplant|fully planned|Pausiere|Pause keywords|verbraucht|used up/,
+      );
+    },
+  );
+
+  it("a cap of 0 $ with 0.50 $ used says used up above and below", async () => {
+    const page = await open(
+      overview({
+        accountSpend: cap({ spentUsd: 0.5, tooSmall: true }),
+        projects: [reachedProject({ accountTooSmall: false })],
+      }),
+      undefined,
+      "de",
+      true,
+    );
+
+    const used = "Das Monatsbudget des Kontos ist verbraucht.";
+    expect(line(page)).toContain(used);
+    expect(page.text().split(used)).toHaveLength(3);
+    expect(page.text()).not.toMatch(/verplant|Pausiere|reicht nicht/);
+  });
+
+  it("with hidden amounts the line gives the same reason", async () => {
+    const page = await open(
+      overview({
+        amountsVisible: false,
+        accountSpend: cap({ plannedUsd: null, freeUsd: null }),
+        projects: [reachedProject({ accountTooSmall: true, spentUsd: null })],
+      }),
+      undefined,
+      "de",
+      true,
+    );
+
+    expect(line(page)).toContain("Das Ausgabenlimit reicht nicht.");
+    expect(page.text()).not.toMatch(/verplant|Pausiere/);
+  });
+
+  it("keeps the advice to pause where pausing helps: the planned rankings fill the cap", async () => {
+    const page = await open(
+      overview({
+        accountSpend: cap({
+          limitUsd: 5,
+          spentUsd: 1,
+          plannedUsd: 4,
+          freeUsd: 0,
+          tooSmall: false,
+        }),
+        projects: [],
+      }),
+      undefined,
+      "de",
+      true,
+    );
+
+    expect(line(page)).toContain("4,00 $ für geplante Rankings vorgemerkt");
+    expect(line(page)).toContain("Pausiere Keywords");
+    expect(line(page)).not.toContain("reicht nicht");
+  });
 });

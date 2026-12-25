@@ -12,6 +12,15 @@ const { usd } = useMoney();
 const text = computed(() => {
   const spend = props.spend;
   if (!spend) return null;
+  /* A cap below the cheapest task is not "planned": the notice under the
+     table gives the same reason, and pausing keywords would free nothing. */
+  const reason = spend.tooSmall
+    ? t(
+        spend.spentUsd > 0
+          ? "cost.limit.accountReachedTitle"
+          : "cost.limit.tooSmallTitle",
+      )
+    : null;
   const resume = !spend.freeUsedUp
     ? null
     : spend.resumesOn
@@ -22,6 +31,7 @@ const text = computed(() => {
   const amounts = { spent: usd(spend.spentUsd), limit: usd(spend.limitUsd) };
   if (spend.plannedUsd === null || spend.freeUsd === null) {
     const state = t("account.costs.accountSpendHidden", amounts);
+    if (reason) return `${state}. ${reason}`;
     return resume
       ? `${state}. ${t("cost.limit.accountTitle")} ${resume}`
       : state;
@@ -31,6 +41,7 @@ const text = computed(() => {
     planned: usd(spend.plannedUsd),
     free: usd(spend.freeUsd),
   });
+  if (reason) return `${state}. ${reason}`;
   return resume ? `${state}. ${resume}` : state;
 });
 </script>

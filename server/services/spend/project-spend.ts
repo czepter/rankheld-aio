@@ -132,14 +132,29 @@ export function accountCapTooSmall(
   spentCounts: boolean,
 ): boolean {
   if (scope !== "account_month" || account === null) return false;
-  const stopsEmptyMonth = !fits(
+  return (
+    capStopsEmptyMonth(account.limitUsd, depth, settings) &&
+    (!spentCounts || account.spentUsd <= EPSILON)
+  );
+}
+
+/**
+ * Not even the cheapest task fits a month of this cap with nothing spent: it
+ * is smaller than the work, so neither waiting for a new month nor pausing
+ * keywords frees anything. Only a higher cap does.
+ */
+export function capStopsEmptyMonth(
+  limitUsd: number,
+  depth: number,
+  settings: SpendSettings,
+): boolean {
+  return !fits(
     0,
     smallestTaskUsd(depth),
-    account.limitUsd,
+    limitUsd,
     "scheduled",
     settings.adhocCeilingPercent,
   );
-  return stopsEmptyMonth && (!spentCounts || account.spentUsd <= EPSILON);
 }
 
 /** A limit of a project's own owner, as opposed to the instance's. */

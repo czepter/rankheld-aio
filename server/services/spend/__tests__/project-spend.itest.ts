@@ -644,6 +644,64 @@ describeIntegration("an account cap too small for any task", () => {
     });
   });
 
+  /* RANKH-133: the table the screens are built on. The two facts a screen reads
+     are `accountTooSmall` and `limitEndsOn`; a member's facts never carry the
+     owner's amount or use beyond what the refusal itself says. */
+  it.each([
+    {
+      row: "limit 0 $, nothing used",
+      cap: 0,
+      spent: 0,
+      owner: { accountTooSmall: true, limitEndsOn: null },
+      member: { accountTooSmall: true, limitEndsOn: null },
+    },
+    {
+      row: "limit 0 $, 0.50 $ used",
+      cap: 0,
+      spent: 0.5,
+      owner: { accountTooSmall: false, limitEndsOn: null },
+      member: { accountTooSmall: true, limitEndsOn: null },
+    },
+    {
+      row: "limit 1 $, 1 $ used",
+      cap: 1,
+      spent: 1,
+      owner: { accountTooSmall: false, limitEndsOn: "2027-01-01" },
+      member: { accountTooSmall: false, limitEndsOn: "2027-01-01" },
+    },
+  ])("table: $row", async ({ cap, spent, owner, member }) => {
+    await withCleanDb(async () => {
+      const set = await arrange(cap, spent);
+      const ownerView = await getProjectSpend(
+        set.owner.id,
+        set.project.cuid,
+        NOW,
+      );
+      const memberView = await getProjectSpend(
+        set.member.id,
+        set.project.cuid,
+        NOW,
+      );
+
+      expect(ownerView).toMatchObject({
+        state: "reached",
+        scope: "account_month",
+        ...owner,
+      });
+      expect(memberView).toMatchObject({
+        state: "reached",
+        scope: "account_month",
+        ...member,
+      });
+      /* Nothing in the member's view gives the owner's cap or use away. */
+      expect(memberView.monthFreeUsd).toBeNull();
+      expect(memberView.freeLimit).not.toBe("account");
+      expect(Object.keys(memberView).sort()).toEqual(
+        Object.keys(ownerView).sort(),
+      );
+    });
+  });
+
   it("gives a member the same answer whether or not the owner spent anything", async () => {
     await withCleanDb(async () => {
       const unused = await arrange(0);

@@ -3,6 +3,8 @@
 import { vi } from "vitest";
 import * as vue from "vue";
 
+import * as accountLimit from "../utils/account-limit";
+import * as gscPeriod from "../utils/gsc-period";
 import * as researchKeywords from "../utils/research-keywords";
 import * as researchUi from "../utils/research-ui";
 import * as savedList from "../utils/saved-keywords-list";
@@ -12,6 +14,9 @@ import * as serpFrequency from "../../shared/utils/serp-fetch-frequency";
 import * as savedShared from "../../shared/utils/saved-keywords";
 import * as researchTypes from "../../shared/types/keyword-research";
 import { useMoney } from "../composables/useMoney";
+import * as priceFacts from "../composables/usePriceFacts";
+import * as researchHistory from "../composables/useResearchHistory";
+import * as researchMarket from "../composables/useResearchMarket";
 import { usePaidAction } from "../composables/usePaidAction";
 import { useSerpPreviewRun } from "../composables/useSerpPreviewRun";
 import { germanT } from "./locale-t";
@@ -31,7 +36,7 @@ export type Answer = (call: Call) => unknown;
 export const PROJECT = "p";
 export const BASE = `/api/projects/${PROJECT}`;
 
-const SPEND = {
+export const SPEND = {
   state: "ok",
   scope: null,
   month: "2026-12",
@@ -87,10 +92,16 @@ export async function mountPage(
   {
     query = {},
     props = {},
+    spend = {},
+    admin = false,
   }: {
     query?: Record<string, string>;
     /** For a dialog mounted on its own. */
     props?: Record<string, unknown>;
+    /** Changes to what the project's spend route answers. */
+    spend?: Record<string, unknown>;
+    /** An admin gets the button to change a limit, everyone else the sentence. */
+    admin?: boolean;
   } = {},
 ) {
   const calls: Call[] = [];
@@ -101,7 +112,7 @@ export async function mountPage(
       url: string,
       options: { method?: string; body?: unknown; query?: unknown } = {},
     ) => {
-      if (url === `${BASE}/spend`) return SPEND;
+      if (url === `${BASE}/spend`) return { ...SPEND, ...spend };
       const call = { url, method: options.method ?? "GET", body: options.body };
       calls.push(call);
       return answer(call);
@@ -144,9 +155,10 @@ export async function mountPage(
     useI18n: i18n,
     useLocalePath: () => (to: string) => to,
     useRequestHeaders: () => ({}),
-    useAuth: () => ({ isAdmin: vue.ref(false) }),
+    useAuth: () => ({ isAdmin: vue.ref(admin) }),
     useAsyncData,
     useMoney,
+    accountLimitText: accountLimit.accountLimitText,
     useAccountTracking: () => ({ data: vue.ref(null) }),
     useMarketNames: () => ({
       place: (code: number) => `Ort ${code}`,
@@ -165,9 +177,23 @@ export async function mountPage(
     globals,
     render: true,
   });
+  const help = await loadSfc("app/components/app/AiVisibilityLimitHelp.vue", {
+    globals,
+    render: true,
+  });
+  const notice = await loadSfc("app/components/research/Notice.vue", {
+    globals,
+    render: true,
+  });
   const page = await loadSfc(path, {
     modules: {
       "~/components/app/PaidActionConfirm.vue": { default: bar },
+      "~/composables/useMoney": { useMoney },
+      "~/composables/usePriceFacts": priceFacts,
+      "~/composables/useResearchHistory": researchHistory,
+      "~/composables/useResearchMarket": researchMarket,
+      "~/utils/gsc-period": gscPeriod,
+      "~/utils/account-limit": accountLimit,
       "~/composables/usePaidAction": { usePaidAction },
       /* Teams switched off: everything is allowed. */
       "~/composables/useProjectCapabilities": {
@@ -204,6 +230,8 @@ export async function mountPage(
       for (const [name, stub] of Object.entries(STUBS)) {
         app.component(name, stub as never);
       }
+      app.component("AppAiVisibilityLimitHelp", help as never);
+      app.component("ResearchNotice", notice as never);
     },
   );
   await settle();
