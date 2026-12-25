@@ -51,7 +51,7 @@ const queries = (
   lastSyncAt: null,
   weights: { demand: 0.5, value: 0.3, reach: 0.2 },
   valueBasis: "key_events",
-  analytics: { status: "ok", configured: true },
+  analytics: { status: "ok", configured: true, canConnect: true },
   ...overrides,
 });
 
@@ -92,7 +92,7 @@ describe("Striking Distance, Suchanfragen", () => {
 
   it("offers to connect Analytics where it is missing", async () => {
     const data = queries({
-      analytics: { status: "missing", configured: true },
+      analytics: { status: "missing", configured: true, canConnect: true },
     });
     data.rows[0]!.valueMissingReason = "analytics_not_connected";
     data.rows[0]!.value = {
@@ -113,7 +113,9 @@ describe("Striking Distance, Suchanfragen", () => {
 
   it("asks for a new connection above a list that stays", async () => {
     const html = await renderQueries(
-      queries({ analytics: { status: "reauth", configured: true } }),
+      queries({
+        analytics: { status: "reauth", configured: true, canConnect: true },
+      }),
     );
 
     expect(html).toContain("Analytics muss neu verbunden werden.");
@@ -187,7 +189,7 @@ const pages = (
   },
   computedAt: "2026-12-10T05:52:00Z",
   weights: { demand: 0.5, value: 0.3, reach: 0.2 },
-  analytics: { status: "ok", configured: true },
+  analytics: { status: "ok", configured: true, canConnect: true },
   ...overrides,
 });
 
@@ -229,7 +231,7 @@ describe("Striking Distance, Seiten", () => {
         rows: [],
         total: 0,
         computedAt: null,
-        analytics: { status: "missing", configured: true },
+        analytics: { status: "missing", configured: true, canConnect: true },
       }),
     );
 
@@ -254,6 +256,46 @@ describe("Striking Distance, Seiten", () => {
     expect(await renderPages(null, "error")).toContain(
       "Die Liste ist gerade nicht erreichbar.",
     );
+  });
+});
+
+describe("Striking Distance for a user who may not connect", () => {
+  const closed = (status: "ok" | "missing" | "reauth") =>
+    queries({ analytics: { status, configured: true, canConnect: false } });
+
+  it("offers no connect link and no reconnect button", async () => {
+    const missing = await renderQueries(closed("missing"));
+    expect(missing).not.toContain("Analytics verbinden");
+    expect(missing).not.toContain("settings/analytics");
+
+    const expired = await renderQueries(closed("reauth"));
+    expect(expired).toContain("Der Analytics-Zugriff ist abgelaufen.");
+    expect(expired).not.toContain("neu verbunden");
+    expect(expired).not.toContain("settings/analytics");
+  });
+
+  it("offers no Analytics prompt in the pages list", async () => {
+    for (const status of ["missing", "reauth"] as const) {
+      const html = await renderPages(
+        pages({
+          rows: [],
+          total: 0,
+          computedAt: null,
+          analytics: { status, configured: true, canConnect: false },
+        }),
+      );
+      expect(html).not.toContain("settings/analytics");
+    }
+  });
+
+  it("shows the pages tab only with a connected source", () => {
+    expect(source).toContain(
+      'route.query.tab === "seiten" && hasPagesTab.value',
+    );
+    expect(source).toContain(
+      "analytics.canConnect.value || analytics.connected.value",
+    );
+    expect(source).toContain("...(hasPagesTab.value");
   });
 });
 
@@ -699,7 +741,7 @@ const serpData = (over: Record<string, unknown> = {}) => ({
   lastMeasuredAt: "2026-12-10T05:52:00Z",
   weights: { demand: 0.7, value: 0, reach: 0.3 },
   valueBasis: null,
-  analytics: { status: "missing", configured: false },
+  analytics: { status: "missing", configured: false, canConnect: true },
   ...over,
 });
 

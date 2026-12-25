@@ -89,6 +89,13 @@ describe("CompetitorTrendChart", () => {
     expect(source).toContain("serp.competitors.chart.noMeasurements");
   });
 
+  it("calls measured days that are all gaps unknown, not unmeasured", () => {
+    // RANKH-144: a one-day period whose own position is unknown has points,
+    // all of them gaps; the ranking beside it says "unknown" too.
+    expect(source).toContain("onlyGaps");
+    expect(source).toContain("serp.keywordsPage.rank.unknown");
+  });
+
   it("uses i18n for all copy", () => {
     expect(source).toMatch(/\$t\(|t\(/);
   });

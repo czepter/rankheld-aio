@@ -13,10 +13,12 @@ import {
 
 import { db } from "#server/db";
 import {
+  accountQuotas,
   projects,
   serpKeywords,
   trackedKeywords,
 } from "#server/db/schema.postgres";
+import { viewerSerpDepth } from "#server/repositories/account-quota.repo";
 import { subtractDaysIso } from "#server/utils/date-window";
 
 export type TrackedKeywordRow = typeof trackedKeywords.$inferSelect;
@@ -137,6 +139,37 @@ export async function listByProjectIds(
     .select()
     .from(trackedKeywords)
     .where(inArray(trackedKeywords.projectId, [...projectIds]));
+}
+
+/** A tracked keyword by its internal id, whichever project it belongs to. */
+export async function findById(id: number): Promise<TrackedKeywordRow | null> {
+  const rows = await db
+    .select()
+    .from(trackedKeywords)
+    .where(eq(trackedKeywords.id, id))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+/** Every tracking of every project a person owns: what their quota is made of. */
+export async function listQuotaRowsByOwner(userId: string): Promise<
+  {
+    projectId: number;
+    cuid: string;
+    active: boolean;
+    fetchFrequency: string;
+  }[]
+> {
+  return db
+    .select({
+      projectId: trackedKeywords.projectId,
+      cuid: trackedKeywords.cuid,
+      active: trackedKeywords.active,
+      fetchFrequency: trackedKeywords.fetchFrequency,
+    })
+    .from(trackedKeywords)
+    .innerJoin(projects, eq(trackedKeywords.projectId, projects.id))
+    .where(eq(projects.userId, userId));
 }
 
 /** Every tracked keyword for a project, newest first. Consumed by `buildTrackedKeywordDtos` (the listing and the ranking-alert run). */
@@ -351,14 +384,16 @@ export async function listProjectIdsBySerpKeywordId(
  */
 export async function listActiveTrackersBySerpKeywordIds(
   serpKeywordIds: number[],
-): Promise<{ serpKeywordId: number; projectId: number }[]> {
+): Promise<{ serpKeywordId: number; projectId: number; ownerId: string }[]> {
   if (serpKeywordIds.length === 0) return [];
   return db
     .selectDistinct({
       serpKeywordId: trackedKeywords.serpKeywordId,
       projectId: trackedKeywords.projectId,
+      ownerId: projects.userId,
     })
     .from(trackedKeywords)
+    .innerJoin(projects, eq(trackedKeywords.projectId, projects.id))
     .where(
       and(
         inArray(trackedKeywords.serpKeywordId, serpKeywordIds),
@@ -374,21 +409,66 @@ export async function listActiveTrackersBySerpKeywordIds(
 export async function listActiveTrackersByKeywordUnit(
   unit: { locationCode: number; languageCode: string },
   normalizedKeywords: string[],
-): Promise<{ normalizedKeyword: string; projectId: number }[]> {
+): Promise<
+  { normalizedKeyword: string; projectId: number; ownerId: string }[]
+> {
   if (normalizedKeywords.length === 0) return [];
   return db
     .selectDistinct({
       normalizedKeyword: serpKeywords.normalizedKeyword,
       projectId: trackedKeywords.projectId,
+      ownerId: projects.userId,
     })
     .from(trackedKeywords)
     .innerJoin(serpKeywords, eq(trackedKeywords.serpKeywordId, serpKeywords.id))
+    .innerJoin(projects, eq(trackedKeywords.projectId, projects.id))
     .where(
       and(
         eq(serpKeywords.locationCode, unit.locationCode),
         eq(serpKeywords.languageCode, unit.languageCode),
         inArray(serpKeywords.normalizedKeyword, normalizedKeywords),
         eq(trackedKeywords.active, true),
+      ),
+    );
+}
+
+/** One tracking the daily run still has to pay for. */
+export type PlannedRankingRow = {
+  ownerId: string;
+  projectId: number;
+  serpKeywordId: number;
+  normalizedKeyword: string;
+  /** The unit's resolved cadence: every tracker is charged at every post. */
+  fetchFrequency: string;
+  lastEnqueuedAt: Date | null;
+  /** The owner's own SERP depth; null: the instance value. */
+  serpDepth: number | null;
+};
+
+/** Every active tracking on an active unit in the projects these accounts own. */
+export async function listPlannedRankingRows(
+  ownerIds: readonly string[],
+): Promise<PlannedRankingRow[]> {
+  if (ownerIds.length === 0) return [];
+  return db
+    .select({
+      ownerId: projects.userId,
+      projectId: trackedKeywords.projectId,
+      serpKeywordId: trackedKeywords.serpKeywordId,
+      normalizedKeyword: serpKeywords.normalizedKeyword,
+      fetchFrequency: serpKeywords.fetchFrequency,
+      lastEnqueuedAt: serpKeywords.lastEnqueuedAt,
+      serpDepth: accountQuotas.serpDepth,
+    })
+    .from(trackedKeywords)
+    .innerJoin(serpKeywords, eq(trackedKeywords.serpKeywordId, serpKeywords.id))
+    .innerJoin(projects, eq(trackedKeywords.projectId, projects.id))
+    .leftJoin(accountQuotas, eq(accountQuotas.userId, projects.userId))
+    .where(
+      and(
+        inArray(projects.userId, [...ownerIds]),
+        eq(trackedKeywords.active, true),
+        eq(serpKeywords.active, true),
       ),
     );
 }
@@ -605,6 +685,10 @@ export type TrackedKeywordRankState = {
   /** Organic results from position 5 up to the own rank. */
   aboveCount: number | null;
   localPack: boolean | null;
+  serpKeywordId: number;
+  /** Of the newest measured day: they say how far its list reached. */
+  resultCount: number | null;
+  seResultsCount: number | null;
 };
 
 /** How far back the rank states look for a measurement. */
@@ -630,6 +714,9 @@ export async function listRankStates(
   now: Date = new Date(),
 ): Promise<TrackedKeywordRankState[]> {
   const own = ownItem(domain.toLowerCase());
+  // The project sees positions down to its owner's current depth (RANKH-106).
+  const depth = await viewerSerpDepth(projectId);
+  const visible = sql`(e->>'rank')::int <= ${depth}`;
   // A day the project was not charged for is hidden from it, here as in every
   // other project-scoped read of the stored SERPs (`serp_day_withheld`).
   const notWithheld = sql`NOT EXISTS (
@@ -647,6 +734,9 @@ export async function listRankStates(
       t.cuid,
       t.keyword,
       cur.date::text AS "measuredAt",
+      t.serp_keyword_id AS "serpKeywordId",
+      cur.result_count AS "resultCount",
+      cur.se_results_count AS "seResultsCount",
       cr.rank AS rank,
       pr.rank AS "previousRank",
       wr.rank AS "weekAgoRank",
@@ -658,7 +748,8 @@ export async function listRankStates(
         ELSE cur.features @> ARRAY['local_pack']::text[] END AS "localPack"
     FROM tracked_keywords t
     LEFT JOIN LATERAL (
-      SELECT r.date, r.items, r.features FROM serp_rankings r
+      SELECT r.date, r.items, r.features, r.result_count, r.se_results_count
+      FROM serp_rankings r
       WHERE r.serp_keyword_id = t.serp_keyword_id
         AND r.date >= ${since}::date
         AND jsonb_array_length(r.items) > 0
@@ -683,15 +774,15 @@ export async function listRankStates(
     ) wk ON true
     LEFT JOIN LATERAL (
       SELECT MIN((e->>'rank')::int) AS rank
-      FROM jsonb_array_elements(cur.items) e WHERE ${own}
+      FROM jsonb_array_elements(cur.items) e WHERE ${own} AND ${visible}
     ) cr ON true
     LEFT JOIN LATERAL (
       SELECT MIN((e->>'rank')::int) AS rank
-      FROM jsonb_array_elements(prev.items) e WHERE ${own}
+      FROM jsonb_array_elements(prev.items) e WHERE ${own} AND ${visible}
     ) pr ON true
     LEFT JOIN LATERAL (
       SELECT MIN((e->>'rank')::int) AS rank
-      FROM jsonb_array_elements(wk.items) e WHERE ${own}
+      FROM jsonb_array_elements(wk.items) e WHERE ${own} AND ${visible}
     ) wr ON true
     WHERE t.project_id = ${projectId} AND t.active
     ORDER BY t.id

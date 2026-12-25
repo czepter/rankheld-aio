@@ -4,6 +4,7 @@ import type { AuditRunDto, AuditRunProfile } from "../../shared/types/audit";
 import type { LighthouseRunAverages } from "../../shared/types/lighthouse";
 import type { AuditLighthouseData, AuditMeasurement } from "./audit-lighthouse";
 import {
+  DASH,
   contentRows,
   contentTotal,
   depthCounts,
@@ -246,6 +247,55 @@ describe("previousWith", () => {
     /* The previous run is gone from the list; the server's baseline counts. */
     expect(tile?.change).toBe("−2");
     expect(tile?.tone).toBe("better");
+  });
+
+  it("shows no change at all for a run that was cancelled (RANKH-155)", () => {
+    const cancelled = run("c", {
+      status: "cancelled",
+      summary: {
+        ...run("x").summary!,
+        findings: {
+          total: 2,
+          bySeverity: { critical: 0, warning: 1, info: 1 },
+          byCheck: {},
+        },
+        comparison: undefined,
+      },
+    });
+    const list = [cancelled, ...runs];
+    const tiles = overviewTiles(t, cancelled, list);
+    expect(tiles.every((tile) => tile.change === null)).toBe(true);
+    const figures = overviewFigures(t, "findings", cancelled, list, {
+      device: "mobile",
+      monitoring: null,
+      measured: null,
+    });
+    expect(figures.find((f) => f.key === "fixed")?.value).toBe(DASH);
+  });
+
+  it("measures the findings tile where both runs looked", () => {
+    const current = run("n", {
+      summary: {
+        ...run("x").summary!,
+        findings: {
+          total: 30,
+          bySeverity: { critical: 0, warning: 2, info: 28 },
+          byCheck: {},
+        },
+        comparison: {
+          previousRun: "gone",
+          previousStartedAt: "2026-12-01T05:00:00.000Z",
+          totals: { new: 1, fixed: 1 },
+          byCheck: {},
+          previousBySeverity: { critical: 5, warning: 4, info: 28 },
+          changeBySeverity: { critical: -1, warning: 0, info: 0 },
+        } as never,
+      },
+    });
+    const tile = overviewTiles(t, current, [current]).find(
+      (one) => one.key === "findings",
+    );
+    expect(tile?.change).toBe("−1");
   });
 
   it("skips a previous run that was never judged for the findings tile", () => {

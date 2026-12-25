@@ -3,6 +3,7 @@ import type {
   SerpFeatureFlag,
   TrackedKeywordCompetitorSummary,
   TrackedKeywordDto,
+  TrackedKeywordListResponse,
 } from "~~/shared/types/serp-rankings";
 import type { SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
 import type { BulkChange } from "~/utils/bulk-change";
@@ -15,7 +16,8 @@ import {
 } from "~/utils/project-performance-filters";
 import { projectPagePath } from "~/utils/project-page-paths";
 import { emptyRowsText } from "~/utils/rh-list";
-import { keywordView } from "~/utils/serp-section";
+import { keywordChangeSortValue, keywordView } from "~/utils/serp-section";
+import type { RankMovement } from "~~/shared/utils/rank-movement";
 import { sectionState, type SectionState } from "~/utils/section-state";
 import { useProjectCapabilities } from "~/composables/useProjectCapabilities";
 
@@ -30,8 +32,13 @@ type DataRow = Record<string, TableCellValue>;
 // syntax (deprecated). Use aliases to avoid false positives on union types.
 type NullableNumber = number | null;
 type NullableString = string | null;
+type NullableMovement = RankMovement | null;
 
-definePageMeta({ middleware: "auth", layout: "app", title: "Keywords" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "nav.serpTracking.keywords",
+});
 
 const route = useRoute();
 const router = useRouter();
@@ -54,6 +61,9 @@ const projectId = route.params.project as string;
 /* Selecting rows only leads to writes. */
 const { can } = useProjectCapabilities();
 
+/* The quota line reads the forecast; reread it after every write. */
+const refreshQuota = () => refreshNuxtData(serpCostForecastKey(projectId));
+
 const fetchOptions = import.meta.server
   ? { headers: useRequestHeaders(["cookie"]) }
   : undefined;
@@ -65,22 +75,30 @@ const {
 } = await useAsyncData(
   `project-tracked-keywords:${projectId}`,
   () =>
-    $fetch<{ keywords: TrackedKeywordDto[] }>(
+    $fetch<TrackedKeywordListResponse>(
       `/api/projects/${encodeURIComponent(projectId)}/tracked-keywords`,
       fetchOptions,
     ),
-  { default: () => ({ keywords: [] }) },
+  {
+    default: (): TrackedKeywordListResponse => ({
+      keywords: [],
+      measurementDepth: 0,
+    }),
+  },
 );
 
 /* A refresh after a measurement or a bulk action must neither blank the table
    nor drop the selection, and a failed one leaves the default behind. So the
    page keeps the last answer that arrived. */
 const loaded = shallowRef<TrackedKeywordDto[] | null>(null);
+/* The depth the project measures at, from the same answer. */
+const measurementDepth = ref(0);
 watch(
   [keywordsStatus, response],
   () => {
     if (keywordsStatus.value === "success") {
       loaded.value = response.value.keywords;
+      measurementDepth.value = response.value.measurementDepth;
     }
   },
   { immediate: true, flush: "sync" },
@@ -144,6 +162,7 @@ onBeforeUnmount(() => {
 const activeView = computed(() =>
   keywordView(
     Array.isArray(route.query.view) ? route.query.view[0] : route.query.view,
+    measurementDepth.value,
   ),
 );
 
@@ -226,7 +245,7 @@ const visibleKeywords = computed(() => {
 // Evaluated across every loaded keyword rather than the filtered subset, so
 // filtering never adds or removes a column and reflows the whole table.
 const hasAnyChange = computed(() =>
-  data.value.keywords.some((k) => k.change !== null),
+  data.value.keywords.some((k) => k.change !== null || k.movement !== null),
 );
 
 const latestMeasuredAt = computed(() => {
@@ -317,7 +336,10 @@ function rowFor(k: TrackedKeywordDto) {
     active: k.active,
     pending: k.pending,
     position: k.position,
+    positionUnknown: k.positionUnknown,
+    checkedDepth: k.checkedDepth,
     change: k.change,
+    movement: k.movement,
     volume: k.searchVolume,
     rankingUrl: k.rankingUrl,
     rankingTitle: k.rankingPage?.title ?? k.rankingTitle,
@@ -345,6 +367,18 @@ function rowHref(row: Record<string, unknown>) {
   );
 }
 
+/* By position, unless the view orders by its movement as the overview does.
+   Read once by the table, so a new view draws a new table (`tableKey`); a
+   column the user picks then goes first. */
+const initialSort = computed(
+  () =>
+    activeView.value?.initialSort ?? {
+      columnKey: "position",
+      direction: "asc" as const,
+    },
+);
+const tableKey = computed(() => activeView.value?.key ?? "all");
+
 /* Ranked keywords first, like the table's default sort. */
 const matrixRows = computed(() =>
   visibleKeywords.value
@@ -363,6 +397,13 @@ const matrixRows = computed(() =>
 );
 
 function sortValueFor(row: Record<string, unknown>, columnKey: string) {
+  if (columnKey === "change") {
+    // "4 → 30+" has no difference, but lost at least 27 places at depth 30.
+    return keywordChangeSortValue({
+      change: row.change as number | null,
+      movement: row.movement as RankMovement | null,
+    });
+  }
   if (columnKey === "position") {
     // Sorting the label would put "nicht gelistet" ahead of every number.
     return (row.position as number | null) ?? UNRANKED_SORT_VALUE;
@@ -461,6 +502,7 @@ async function bulkPost(path: string, body: Record<string, unknown>) {
       { method: "POST", body: { ids, ...body } },
     );
     selectedIds.value = [];
+    void refreshQuota();
     await refresh();
 
     if (result.updated === 0) {
@@ -514,6 +556,7 @@ function onBulkFrequency(fetchFrequency: SerpFetchFrequency) {
 async function onBulkConfirmed(updated: number, change: BulkChange) {
   pendingChange.value = null;
   selectedIds.value = [];
+  void refreshQuota();
   await refresh();
   if (updated === 0) {
     bulkStatus.value = { kind: "none-updated" };
@@ -536,12 +579,14 @@ async function onBulkConfirmed(updated: number, change: BulkChange) {
           @tracked="
             addKeywords = [];
             refresh();
+            refreshQuota();
           "
         />
       </template>
     </RhPageHeader>
     <section class="mt-[26px] space-y-3.5">
       <AppSerpPausedNotice :project-id="projectId" />
+      <AppProjectQuotaLine :project-id="projectId" class="text-[13px]" />
 
       <AppKeywordFilterBar
         v-model:search="search"
@@ -567,12 +612,19 @@ async function onBulkConfirmed(updated: number, change: BulkChange) {
           variant="secondary"
           :aria-label="
             $t('serp.keywordsPage.view.clear', {
-              view: $t(`serp.keywordsPage.view.${activeView.key}`),
+              view: $t(`serp.keywordsPage.view.${activeView.key}`, {
+                depth: measurementDepth,
+              }),
             })
           "
           @click="clearView"
         >
-          {{ $t(`serp.keywordsPage.view.${activeView.key}`) }} ✕
+          {{
+            $t(`serp.keywordsPage.view.${activeView.key}`, {
+              depth: measurementDepth,
+            })
+          }}
+          ✕
         </RhButton>
       </div>
 
@@ -652,6 +704,7 @@ async function onBulkConfirmed(updated: number, change: BulkChange) {
 
         <!-- Not paginated: "select all visible" means every filtered row. -->
         <RhListTable
+          :key="tableKey"
           :columns="keywordColumns"
           :rows="keywordRows as unknown as DataRow[]"
           :state="listState"
@@ -662,7 +715,7 @@ async function onBulkConfirmed(updated: number, change: BulkChange) {
           link-column-key="keyword"
           :sort-value-for="sortValueFor"
           :row-sorts-last="rowSortsLast"
-          :initial-sort="{ columnKey: 'position', direction: 'asc' }"
+          :initial-sort="initialSort"
         >
           <template #cell-select="{ row }">
             <input
@@ -705,10 +758,15 @@ async function onBulkConfirmed(updated: number, change: BulkChange) {
             <AppKeywordRankCell
               :position="row.position as NullableNumber"
               :pending="row.pending as unknown as boolean"
+              :position-unknown="row.positionUnknown as unknown as boolean"
+              :checked-depth="row.checkedDepth as NullableNumber"
             />
           </template>
           <template #cell-change="{ row }">
-            <AppRankDeltaCell :change="row.change as NullableNumber" />
+            <AppKeywordChangeCell
+              :change="row.change as NullableNumber"
+              :movement="row.movement as unknown as NullableMovement"
+            />
           </template>
           <template #cell-volume="{ row }">
             <AppSearchVolumeCell :volume="row.volume as NullableNumber" />

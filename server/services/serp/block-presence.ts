@@ -1,3 +1,4 @@
+import * as serpKeywordFrequencyChangeRepo from "#server/repositories/serp-keyword-frequency-change.repo";
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpMeasurementRepo from "#server/repositories/serp-measurement.repo";
 import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
@@ -140,25 +141,34 @@ export function summarizeBlocks(
 }
 
 async function loadBlockDays(
+  projectId: number,
   serpKeywordIds: number[],
   identity: SerpOwnIdentity,
   startDate: string,
   endDate: string,
 ): Promise<BlockDay[]> {
   const from = subtractDaysIso(startDate, SERP_CARRY_LOOKBACK_DAYS);
-  const [rows, measurements, units] = await Promise.all([
+  const [rows, measurements, units, frequencyChanges] = await Promise.all([
     serpRankingRepo.listDateBlocksBySerpKeywordIdsInRange(
       serpKeywordIds,
       from,
       endDate,
+      projectId,
     ),
-    serpMeasurementRepo.listByUnitsInRange(serpKeywordIds, from, endDate),
+    serpMeasurementRepo.listByUnitsInRange(
+      serpKeywordIds,
+      from,
+      endDate,
+      projectId,
+    ),
     serpKeywordRepo.findByIds(serpKeywordIds),
+    serpKeywordFrequencyChangeRepo.listSince(serpKeywordIds, startDate),
   ]);
   const filled = carryForwardRankings({
     rows,
     measurements,
     units,
+    frequencyChanges,
     startDate,
     endDate,
   });
@@ -185,8 +195,15 @@ export async function getProjectBlockOverview(
 
   const comparison = getProjectPerformanceComparisonDateRange(filters);
   const [days, comparisonDays] = await Promise.all([
-    loadBlockDays(serpKeywordIds, identity, filters.startDate, filters.endDate),
     loadBlockDays(
+      projectId,
+      serpKeywordIds,
+      identity,
+      filters.startDate,
+      filters.endDate,
+    ),
+    loadBlockDays(
+      projectId,
       serpKeywordIds,
       identity,
       comparison.startDate,

@@ -66,6 +66,16 @@ export const emailStrings = {
       cta: "Einladung ansehen",
       expires: "Der Link gilt {days} Tage und nur für diese E-Mail-Adresse.",
     },
+    teamInvitation: {
+      subject: "Einladung ins Team {teamName}",
+      heading: "Einladung ins Team {teamName}",
+      intro:
+        "{inviterName} lädt dich als {roleLabel} ins Team {teamName} ein. Die Rolle gilt für alle Properties des Teams.",
+      roleEditor: "Bearbeiter",
+      roleViewer: "Leser",
+      cta: "Einladung ansehen",
+      expires: "Der Link gilt {days} Tage und nur für diese E-Mail-Adresse.",
+    },
     spendLimit: {
       subject: "Kostenlimit {level}: {scopeLabel}",
       heading: "Kostenlimit zu {percent} % erreicht",
@@ -151,6 +161,8 @@ export const emailStrings = {
       contextSerpOnly: "{projectName} · SERP-Tracking",
       serpBand: "SERP-Tracking",
       serpBandMeta: "{trackedCount} Keywords",
+      asOf: "Stand {date}",
+      headlineUnknown: "kein Wochenvergleich möglich",
       gscBand: "Search Console",
       gscBandMeta: "{range} · vs. Vorwoche",
       statVisibility: "Sichtbarkeit",
@@ -162,6 +174,8 @@ export const emailStrings = {
       better: "{value} besser",
       worse: "{value} schlechter",
       unchanged: "unverändert",
+      points: "{value} Punkte",
+      pointOne: "{value} Punkt",
       topRankings: "Top-Rankings",
       bestPositions: "beste Positionen",
       winners: "Größte Gewinner",
@@ -185,6 +199,7 @@ export const emailStrings = {
       quietBody:
         "Kein Keyword hat sich um mehr als {threshold} Positionen bewegt und keines hat die Top 10 gewechselt.",
       cta: "Alle Rankings ansehen",
+      turnOff: "Wochenbericht abschalten",
       footer:
         "Du bekommst diese E-Mail, weil der Wochenbericht für {projectName} aktiv ist. Versand montags, 07:00 Uhr.",
       headlineVisibility: "Sichtbarkeit {delta}",
@@ -312,6 +327,17 @@ export const emailStrings = {
       expires:
         "The link is valid for {days} days and only for this email address.",
     },
+    teamInvitation: {
+      subject: "Invitation to the team {teamName}",
+      heading: "Invitation to the team {teamName}",
+      intro:
+        "{inviterName} invites you to the team {teamName} as {roleLabel}. The role applies to every property of the team.",
+      roleEditor: "editor",
+      roleViewer: "viewer",
+      cta: "View the invitation",
+      expires:
+        "The link is valid for {days} days and only for this email address.",
+    },
     spendLimit: {
       subject: "Spend limit {level}: {scopeLabel}",
       heading: "Spend limit {percent}% reached",
@@ -397,6 +423,8 @@ export const emailStrings = {
       contextSerpOnly: "{projectName} · SERP tracking",
       serpBand: "SERP tracking",
       serpBandMeta: "{trackedCount} keywords",
+      asOf: "as of {date}",
+      headlineUnknown: "no weekly comparison possible",
       gscBand: "Search Console",
       gscBandMeta: "{range} · vs. previous week",
       statVisibility: "Visibility",
@@ -408,6 +436,8 @@ export const emailStrings = {
       better: "{value} better",
       worse: "{value} worse",
       unchanged: "unchanged",
+      points: "{value} points",
+      pointOne: "{value} point",
       topRankings: "Top rankings",
       bestPositions: "best positions",
       winners: "Biggest gains",
@@ -431,6 +461,7 @@ export const emailStrings = {
       quietBody:
         "No keyword moved more than {threshold} positions and none crossed the top 10.",
       cta: "View all rankings",
+      turnOff: "Turn off the weekly report",
       footer:
         "You are receiving this because the weekly report is enabled for {projectName}. Sent Mondays, 07:00.",
       headlineVisibility: "visibility {delta}",

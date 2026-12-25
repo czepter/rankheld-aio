@@ -6,6 +6,9 @@ import { loadKeywordWeeks } from "#server/services/notifications/ranking-summary
 // must tell "no row in the week" (not measured) apart from "a row without our
 // domain" (unranked); summarizeWeek relies on that.
 
+vi.mock("#server/repositories/account-quota.repo", () => ({
+  findSerpDepthByProjectIds: async () => new Map(),
+}));
 vi.mock("#server/repositories/tracked-keyword.repo", () => ({
   listActiveSerpKeywordIdsByProject: async () => [
     { serpKeywordId: 1 },
@@ -23,6 +26,12 @@ vi.mock("#server/repositories/serp-keyword.repo", () => ({
       languageCode: "de",
     })),
   findVolumesByNormalizedKeywords: async () => [],
+}));
+vi.mock("#server/repositories/serp-measurement.repo", () => ({
+  listByUnitsInRange: vi.fn(async () => []),
+}));
+vi.mock("#server/repositories/serp-keyword-frequency-change.repo", () => ({
+  listSince: async () => [],
 }));
 vi.mock("#server/repositories/serp-own-position.repo", () => ({
   listRange: async (_ids: number[], domain: string) =>

@@ -3,12 +3,14 @@ import { componentLogger } from "#server/infra/logger";
 
 import { sendEmail } from "#server/emails/send";
 import { projectMailsAllowed } from "#server/services/notifications/mail-switch";
-import { emailStrings } from "#server/emails/i18n";
+import { emailStrings, type EmailLocale } from "#server/emails/i18n";
 import {
   loadBingAuthExpiredContext as loadContextFromService,
   markBingSiteReauthRequired,
   type BingAuthExpiredContext,
 } from "#server/services/bing/auth-expired-notification";
+
+import { appLink } from "~~/shared/utils/oauth-locale";
 
 const log = componentLogger("bingAuthExpired");
 
@@ -52,9 +54,16 @@ async function defaultReleaseNotification(key: string): Promise<void> {
   await getRedis().del(key);
 }
 
-function reconnectLink(baseUrl: string, projectCuid: string) {
-  const trimmedBase = baseUrl.replace(/\/+$/, "");
-  return `${trimmedBase}/project/${encodeURIComponent(projectCuid)}/settings/search-console?source=bing`;
+function reconnectLink(
+  baseUrl: string,
+  projectCuid: string,
+  locale: EmailLocale,
+) {
+  return appLink(
+    baseUrl,
+    `/project/${encodeURIComponent(projectCuid)}/settings/search-console?source=bing`,
+    locale,
+  );
 }
 
 /**
@@ -137,19 +146,19 @@ export async function notifyBingAuthExpired(
   }
   if (!reserved) return { status: "skipped", reason: "deduped" };
 
+  const locale: EmailLocale = context.ownerLocale ?? "en";
   try {
     await send({
       template: "BingAuthExpired",
       to: context.ownerEmail,
-      locale: context.ownerLocale ?? undefined,
-      subject:
-        emailStrings[context.ownerLocale ?? "en"].bingAuthExpired.subject,
+      locale,
+      subject: emailStrings[locale].bingAuthExpired.subject,
       props: {
         name: context.ownerName,
         projectName: context.projectName,
         siteUrl: context.siteUrl,
         accountEmail: context.accountEmail,
-        link: reconnectLink(baseUrl, context.projectCuid),
+        link: reconnectLink(baseUrl, context.projectCuid, locale),
       },
     });
   } catch (error) {

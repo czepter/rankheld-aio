@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import { GSC_BACKFILL_DEFAULT_MONTHS } from "~~/shared/utils/gsc-backfill";
+import { withOAuthLocale } from "~~/shared/utils/oauth-locale";
+
 definePageMeta({
   middleware: "auth",
   layout: false,
-  title: "GSC-Property auswählen",
+  title: "gscSelect.title",
 });
 
 type GscSite = {
@@ -16,6 +19,7 @@ const route = useRoute();
 const router = useRouter();
 const { $toast } = useNuxtApp();
 const localePath = useLocalePath();
+const { t, locale } = useI18n();
 
 const projectId = route.params.project as string;
 const connectionId = computed(() => Number(route.query.connectionId));
@@ -32,18 +36,21 @@ const crumbs = computed(() =>
   returnTo.value === "settings-syncs"
     ? [
         {
-          label: "Einstellungen",
+          label: t("nav.bottom.projectSettings"),
           to: localePath(`/project/${projectId}/settings`),
         },
         {
-          label: "Search Console",
+          label: t("settingsNav.searchPerformance"),
           to: localePath(`/project/${projectId}/settings/search-console`),
         },
-        { label: "GSC-Property auswählen" },
+        { label: t("gscSelect.title") },
       ]
     : [
-        { label: "Übersicht", to: localePath(`/project/${projectId}`) },
-        { label: "GSC-Property auswählen" },
+        {
+          label: t("nav.dashboard.performance"),
+          to: localePath(`/project/${projectId}`),
+        },
+        { label: t("gscSelect.title") },
       ],
 );
 
@@ -55,14 +62,24 @@ const fetchOptions = import.meta.server
   ? { headers: useRequestHeaders(["cookie"]) }
   : undefined;
 
-const { data, pending, error } = await useAsyncData(
+const { data, pending, error, refresh } = await useAsyncData(
   `gsc-sites:${connectionId.value}`,
   () =>
-    $fetch<{ sites: GscSite[]; suggestedSiteUrl: string | null }>(
+    $fetch<{
+      sites: GscSite[];
+      suggestedSiteUrl: string | null;
+      backfillMonths: number | null;
+    }>(
       `/api/gsc/connections/${connectionId.value}/sites?projectCuid=${encodeURIComponent(projectId)}`,
       fetchOptions,
     ),
-  { default: () => ({ sites: [], suggestedSiteUrl: null }) },
+  {
+    default: () => ({
+      sites: [],
+      suggestedSiteUrl: null,
+      backfillMonths: null,
+    }),
+  },
 );
 
 const verifiedSites = computed(() =>
@@ -70,7 +87,10 @@ const verifiedSites = computed(() =>
 );
 
 const selectedSiteUrl = ref("");
-const backfillMonths = ref(3);
+// The stored value on a reconnect, so connecting again never shortens it.
+const backfillMonths = ref(
+  data.value.backfillMonths ?? GSC_BACKFILL_DEFAULT_MONTHS,
+);
 const loading = ref(false);
 
 // Preselect the best-fit property (server-computed via findMatchingGscSite),
@@ -84,6 +104,29 @@ watchEffect(() => {
 const selectedSite = computed(() =>
   verifiedSites.value.find((site) => site.siteUrl === selectedSiteUrl.value),
 );
+
+/* The same sign-in as before, but Google asks which account to use. */
+const switchAccountHref = computed(() => {
+  const params = new URLSearchParams({
+    projectCuid: projectId,
+    selectAccount: "1",
+  });
+  if (isOnboarding.value) params.set("onboarding", "1");
+  if (returnTo.value) params.set("returnTo", returnTo.value);
+  return withOAuthLocale(
+    `/api/gsc/oauth-start?${params.toString()}`,
+    locale.value,
+  );
+});
+
+const formState = computed(() => ({
+  error: error.value,
+  loading: loading.value,
+  pending: pending.value,
+  returnPath: returnPath.value,
+  switchAccountHref: switchAccountHref.value,
+  verifiedSites: verifiedSites.value,
+}));
 
 const connectSelectedProperty = async () => {
   if (!selectedSite.value) return;
@@ -101,17 +144,15 @@ const connectSelectedProperty = async () => {
       },
     });
     $toast.success(
-      isOnboarding.value
-        ? "Einrichtung abgeschlossen. Sync wurde gestartet."
-        : "GSC-Property verbunden. Sync wurde gestartet.",
+      t(
+        isOnboarding.value ? "gscSelect.onboardingDone" : "gscSelect.connected",
+      ),
     );
     await router.push(returnPath.value);
-  } catch (connectError) {
-    $toast.error("GSC-Property konnte nicht verbunden werden", {
-      description:
-        connectError instanceof Error
-          ? connectError.message
-          : "Bitte versuche es erneut.",
+  } catch {
+    // Service messages are untranslated, so only the generic text is shown.
+    $toast.error(t("gscSelect.connectFailed"), {
+      description: t("gscSelect.retry"),
     });
   } finally {
     loading.value = false;
@@ -121,30 +162,29 @@ const connectSelectedProperty = async () => {
 
 <template>
   <AppWriteOnlyPage v-if="isOnboarding" capability="google.connect">
-    <AppGscPropertySelectOnboarding
-      v-model:backfill-months="backfillMonths"
-      v-model:selected-site-url="selectedSiteUrl"
-      :error="error"
-      :loading="loading"
-      :pending="pending"
-      :return-path="returnPath"
-      :verified-sites="verifiedSites"
-      @submit="connectSelectedProperty"
-    />
+    <AppGscPropertySelectOnboarding>
+      <AppGscPropertySelectForm
+        v-model:backfill-months="backfillMonths"
+        v-model:selected-site-url="selectedSiteUrl"
+        v-bind="formState"
+        heading-tag="h1"
+        @reload="refresh()"
+        @submit="connectSelectedProperty"
+      />
+    </AppGscPropertySelectOnboarding>
   </AppWriteOnlyPage>
   <NuxtLayout v-else name="app">
     <AppWriteOnlyPage capability="google.connect">
-      <AppGscPropertySelectApp
-        v-model:backfill-months="backfillMonths"
-        v-model:selected-site-url="selectedSiteUrl"
-        :crumbs="crumbs"
-        :error="error"
-        :loading="loading"
-        :pending="pending"
-        :return-path="returnPath"
-        :verified-sites="verifiedSites"
-        @submit="connectSelectedProperty"
-      />
+      <AppGscPropertySelectApp :crumbs="crumbs">
+        <AppGscPropertySelectForm
+          v-model:backfill-months="backfillMonths"
+          v-model:selected-site-url="selectedSiteUrl"
+          v-bind="formState"
+          heading-tag="h2"
+          @reload="refresh()"
+          @submit="connectSelectedProperty"
+        />
+      </AppGscPropertySelectApp>
     </AppWriteOnlyPage>
   </NuxtLayout>
 </template>

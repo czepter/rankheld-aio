@@ -11,6 +11,12 @@ import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
 import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
 import { DEFAULT_SERP_LANGUAGE, DEFAULT_SERP_LOCATION_CODE } from "./constants";
 import {
+  isPositionKnown,
+  type ListCoverage,
+} from "~~/shared/utils/serp-coverage";
+import { rankMovement, rankSide } from "~~/shared/utils/rank-movement";
+import { loadCoverage } from "./coverage";
+import {
   completeOwnPositions,
   ownPositionDomain,
   type OwnPositionValue,
@@ -29,10 +35,11 @@ import {
 /**
  * One measured day of a unit as the listing reads it: no `items`, but the own
  * position of the project's domain (stored, or computed for a day that has none
- * stored yet).
+ * stored yet) and how far its list was checked.
  */
 export type RankingRow = serpOwnPositionRepo.RankingSummaryRow & {
   own: OwnPositionValue;
+  coverage: ListCoverage;
 };
 type TrackedRow = trackedKeywordRepo.TrackedKeywordRow;
 
@@ -52,12 +59,16 @@ export type PickRankingPair = (
 ) => RankingPair;
 
 /**
- * The listing's pair: the newest two measured days, whatever their date or
- * status. "+3 since the last measurement" in the UI means exactly that.
+ * The listing's pair: the newest measured day, whatever its date or status,
+ * and the newest earlier day whose position is known (RANKH-115). "+3" in the
+ * UI compares with the last known position.
  */
 export const pickLatestTwo: PickRankingPair = (rowsNewestFirst) => ({
   current: rowsNewestFirst[0] ?? null,
-  previous: rowsNewestFirst[1] ?? null,
+  previous:
+    rowsNewestFirst
+      .slice(1)
+      .find((row) => isPositionKnown(row.own.rank, row.coverage)) ?? null,
 });
 
 type BuildTrackedKeywordDtosOptions = {
@@ -119,7 +130,7 @@ export async function buildTrackedKeywordDtos(
   // Measured days per unit in the window, newest first (the query orders by
   // date descending, and a unit has at most one row per day). Only what the
   // listing shows of a day is read: the own position, never the top 100.
-  const rankingRows = await completeOwnPositions(
+  const storedRows = await completeOwnPositions(
     await serpOwnPositionRepo.listSummariesSince(
       serpKeywordIds,
       ownPositionDomain(domain),
@@ -127,7 +138,21 @@ export async function buildTrackedKeywordDtos(
       projectId,
     ),
     domain,
+    projectId,
   );
+  const { coverage } = await loadCoverage(
+    projectId,
+    serpKeywordIds,
+    options.sinceDate,
+    storedRows.reduce(
+      (newest, row) => (row.date > newest ? row.date : newest),
+      options.sinceDate,
+    ),
+  );
+  const rankingRows: RankingRow[] = storedRows.map((row) => ({
+    ...row,
+    coverage: coverage(row),
+  }));
   const rowsByKeyword = new Map<number, RankingRow[]>();
   for (const row of rankingRows) {
     const rows = rowsByKeyword.get(row.serpKeywordId) ?? [];
@@ -155,9 +180,10 @@ export async function buildTrackedKeywordDtos(
         }
       }
     }
-    for (const row of await serpRankingRepo.listItemsByUnitDates([
-      ...days.values(),
-    ])) {
+    for (const row of await serpRankingRepo.listItemsByUnitDates(
+      [...days.values()],
+      projectId,
+    )) {
       itemsByDay.set(`${row.serpKeywordId}|${row.date}`, toItems(row.items));
     }
   }
@@ -202,6 +228,9 @@ export async function buildTrackedKeywordDtos(
     const currentRank = currentOwn?.rank ?? null;
     const previousItems = itemsOf(ranking.previous);
     const previousRank = ranking.previous?.own.rank ?? null;
+    const positionUnknown =
+      ranking.current !== null &&
+      !isPositionKnown(currentRank, ranking.current.coverage);
     const competitors =
       trackedCompetitors.length === 0
         ? { top: null, ahead: 0, onSerp: 0, tracked: 0 }
@@ -254,7 +283,14 @@ export async function buildTrackedKeywordDtos(
         : "medium",
       position: currentRank,
       previousPosition: previousRank,
+      positionUnknown,
+      checkedDepth: ranking.current?.coverage.checkedDepth ?? null,
       change,
+      movement: rankMovement(
+        ranking.previous && rankSide(previousRank, ranking.previous.coverage),
+        ranking.current && rankSide(currentRank, ranking.current.coverage),
+      ),
+      measuredOn: ranking.current?.date ?? null,
       features: ranking.current ? toFeatures(ranking.current.features) : [],
       searchVolume: volume?.searchVolume ?? null,
       lastMeasuredAt: ranking.current

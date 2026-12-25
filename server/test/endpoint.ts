@@ -3,6 +3,8 @@ import {
   defineEventHandler,
   getHeader,
   getQuery,
+  getValidatedQuery,
+  getRequestIP,
   getRequestURL,
   getRouterParam,
   getRouterParams,
@@ -24,6 +26,7 @@ export function installNitroGlobals() {
     defineEventHandler,
     createError,
     getQuery,
+    getValidatedQuery,
     getRouterParam,
     getRouterParams,
     readBody,
@@ -31,6 +34,7 @@ export function installNitroGlobals() {
     setResponseStatus,
     setResponseHeader,
     getHeader,
+    getRequestIP,
     getRequestURL,
   } as const;
 
@@ -79,6 +83,7 @@ function buildEvent(
       req: {
         method,
         url: path,
+        socket: {},
         headers: {
           "content-type": "application/json",
           ...(options.headers ?? {}),

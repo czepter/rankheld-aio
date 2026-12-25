@@ -2,6 +2,7 @@ import {
   createSignedOAuthState,
   verifySignedOAuthState,
 } from "#server/utils/google-oauth";
+import type { OAuthLocale } from "~~/shared/utils/oauth-locale";
 
 /**
  * The parts of the Bing Webmaster OAuth flow that live outside the service
@@ -20,10 +21,11 @@ export function getBingRedirectUri(): string {
 
 export function createBingOAuthState(
   projectCuid: string,
-  options: { returnTo?: BingReturnTo } = {},
+  options: { returnTo?: BingReturnTo; locale?: OAuthLocale } = {},
 ): string {
   return createSignedOAuthState(projectCuid, {
     returnTo: options.returnTo,
+    locale: options.locale,
     purpose: "bing",
   });
 }
@@ -39,7 +41,8 @@ export function verifyBingOAuthState(state: string): {
   }
   return {
     projectCuid: verified.projectCuid,
-    returnTo: verified.returnTo === "settings-bing" ? "settings-bing" : undefined,
+    returnTo:
+      verified.returnTo === "settings-bing" ? "settings-bing" : undefined,
   };
 }
 

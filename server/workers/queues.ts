@@ -1,4 +1,4 @@
-import { Queue, Worker } from "bullmq";
+import { DelayedError, Queue, Worker } from "bullmq";
 import type { DefaultJobOptions } from "bullmq";
 import {
   recordWorkerStart,
@@ -82,20 +82,20 @@ const DEFAULT_JOB_OPTIONS = {
  */
 const QUEUE_DEFINITIONS = {
   /**
-   * The 16-month onboarding backfill: concurrency 1, minutes to hours per job,
-   * and hard-limited by Google's per-property quota. A 5s retry against an
-   * exhausted quota just burns an attempt on a request that cannot succeed
-   * yet, so the backoff starts at a minute (1m, 2m, 4m). Retention is long and
-   * narrow: a property is backfilled roughly once, so the volume is tiny and
-   * each failure is exactly the kind that turns into a support ticket about a
-   * new project showing no data.
+   * The 16-month onboarding backfill: concurrency 1, one job per level and
+   * three-month window (42 for a full property), and hard-limited by Google's
+   * quota. A quota refusal costs no attempt: the processor moves the job to the
+   * delayed set for 15 minutes to 4 hours. The attempts are for other failures,
+   * with a backoff from a minute (1m, 2m, 4m). Retention is long and narrow: a
+   * property is backfilled roughly once, so each failure is exactly the kind
+   * that turns into a support ticket about a new project showing no data.
    */
   gscBackfill: {
     name: "gsc-backfill",
     jobOptions: {
       backoff: { type: "exponential", delay: 60_000 },
-      removeOnComplete: { age: 7 * DAY, count: 100 },
-      removeOnFail: { age: 30 * DAY, count: 100 },
+      removeOnComplete: { age: 7 * DAY, count: 500 },
+      removeOnFail: { age: 30 * DAY, count: 500 },
     },
   },
   /**
@@ -380,6 +380,28 @@ const QUEUE_DEFINITIONS = {
    * one job per due project; a project job is added with `attempts: 1`.
    */
   domainWatch: { name: "domain-watch", jobOptions: {} },
+
+  /**
+   * Deleting an account (RANKH-109). One resumable job per account, so a retry
+   * continues where the last attempt stopped; the sweep in the cron scheduler
+   * picks up what all attempts left unfinished.
+   */
+  accountDelete: {
+    name: "account-delete",
+    jobOptions: { backoff: { type: "exponential", delay: 30_000 } },
+  },
+
+  /**
+   * AI visibility (RANKH-110): the weekly fan-out and one job per project and
+   * week, added with `attempts: 1`. The sweep fetches answers that are free to
+   * read and is idempotent, so the defaults fit it; it runs every few minutes,
+   * so completed jobs are kept briefly.
+   */
+  aiVisibilityRun: { name: "ai-visibility-run", jobOptions: {} },
+  aiVisibilitySweep: {
+    name: "ai-visibility-sweep",
+    jobOptions: { removeOnComplete: { age: 1 * HOUR, count: 100 } },
+  },
 } as const satisfies Record<
   string,
   { name: string; jobOptions: DefaultJobOptions }
@@ -523,6 +545,25 @@ function normalizeSummary(result: unknown) {
   return result;
 }
 
+/** Loaded on demand: the check needs the database, building a queue does not. */
+async function targetDeleted(context: ReturnType<typeof buildAuditContext>) {
+  if (
+    context.projectId === null &&
+    context.projectGscPropertyId === null &&
+    context.pageId === null
+  ) {
+    return false;
+  }
+  try {
+    const { isJobTargetDeleted } =
+      await import("#server/services/observability/job-target");
+    return await isJobTargetDeleted(context);
+  } catch {
+    // Unknown: report the processor's own error.
+    return false;
+  }
+}
+
 /**
  * Wrap processor with metrics recording, per-job correlation and error
  * reporting.
@@ -570,8 +611,43 @@ function createMetricsWrapper(
 
       return result;
     } catch (error) {
-      // Record failure
       const durationMs = Date.now() - startTime;
+
+      // The processor moved the job to the delayed set itself: it waits, it
+      // did not fail, and no attempt is spent.
+      if (error instanceof DelayedError) {
+        log.info({ durationMs }, "job deferred");
+        await recordWorkerTaskEvent({
+          ...auditContext,
+          eventType: "completed",
+          status: "success",
+          durationMs,
+          summary: { deferred: true },
+        });
+        throw error;
+      }
+
+      // The project, property or page was deleted while the job was queued or
+      // running: nothing left to do, and no retry can change that.
+      if (await targetDeleted(auditContext)) {
+        await recordWorkerComplete(queueName, durationMs);
+        log.info({ durationMs }, "job skipped: its target was deleted");
+        const result = { skipped: "target_deleted" };
+        await recordWorkerTaskEvent({
+          ...auditContext,
+          // The rows are gone, so the event cannot point at them.
+          projectId: null,
+          projectGscPropertyId: null,
+          pageId: null,
+          eventType: "completed",
+          status: "success",
+          durationMs,
+          summary: result,
+        });
+        return result;
+      }
+
+      // Record failure
       await recordWorkerFailure(queueName);
       log.error({ err: error, durationMs }, "job failed");
       // Reported on every attempt, not just the last: BullMQ's `attempts: 3`

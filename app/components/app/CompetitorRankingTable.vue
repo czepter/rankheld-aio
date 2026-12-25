@@ -1,24 +1,32 @@
 <script setup lang="ts">
 import { headToHeadRecord } from "~~/shared/utils/competitor-board";
 import { formatTrendChange } from "~/utils/prototype-format";
+import { unknownRankLabel } from "~/utils/unknown-rank";
+import { lineSegments } from "~/utils/rh-chart";
 
 type RankingRow = {
   id: string | null;
   domain: string;
   label: string | null;
   own: boolean;
-  rank: number;
-  visibility: number;
+  rank: number | null;
+  visibility: number | null;
   visibilityDelta: number | null;
   avgPosition: number | null;
-  coveragePct: number;
+  coveragePct: number | null;
   overlapCount: number | null;
+  rankedCount: number | null;
+  keywordCount: number | null;
   compareSites: { compareSitesDays: number; measuredDays: number };
 };
 
-type SeriesPoint = { date: string; visibility: number };
+type SeriesPoint = { date: string; visibility: number | null };
 type Series = { domain: string; own: boolean; points: SeriesPoint[] };
-type Matrix = { domains: string[]; cells: (number | null)[][] };
+type Matrix = {
+  domains: string[];
+  cells: (number | null)[][];
+  unknown: boolean[][];
+};
 
 const props = defineProps<{
   rows: RankingRow[];
@@ -74,7 +82,7 @@ const formatDelta = formatTrendChange;
  * percent-of-100 bar would render every domain as an invisible sliver.
  */
 const maxVisibility = computed(() =>
-  Math.max(...props.rows.map((row) => row.visibility), 0.0001),
+  Math.max(...props.rows.map((row) => row.visibility ?? 0), 0.0001),
 );
 
 const SPARK = { width: 60, height: 18 };
@@ -82,20 +90,24 @@ const SPARK = { width: 60, height: 18 };
 const sparklineFor = (domain: string) => {
   const points =
     props.series.find((entry) => entry.domain === domain)?.points ?? [];
-  if (points.length === 0) return "";
+  if (points.every((point) => point.visibility === null)) return [];
 
-  const max = Math.max(...points.map((point) => point.visibility), 0.0001);
+  const max = Math.max(...points.map((point) => point.visibility ?? 0), 0.0001);
   const step =
     points.length > 1 ? SPARK.width / (points.length - 1) : SPARK.width;
 
-  return points
-    .map((point, index) => {
-      const x = points.length > 1 ? index * step : SPARK.width / 2;
-      const y =
-        SPARK.height - 1 - (point.visibility / max) * (SPARK.height - 2);
-      return `${Math.round(x * 10) / 10},${Math.round(y * 10) / 10}`;
-    })
-    .join(" ");
+  // A day without a known position ends the run instead of being bridged.
+  return lineSegments(
+    points.map((point, index) => ({ value: point.visibility, index })),
+  ).map((run) =>
+    run
+      .map((point) => {
+        const x = points.length > 1 ? point.index * step : SPARK.width / 2;
+        const y = SPARK.height - 1 - (point.value / max) * (SPARK.height - 2);
+        return `${Math.round(x * 10) / 10},${Math.round(y * 10) / 10}`;
+      })
+      .join(" "),
+  );
 };
 
 /**
@@ -134,16 +146,21 @@ const strokeByDomain = computed(() => {
  * order of `matrix.cells` mirrors `matrix.domains`, with the project first.
  */
 const duelByDomain = computed(() => {
-  const ownPositions = props.matrix.cells.map((row) => row[0] ?? null);
   const map = new Map<string, ReturnType<typeof headToHeadRecord>>();
 
   props.matrix.domains.forEach((domain, columnIndex) => {
     if (columnIndex === 0) return;
+    /* No verdict against a position nobody saw. */
+    const known = props.matrix.cells.filter(
+      (_, row) =>
+        !props.matrix.unknown[row]?.[0] &&
+        !props.matrix.unknown[row]?.[columnIndex],
+    );
     map.set(
       domain,
       headToHeadRecord(
-        ownPositions,
-        props.matrix.cells.map((row) => row[columnIndex] ?? null),
+        known.map((row) => row[0] ?? null),
+        known.map((row) => row[columnIndex] ?? null),
       ),
     );
   });
@@ -151,48 +168,45 @@ const duelByDomain = computed(() => {
   return map;
 });
 
-/** Ranked keyword count per domain, read off the matrix rather than
- * back-computed from the coverage percentage, which loses the count on any
- * keyword total that does not divide cleanly. */
-const rankedCountByDomain = computed(() => {
-  const map = new Map<string, number>();
-  props.matrix.domains.forEach((domain, columnIndex) => {
-    map.set(
-      domain,
-      props.matrix.cells.filter((row) => (row[columnIndex] ?? null) !== null)
-        .length,
-    );
-  });
-  return map;
-});
-
 const tableRows = computed(() =>
   props.rows.map((row) => {
     const duel = duelByDomain.value.get(row.domain);
-    const rankedCount = rankedCountByDomain.value.get(row.domain) ?? 0;
 
     return {
       id: row.id ?? "",
       own: row.own ? 1 : 0,
-      place: row.own
-        ? t("serp.competitors.ranking.placeOf", {
-            rank: row.rank,
-            total: props.rows.length,
-          })
-        : String(row.rank),
+      place:
+        row.rank === null
+          ? "—"
+          : row.own
+            ? t("serp.competitors.ranking.placeOf", {
+                rank: row.rank,
+                total: props.rows.length,
+              })
+            : String(row.rank),
       domain: row.label ? `${row.domain} (${row.label})` : row.domain,
       rawDomain: row.domain,
-      visibility: `${row.visibility.toFixed(1)} %`,
-      visibilityValue: row.visibility,
-      barPct: Math.round((row.visibility / maxVisibility.value) * 1000) / 10,
+      visibility:
+        row.visibility === null
+          ? unknownRankLabel(t)
+          : `${row.visibility.toFixed(1)} %`,
+      visibilityValue: row.visibility ?? -1,
+      /* An unknown value draws no bar: an empty one would read as 0 %. The
+         table takes numbers, not booleans. */
+      visibilityKnown: row.visibility === null ? 0 : 1,
+      barPct:
+        Math.round(((row.visibility ?? 0) / maxVisibility.value) * 1000) / 10,
       spark: sparklineFor(row.domain),
       stroke: strokeByDomain.value.get(row.domain) ?? "var(--muted-foreground)",
       delta: formatDelta(row.visibilityDelta),
       deltaValue: row.visibilityDelta,
       avgPosition: row.avgPosition ?? "—",
-      coverage: `${row.coveragePct.toFixed(1)} %`,
-      coveragePct: row.coveragePct,
-      coverageCount: `${rankedCount} / ${props.matrix.cells.length}`,
+      coveragePct: row.coveragePct ?? -1,
+      coverageKnown: row.rankedCount === null ? 0 : 1,
+      coverageCount:
+        row.rankedCount === null
+          ? unknownRankLabel(t)
+          : `${row.rankedCount} / ${row.keywordCount}`,
       compareSitesDays: row.compareSites.compareSitesDays,
       measuredDays: row.compareSites.measuredDays,
       duelWon: duel?.won ?? 0,
@@ -252,11 +266,17 @@ const duelWidth = (part: number, total: number) =>
       <template #cell-visibility="{ row }">
         <div class="flex items-center gap-2">
           <span
-            class="w-12 shrink-0 tabular-nums"
-            :class="row.own ? 'font-semibold' : ''"
+            class="shrink-0 tabular-nums"
+            :class="[
+              row.own ? 'font-semibold' : '',
+              row.visibilityKnown
+                ? 'w-12'
+                : 'whitespace-nowrap text-muted-foreground',
+            ]"
             >{{ row.visibility }}</span
           >
           <span
+            v-if="row.visibilityKnown"
             class="h-1.5 min-w-8 flex-1 overflow-hidden rounded-full bg-secondary"
           >
             <span
@@ -268,7 +288,7 @@ const duelWidth = (part: number, total: number) =>
             />
           </span>
           <svg
-            v-if="row.spark"
+            v-if="(row.spark as string[]).length > 0"
             :width="SPARK.width"
             :height="SPARK.height"
             :viewBox="`0 0 ${SPARK.width} ${SPARK.height}`"
@@ -276,7 +296,9 @@ const duelWidth = (part: number, total: number) =>
             aria-hidden="true"
           >
             <polyline
-              :points="String(row.spark)"
+              v-for="(run, index) in row.spark as string[]"
+              :key="index"
+              :points="run"
               fill="none"
               :stroke="String(row.stroke)"
               stroke-width="1.5"
@@ -296,16 +318,21 @@ const duelWidth = (part: number, total: number) =>
       <template #cell-coverage="{ row }">
         <div class="flex items-center gap-2">
           <span
+            v-if="row.coverageKnown"
             class="h-1.5 min-w-8 flex-1 overflow-hidden rounded-full bg-secondary"
           >
             <span
               class="block h-full rounded-full bg-muted-foreground"
-              :style="{ width: `${row.coveragePct}%` }"
+              :style="{
+                width: `${Math.max(Number(row.coveragePct), 0)}%`,
+              }"
             />
           </span>
-          <span class="shrink-0 tabular-nums text-xs">{{
-            row.coverageCount
-          }}</span>
+          <span
+            class="shrink-0 whitespace-nowrap tabular-nums text-xs"
+            :class="row.coverageKnown ? '' : 'text-muted-foreground'"
+            >{{ row.coverageCount }}</span
+          >
         </div>
       </template>
 

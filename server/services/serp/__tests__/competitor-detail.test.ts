@@ -35,6 +35,9 @@ const mocks = vi.hoisted(() => ({
   }[],
 }));
 
+vi.mock("#server/repositories/account-quota.repo", () => ({
+  findSerpDepthByProjectIds: async () => new Map(),
+}));
 vi.mock("#server/repositories/tracked-keyword.repo", () => ({
   listByProject: vi.fn(async () => mocks.tracked),
 }));
@@ -44,11 +47,17 @@ vi.mock("#server/repositories/tracked-competitor.repo", () => ({
   findByProjectAndCuidDomain: undefined,
 }));
 
+vi.mock("#server/repositories/serp-keyword-frequency-change.repo", () => ({
+  listSince: vi.fn(async () => []),
+}));
 vi.mock("#server/repositories/serp-keyword.repo", () => ({
   findByIds: vi.fn(async () => mocks.keywords),
   findVolumesByNormalizedKeywords: vi.fn(async () => mocks.volumes),
 }));
 
+vi.mock("#server/repositories/serp-measurement.repo", () => ({
+  listByUnitsInRange: vi.fn(async () => []),
+}));
 vi.mock("#server/repositories/serp-ranking.repo", () => ({
   listDateItemsAndFeatureItemsBySerpKeywordIdsInRange: vi.fn(
     async () => mocks.rows,
@@ -282,8 +291,8 @@ describe("buildCompetitorDetail", () => {
     );
     // fotograf jena: own 4, rival 2 -> diff 2 -> tie
     // fotostudio jena: own 6, rival 9 -> diff -3 -> own ahead
-    expect(detail?.duel.headToHead.ties).toBe(1);
-    expect(detail?.duel.headToHead.ownWins).toBe(1);
+    expect(detail?.duel.headToHead?.ties).toBe(1);
+    expect(detail?.duel.headToHead?.ownWins).toBe(1);
   });
 
   it("keeps both ranking pages on each keyword duel row", async () => {

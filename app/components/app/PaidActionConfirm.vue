@@ -27,17 +27,26 @@
  * - The bar handles loading, price rose (422), limit reached (402), running and
  *   failure. The page only reacts in `onDone`.
  * - `budget-exceeded`: the planned budget warns, it never blocks.
+ * - `quota`: usage of the weekly measurement quota after this action; an
+ *   action that does not fit cannot be confirmed.
  * - `paid.blocked`: disable the trigger. Add `block-note` on a form so the
- *   reason shows while the bar is closed (once per page is enough).
+ *   reason shows while the bar is closed (once per page is enough). The note
+ *   carries the way out of a limit that is too low (whom to ask) like the open
+ *   bar does. A page that shows its own note with that sentence leaves
+ *   `block-note` off while its own note is up.
  * - Prices inside `rows`/`facts`/`subtitle` come from `useMoney()`, which turns
  *   hidden amounts into units.
  * - `layout="row"` (default): title and buttons on one line (research, tables).
  *   `layout="stacked"`: label/value lines, buttons below (tracking, forms).
+ * - `full-width-buttons`: the buttons under each other in the full width, as on
+ *   a phone, at every screen width. For a bar in a narrow side card, where a
+ *   long price would not fit next to "Abbrechen".
  */
 import { computed, nextTick, ref, watch } from "vue";
 
 import type { PaidAction, LimitNotice } from "~/composables/usePaidAction";
 import type { CostRow } from "~/composables/useMoney";
+import type { MeasurementQuotaCheck } from "~~/shared/utils/measurement-quota";
 import { formatUsd, formatUsdMax, formatUtcDay } from "~~/shared/utils/money";
 
 const props = withDefaults(
@@ -70,6 +79,10 @@ const props = withDefaults(
     confirmDisabled?: boolean;
     /** The forecast after this action is above the owner's planned budget. */
     budgetExceeded?: boolean;
+    /** Null or absent: the owner has no measurement quota. */
+    quota?: MeasurementQuotaCheck | null;
+    /** The buttons under each other in the full width, also above a phone. */
+    fullWidthButtons?: boolean;
   }>(),
   {
     subtitle: undefined,
@@ -82,6 +95,7 @@ const props = withDefaults(
     confirmText: undefined,
     cancelText: undefined,
     failedText: undefined,
+    quota: null,
   },
 );
 
@@ -124,6 +138,26 @@ const lines = computed<CostRow[]>(() => {
     {
       label: t("cost.confirm.atMost"),
       value: formatUsdMax(quote.maxUsd, locale.value)!,
+    },
+  ];
+});
+
+const shownLines = computed<CostRow[]>(() => {
+  const quota = props.quota;
+  if (!quota) return lines.value;
+  const format = new Intl.NumberFormat(locale.value);
+  const signed = new Intl.NumberFormat(locale.value, {
+    signDisplay: "exceptZero",
+  });
+  return [
+    ...lines.value,
+    {
+      label: t("quota.label"),
+      value: t("quota.planned", {
+        after: format.format(quota.after),
+        limit: format.format(quota.limit),
+      }),
+      note: quota.requested ? signed.format(quota.requested) : undefined,
     },
   ];
 });
@@ -199,6 +233,8 @@ type Note = {
   text: string;
   /** A limit that is near is news, not a fault. */
   info?: boolean;
+  /** Offer the way out of a limit that is too low. */
+  help?: boolean;
 };
 
 function limitNote(notice: LimitNotice): Note {
@@ -218,6 +254,15 @@ function limitNote(notice: LimitNotice): Note {
         info: true,
         title: t("cost.limit.ownTitle"),
         text: t("cost.limit.own", { percent: notice.percent }),
+      };
+    case "accountMonth":
+      return { tone: "bad", ...accountLimitText(notice, t, locale.value) };
+    case "accountTooSmall":
+      return {
+        tone: "bad",
+        title: t("cost.limit.tooSmallTitle"),
+        text: "",
+        help: true,
       };
     case "doesNotFit":
       return {
@@ -279,6 +324,13 @@ const notes = computed<Note[]>(() => {
   if (phase.value !== "ready" && phase.value !== "running") return [];
 
   const list: Note[] = [];
+  if (props.quota?.exceeds) {
+    const { requested: needed, free } = props.quota;
+    list.push({
+      tone: "bad",
+      text: t("quota.notEnough", { needed, free }, needed),
+    });
+  }
   if (props.budgetExceeded) {
     list.push({ tone: "warn", text: t("cost.budgetOver") });
   }
@@ -328,8 +380,19 @@ const NOTE_CLASS = { bad: "bg-red-bg", warn: "bg-amber-bg" } as const;
 const ICON_CLASS = { bad: "text-red", warn: "text-amber" } as const;
 const BUTTON =
   "inline-flex h-[30px] items-center justify-center gap-1.5 rounded-md px-[11px] text-[13px] font-medium whitespace-nowrap transition-colors max-sm:h-[38px] max-sm:w-full max-sm:text-sm";
-const PRIMARY = `${BUTTON} cursor-pointer bg-fg text-on-fg hover:bg-fg/90`;
-const SECONDARY = `${BUTTON} cursor-pointer bg-raised text-fg hover:bg-btn-hover disabled:cursor-default disabled:opacity-50`;
+/* As on a phone, and a long label wraps instead of leaving the card. */
+const FULL_WIDTH_BUTTON =
+  "inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-md px-[11px] py-1.5 text-center text-sm font-medium transition-colors";
+const button = computed(() =>
+  props.fullWidthButtons ? FULL_WIDTH_BUTTON : BUTTON,
+);
+const PRIMARY = computed(
+  () => `${button.value} cursor-pointer bg-fg text-on-fg hover:bg-fg/90`,
+);
+const SECONDARY = computed(
+  () =>
+    `${button.value} cursor-pointer bg-raised text-fg hover:bg-btn-hover disabled:cursor-default disabled:opacity-50`,
+);
 </script>
 
 <template>
@@ -346,12 +409,15 @@ const SECONDARY = `${BUTTON} cursor-pointer bg-raised text-fg hover:bg-btn-hover
       :class="ICON_CLASS[closedNote.tone]"
       aria-hidden="true"
     />
-    <span>
+    <div>
       <b v-if="closedNote.title" class="font-medium text-fg">{{
         `${closedNote.title} `
       }}</b
       >{{ closedNote.text }}
-    </span>
+      <div v-if="closedNote.help" class="mt-2">
+        <AppAiVisibilityLimitHelp limit="account" />
+      </div>
+    </div>
   </div>
 
   <div
@@ -410,9 +476,9 @@ const SECONDARY = `${BUTTON} cursor-pointer bg-raised text-fg hover:bg-btn-hover
           <span class="h-3 w-[58%] animate-pulse rounded-full bg-raised" />
         </div>
         <template v-else>
-          <dl v-if="lines.length">
+          <dl v-if="shownLines.length">
             <div
-              v-for="line in lines"
+              v-for="line in shownLines"
               :key="line.label"
               class="flex justify-between gap-3.5 border-b border-line-soft py-[7px] text-sm last:border-b-0"
             >
@@ -466,7 +532,7 @@ const SECONDARY = `${BUTTON} cursor-pointer bg-raised text-fg hover:bg-btn-hover
       >
         <div
           v-for="note in notes"
-          :key="note.text"
+          :key="note.title + note.text"
           role="alert"
           class="flex items-start gap-2.5 rounded-md px-3.5 py-3 text-[13.5px] leading-normal text-fg-2"
           :class="NOTE_CLASS[note.tone]"
@@ -477,19 +543,28 @@ const SECONDARY = `${BUTTON} cursor-pointer bg-raised text-fg hover:bg-btn-hover
             :class="ICON_CLASS[note.tone]"
             aria-hidden="true"
           />
-          <span>
+          <div>
             <b v-if="note.title" class="font-medium text-fg">{{
               `${note.title} `
             }}</b
             >{{ note.text }}
-          </span>
+            <div v-if="note.help" class="mt-2">
+              <AppAiVisibilityLimitHelp limit="account" />
+            </div>
+          </div>
         </div>
       </div>
 
       <!-- On a phone the two buttons take the full width, the price first. -->
       <div
-        class="ml-auto flex shrink-0 justify-end gap-2 max-sm:w-full max-sm:flex-col-reverse"
-        :class="stacked ? 'order-last mt-3.5' : 'max-sm:order-last'"
+        class="flex gap-2"
+        :class="[
+          fullWidthButtons
+            ? 'w-full flex-col-reverse'
+            : 'ml-auto shrink-0 justify-end max-sm:w-full max-sm:flex-col-reverse',
+          stacked ? 'order-last mt-3.5' : 'max-sm:order-last',
+        ]"
+        data-paid-buttons
       >
         <button
           ref="cancelButton"
@@ -522,7 +597,9 @@ const SECONDARY = `${BUTTON} cursor-pointer bg-raised text-fg hover:bg-btn-hover
           v-else-if="showQuote"
           type="button"
           :class="[PRIMARY, 'disabled:cursor-default disabled:opacity-50']"
-          :disabled="running || !!estimate?.blocked || confirmDisabled"
+          :disabled="
+            running || !!estimate?.blocked || confirmDisabled || quota?.exceeds
+          "
           data-paid-confirm-button
           @click="action.confirm()"
         >

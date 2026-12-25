@@ -11,6 +11,7 @@ import {
   reserveNotification,
 } from "#server/services/notifications/dedupe";
 
+import { appLink } from "~~/shared/utils/oauth-locale";
 import {
   loadCommitted,
   loadSpendSettings,
@@ -174,6 +175,9 @@ export async function notifyRefusal(
   projectId: number | null,
   now: Date = new Date(),
 ): Promise<void> {
+  // No mail for an account cap, here or at 80 %: it is meant to be reached, and
+  // an admin sees the usage on the user page. Every refusal path ends here.
+  if (scope === "account_month") return;
   const candidate = (await buildCandidates(projectId, now)).find(
     (entry) => entry.scope === scope,
   );
@@ -192,22 +196,22 @@ async function sendToAdmins(
     candidate.projectId === null
       ? null
       : (await projectRepo.listIdentityByIds([candidate.projectId]))[0];
-  const base = (process.env.BETTER_AUTH_URL ?? "http://localhost:9999").replace(
-    /\/+$/,
-    "",
-  );
-  const props: SpendLimitProps = {
+  const baseUrl = process.env.BETTER_AUTH_URL ?? "http://localhost:9999";
+  const facts: Omit<SpendLimitProps, "link"> = {
     scope: candidate.scope,
     threshold,
     projectName: identity?.name ?? null,
     limitUsd: candidate.limitUsd,
     usedUsd: candidate.usedUsd,
     period: candidate.period,
-    link: `${base}/admin/settings`,
   };
   let delivered = false;
   for (const admin of admins) {
     const locale: EmailLocale = admin.locale ?? "en";
+    const props = {
+      ...facts,
+      link: appLink(baseUrl, "/admin/settings", locale),
+    };
     try {
       await sendEmail({
         template: "SpendLimit",

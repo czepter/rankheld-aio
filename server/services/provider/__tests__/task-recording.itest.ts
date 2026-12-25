@@ -15,7 +15,11 @@ import {
 } from "../task-recording";
 
 const entry = (
-  charges: { projectId: number; chargedUsd: number }[],
+  charges: {
+    projectId: number;
+    ownerId: string | null;
+    chargedUsd: number;
+  }[],
   overrides: Partial<Parameters<typeof writeTaskResiliently>[0]> = {},
 ) => ({
   provider: "dataforseo" as const,
@@ -38,7 +42,7 @@ describeIntegration("task recording", () => {
       const project = await makeProject({ userId: owner.id });
 
       const result = await writeTaskResiliently(
-        entry([{ projectId: project.id, chargedUsd: 0.02 }]),
+        entry([{ projectId: project.id, ownerId: null, chargedUsd: 0.02 }]),
       );
 
       expect(result).toMatchObject({
@@ -59,8 +63,8 @@ describeIntegration("task recording", () => {
 
       const result = await writeTaskResiliently(
         entry([
-          { projectId: project.id, chargedUsd: 0.02 },
-          { projectId: project.id + 5_000, chargedUsd: 0.02 },
+          { projectId: project.id, ownerId: null, chargedUsd: 0.02 },
+          { projectId: project.id + 5_000, ownerId: null, chargedUsd: 0.02 },
         ]),
         async (recorded) => {
           settled.push(recorded.chargedUsd);
@@ -83,7 +87,7 @@ describeIntegration("task recording", () => {
   it("books the cost without charges when every project is gone", async () => {
     await withCleanDb(async () => {
       const result = await writeTaskResiliently(
-        entry([{ projectId: 99_999, chargedUsd: 0.02 }]),
+        entry([{ projectId: 99_999, ownerId: null, chargedUsd: 0.02 }]),
       );
 
       expect(result).toMatchObject({ status: "recorded", chargedUsd: 0 });
@@ -129,7 +133,7 @@ describeIntegration("task recording", () => {
           estimatedUsd: 0.05,
           userId: owner.id,
           actorReason: null,
-          charges: [{ projectId: project.id, chargedUsd: 0.05 }],
+          charges: [{ projectId: project.id, ownerId: null, chargedUsd: 0.05 }],
         },
         async (recorded) => {
           settled.push(recorded.actualUsd);

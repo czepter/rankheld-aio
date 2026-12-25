@@ -285,6 +285,18 @@
     },
     {
       "description": [
+        "TimescaleDB image: never automerged.",
+        "A new tag changes the database engine under existing data, and the extension inside each database",
+        "must be upgraded by hand (see docs/architecture/overview.md) or the background jobs fail.",
+        "The regex versioning keeps Renovate on X.Y.Z-pg18 tags, so it can never propose another PostgreSQL major or a floating tag."
+      ],
+      "matchPackageNames": ["timescale/timescaledb"],
+      "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-pg18$",
+      "automerge": false,
+      "labels": ["dependencies", "needs-manual-review", "database"]
+    },
+    {
+      "description": [
         "Alpha/beta pins that are deliberate: @nuxtjs/tailwindcss 7.0.0-beta.1 and @nuxt/a11y 1.0.0-alpha.1",
         "are exact-pinned in package.json. Renovate should still offer prerelease bumps, but never silently."
       ],

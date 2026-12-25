@@ -38,6 +38,7 @@ type WorkerQueues = {
   bingSync: QueueAddOnly;
   backlinkArchive: QueueAddOnly;
   domainWatch: QueueAddOnly;
+  aiVisibilityRun: QueueAddOnly;
 };
 
 export const workerTaskScheduleDefinitions = [
@@ -162,6 +163,12 @@ export const workerTaskScheduleDefinitions = [
     taskName: "daily-domain-watch",
     cronExpression: "0 5 * * *",
   },
+  {
+    id: "weekly-ai-visibility",
+    label: "Weekly AI visibility",
+    taskName: "weekly-ai-visibility",
+    cronExpression: "30 2 * * 1",
+  },
 ] as const;
 
 export type WorkerTaskScheduleId =
@@ -226,6 +233,7 @@ const scheduleDirectQueueNames: Record<WorkerTaskScheduleId, string[]> = {
   "daily-search-opportunities": ["search-opportunities"],
   "daily-backlink-archive": ["backlink-archive"],
   "daily-domain-watch": ["domain-watch"],
+  "weekly-ai-visibility": ["ai-visibility-run"],
 };
 
 /**
@@ -736,74 +744,81 @@ export async function triggerWorkerTaskSchedule(
       schedule.id === "daily-maintenance" ||
       schedule.id === "daily-search-opportunities" ||
       schedule.id === "daily-backlink-archive" ||
-      schedule.id === "daily-domain-watch"
+      schedule.id === "daily-domain-watch" ||
+      schedule.id === "weekly-ai-visibility"
     ) {
       const fanOutConfig =
-        schedule.id === "daily-serp-tracking"
+        schedule.id === "weekly-ai-visibility"
           ? {
-              queue: taskQueues.serpEnqueue,
-              queueName: "serp-enqueue",
-              jobPrefix: "serp-enqueue-manual",
+              queue: taskQueues.aiVisibilityRun,
+              queueName: "ai-visibility-run",
+              jobPrefix: "ai-visibility-manual",
             }
-          : schedule.id === "monthly-dataforseo-locations-sync"
+          : schedule.id === "daily-serp-tracking"
             ? {
-                queue: taskQueues.dataforseoLocationsSync,
-                queueName: "dataforseo-locations-sync",
-                jobPrefix: "dataforseo-locations-sync-manual",
+                queue: taskQueues.serpEnqueue,
+                queueName: "serp-enqueue",
+                jobPrefix: "serp-enqueue-manual",
               }
-            : schedule.id === "daily-search-volume"
+            : schedule.id === "monthly-dataforseo-locations-sync"
               ? {
-                  queue: taskQueues.serpVolume,
-                  queueName: "serp-volume",
-                  jobPrefix: "serp-volume-manual",
+                  queue: taskQueues.dataforseoLocationsSync,
+                  queueName: "dataforseo-locations-sync",
+                  jobPrefix: "dataforseo-locations-sync-manual",
                 }
-              : schedule.id === "daily-onpage-rollup"
+              : schedule.id === "daily-search-volume"
                 ? {
-                    queue: taskQueues.onpageRollup,
-                    queueName: "onpage-rollup",
-                    jobPrefix: "onpage-rollup-manual",
+                    queue: taskQueues.serpVolume,
+                    queueName: "serp-volume",
+                    jobPrefix: "serp-volume-manual",
                   }
-                : schedule.id === "daily-ranking-alerts"
+                : schedule.id === "daily-onpage-rollup"
                   ? {
-                      queue: taskQueues.rankingAlerts,
-                      queueName: "ranking-alerts",
-                      jobPrefix: "ranking-alerts-manual",
+                      queue: taskQueues.onpageRollup,
+                      queueName: "onpage-rollup",
+                      jobPrefix: "onpage-rollup-manual",
                     }
-                  : schedule.id === "daily-recommendations"
+                  : schedule.id === "daily-ranking-alerts"
                     ? {
-                        queue: taskQueues.recommendations,
-                        queueName: "recommendations",
-                        jobPrefix: "recommendations-manual",
+                        queue: taskQueues.rankingAlerts,
+                        queueName: "ranking-alerts",
+                        jobPrefix: "ranking-alerts-manual",
                       }
-                    : schedule.id === "daily-maintenance"
+                    : schedule.id === "daily-recommendations"
                       ? {
-                          queue: taskQueues.maintenance,
-                          queueName: "maintenance",
-                          jobPrefix: "maintenance-manual",
+                          queue: taskQueues.recommendations,
+                          queueName: "recommendations",
+                          jobPrefix: "recommendations-manual",
                         }
-                      : schedule.id === "daily-search-opportunities"
+                      : schedule.id === "daily-maintenance"
                         ? {
-                            queue: taskQueues.searchOpportunities,
-                            queueName: "search-opportunities",
-                            jobPrefix: "search-opportunities-manual",
+                            queue: taskQueues.maintenance,
+                            queueName: "maintenance",
+                            jobPrefix: "maintenance-manual",
                           }
-                        : schedule.id === "daily-backlink-archive"
+                        : schedule.id === "daily-search-opportunities"
                           ? {
-                              queue: taskQueues.backlinkArchive,
-                              queueName: "backlink-archive",
-                              jobPrefix: "backlink-archive-manual",
+                              queue: taskQueues.searchOpportunities,
+                              queueName: "search-opportunities",
+                              jobPrefix: "search-opportunities-manual",
                             }
-                          : schedule.id === "daily-domain-watch"
+                          : schedule.id === "daily-backlink-archive"
                             ? {
-                                queue: taskQueues.domainWatch,
-                                queueName: "domain-watch",
-                                jobPrefix: "domain-watch-manual",
+                                queue: taskQueues.backlinkArchive,
+                                queueName: "backlink-archive",
+                                jobPrefix: "backlink-archive-manual",
                               }
-                            : {
-                                queue: taskQueues.rankingSummary,
-                                queueName: "ranking-summary",
-                                jobPrefix: "ranking-summary-manual",
-                              };
+                            : schedule.id === "daily-domain-watch"
+                              ? {
+                                  queue: taskQueues.domainWatch,
+                                  queueName: "domain-watch",
+                                  jobPrefix: "domain-watch-manual",
+                                }
+                              : {
+                                  queue: taskQueues.rankingSummary,
+                                  queueName: "ranking-summary",
+                                  jobPrefix: "ranking-summary-manual",
+                                };
 
       const jobId = `${fanOutConfig.jobPrefix}-${now()}`;
       await fanOutConfig.queue.add(jobId, { triggeredBy });

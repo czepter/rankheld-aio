@@ -1,4 +1,5 @@
 import * as gscConnectionRepo from "#server/repositories/gsc-connection.repo";
+import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import { ServiceError } from "#server/services/errors";
 import { findProjectAccessOrNull } from "#server/services/projects/access";
 import { decryptToken, getOAuthClient } from "#server/utils/gsc-oauth";
@@ -59,7 +60,12 @@ export async function listGscConnectionSites(
   userId: string,
   connectionId: number,
   projectCuid: string | undefined,
-): Promise<{ sites: GscSite[]; suggestedSiteUrl: string | null }> {
+): Promise<{
+  sites: GscSite[];
+  suggestedSiteUrl: string | null;
+  /** Months stored for the project's property, to preselect on a reconnect. */
+  backfillMonths: number | null;
+}> {
   const connection = await gscConnectionRepo.findById(connectionId);
 
   if (!connection || connection.userId !== userId) {
@@ -71,6 +77,7 @@ export async function listGscConnectionSites(
   // Best-fit preselection: if a (user-owned) project is supplied, match its
   // rootUrl against the available verified properties via findMatchingGscSite.
   let suggestedSiteUrl: string | null = null;
+  let backfillMonths: number | null = null;
   if (projectCuid) {
     const project = await findProjectAccessOrNull(
       userId,
@@ -81,7 +88,11 @@ export async function listGscConnectionSites(
     if (rootUrl) {
       suggestedSiteUrl = findMatchingGscSite(sites, rootUrl)?.siteUrl ?? null;
     }
+    if (project) {
+      const [property] = await gscPropertyRepo.findAllByProjectId(project.id);
+      backfillMonths = property?.backfillMonths ?? null;
+    }
   }
 
-  return { sites, suggestedSiteUrl };
+  return { sites, suggestedSiteUrl, backfillMonths };
 }

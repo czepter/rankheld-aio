@@ -5,7 +5,11 @@ import { sectionState } from "~/utils/section-state";
 import { serpGroupRuleTree } from "~/utils/serp-group-rule-tree";
 import { useProjectCapabilities } from "~/composables/useProjectCapabilities";
 
-definePageMeta({ middleware: "auth", layout: "app", title: "SERP-Gruppen" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "serp.groups.title",
+});
 
 type NullableNumber = number | null;
 

@@ -3,7 +3,9 @@ import {
   isSerpFetchFrequency,
   isSerpKeywordDue,
   maxSerpFetchFrequency,
+  remainingScheduledRuns,
   SERP_FETCH_FREQUENCIES,
+  serpFetchFrequencyOn,
 } from "../serp-fetch-frequency";
 
 describe("SERP_FETCH_FREQUENCIES", () => {
@@ -100,5 +102,84 @@ describe("isSerpKeywordDue", () => {
         now,
       }),
     ).toBe(true);
+  });
+});
+
+describe("remainingScheduledRuns", () => {
+  const at = (day: string) => new Date(`${day}T10:00:00.000Z`);
+  const runs = (
+    fetchFrequency: "low" | "medium" | "high",
+    now: string,
+    last: string | null = null,
+  ) =>
+    remainingScheduledRuns({
+      fetchFrequency,
+      now: at(now),
+      lastEnqueuedAt: last === null ? null : at(last),
+    });
+
+  it("counts every day of a daily unit, today unless it was posted", () => {
+    expect(runs("high", "2026-07-01")).toBe(31);
+    expect(runs("high", "2026-07-16")).toBe(16);
+    expect(runs("high", "2026-07-31")).toBe(1);
+    expect(runs("high", "2026-07-01", "2026-07-01")).toBe(30);
+    expect(runs("high", "2026-07-31", "2026-07-31")).toBe(0);
+    expect(runs("high", "2026-07-16", "2026-07-15")).toBe(16);
+  });
+
+  it("counts a never posted unit as due today", () => {
+    expect(runs("medium", "2026-07-01")).toBe(5);
+    expect(runs("medium", "2026-07-31")).toBe(1);
+    expect(runs("low", "2026-07-01")).toBe(2);
+    expect(runs("low", "2026-07-16")).toBe(1);
+  });
+
+  it("starts a weekly or monthly unit a window after its last post", () => {
+    // Posted today: 8, 15, 22 and 29 July.
+    expect(runs("medium", "2026-07-01", "2026-07-01")).toBe(4);
+    // Due on 20 July, then 27 July.
+    expect(runs("medium", "2026-07-16", "2026-07-13")).toBe(2);
+    // Overdue: today, then every week.
+    expect(runs("medium", "2026-07-16", "2026-07-01")).toBe(3);
+    expect(runs("medium", "2026-07-31", "2026-07-30")).toBe(0);
+    expect(runs("low", "2026-07-02", "2026-07-01")).toBe(1);
+    expect(runs("low", "2026-07-02", "2026-07-02")).toBe(0);
+  });
+
+  it("starts over in a new month and follows the month's length", () => {
+    expect(runs("high", "2026-08-01", "2026-07-31")).toBe(31);
+    expect(runs("medium", "2026-08-01", "2026-07-31")).toBe(4);
+    expect(runs("high", "2027-02-01")).toBe(28);
+    expect(runs("low", "2027-01-01", "2026-12-31")).toBe(1);
+  });
+});
+
+describe("serpFetchFrequencyOn", () => {
+  const change = (previousFrequency: string, changedAt: string) => ({
+    previousFrequency,
+    changedAt: new Date(changedAt),
+  });
+  const changes = [
+    change("low", "2026-10-10T12:00:00Z"),
+    change("medium", "2026-10-22T18:45:00Z"),
+  ];
+
+  it("is the current cadence without a later switch", () => {
+    expect(serpFetchFrequencyOn("2026-10-23", "high", changes)).toBe("high");
+    expect(serpFetchFrequencyOn("2026-10-01", "high", [])).toBe("high");
+  });
+
+  it("gives the day of a switch to the old cadence", () => {
+    expect(serpFetchFrequencyOn("2026-10-22", "high", changes)).toBe("medium");
+    expect(serpFetchFrequencyOn("2026-10-11", "high", changes)).toBe("medium");
+    expect(serpFetchFrequencyOn("2026-10-10", "high", changes)).toBe("low");
+  });
+
+  it("counts a switch at midnight for the day it opens", () => {
+    const atMidnight = [change("medium", "2026-10-22T00:00:00Z")];
+    expect(serpFetchFrequencyOn("2026-10-22", "high", atMidnight)).toBe(
+      "medium",
+    );
+    expect(serpFetchFrequencyOn("2026-10-23", "high", atMidnight)).toBe("high");
   });
 });

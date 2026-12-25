@@ -51,6 +51,35 @@ export function serpCarryDays(fetchFrequency: string): number {
     : 0;
 }
 
+/** One switch of a technical unit's cadence. */
+export type SerpFrequencyChange = {
+  serpKeywordId: number;
+  previousFrequency: string;
+  changedAt: Date;
+};
+
+/**
+ * The cadence a unit had on `date` (`YYYY-MM-DD`, UTC): the one in force at
+ * midnight, since the run of that day comes before any later switch. History
+ * judged by today's cadence would turn every day before a switch from weekly to
+ * daily into a missed measurement. `changes` are those of one unit; of two with
+ * the same instant the first listed wins.
+ */
+export function serpFetchFrequencyOn(
+  date: string,
+  current: string,
+  changes: readonly Omit<SerpFrequencyChange, "serpKeywordId">[],
+): string {
+  const midnight = Date.parse(`${date}T00:00:00Z`);
+  let next: Omit<SerpFrequencyChange, "serpKeywordId"> | undefined;
+  for (const change of changes) {
+    const at = change.changedAt.getTime();
+    if (at < midnight) continue;
+    if (!next || at < next.changedAt.getTime()) next = change;
+  }
+  return next?.previousFrequency ?? current;
+}
+
 const utcDay = (date: Date) => Math.floor(date.getTime() / 86_400_000);
 
 /**
@@ -85,4 +114,28 @@ export function isSerpKeywordDue(params: {
 
   const elapsedDays = utcDay(now) - utcDay(lastEnqueuedAt);
   return elapsedDays >= STALENESS_DAYS[fetchFrequency];
+}
+
+/**
+ * Scheduled measurements of a unit from today through the last UTC day of the
+ * month, on the same staleness windows as `isSerpKeywordDue`. Today counts
+ * unless the unit was already posted today; a unit never posted is due today.
+ */
+export function remainingScheduledRuns(params: {
+  fetchFrequency: SerpFetchFrequency;
+  lastEnqueuedAt: Date | null;
+  now: Date;
+}): number {
+  const { fetchFrequency, lastEnqueuedAt, now } = params;
+  const today = utcDay(now);
+  const lastDay =
+    utcDay(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1))) -
+    1;
+  const stampedToday = wasEnqueuedToday(lastEnqueuedAt, now);
+  const every = fetchFrequency === "high" ? 1 : STALENESS_DAYS[fetchFrequency];
+  let first = stampedToday ? today + 1 : today;
+  if (fetchFrequency !== "high" && lastEnqueuedAt) {
+    first = Math.max(today, utcDay(lastEnqueuedAt) + every);
+  }
+  return first > lastDay ? 0 : Math.floor((lastDay - first) / every) + 1;
 }

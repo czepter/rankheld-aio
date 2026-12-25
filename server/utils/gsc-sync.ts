@@ -1,4 +1,5 @@
 import { queues } from "#server/workers/queues";
+import type { GscBackfillRange } from "#server/utils/gsc-backfill-windows";
 import type { GscLevel } from "~~/shared/types/gsc";
 
 export const GSC_BACKFILL_LEVELS: GscLevel[] = [
@@ -11,24 +12,40 @@ export const GSC_BACKFILL_LEVELS: GscLevel[] = [
   "daily_page_country",
 ];
 
+/** Priority of the newest window; also that of jobs queued without windows. */
+const GSC_BACKFILL_PRIORITY = 10;
+
+/**
+ * One job per level and window. All levels of the newest window are added
+ * before any older one, and the priority rises with the window's age (a lower
+ * number runs first), so the newest months of every property precede the older
+ * months of every property.
+ */
 export async function enqueueGscBackfill(args: {
   projectGscPropertyId: number;
   projectId: number;
+  windows: GscBackfillRange[];
+  syncJobIds: Record<GscLevel, number>;
 }) {
-  for (const level of GSC_BACKFILL_LEVELS) {
-    await queues.gscBackfill.add(
-      `${args.projectGscPropertyId}-${level}`,
-      {
-        projectGscPropertyId: args.projectGscPropertyId,
-        projectId: args.projectId,
-        level,
-      },
-      // Deliberate override. Retry and retention come from the gsc-backfill
-      // queue's defaultJobOptions (server/workers/queues.ts). `priority` is
-      // ordering, not policy: onboarding a new property outranks the routine
-      // incremental syncs, so it is kept here.
-      { priority: 10 },
-    );
+  const count = args.windows.length;
+
+  for (const [index, range] of args.windows.entries()) {
+    for (const level of GSC_BACKFILL_LEVELS) {
+      await queues.gscBackfill.add(
+        `${args.projectGscPropertyId}-${level}-${index}`,
+        {
+          projectGscPropertyId: args.projectGscPropertyId,
+          projectId: args.projectId,
+          level,
+          syncJobId: args.syncJobIds[level],
+          window: { index, count, ...range },
+        },
+        // Deliberate override. Retry and retention come from the gsc-backfill
+        // queue's defaultJobOptions (server/workers/queues.ts). `priority` is
+        // ordering, not policy.
+        { priority: GSC_BACKFILL_PRIORITY + index },
+      );
+    }
   }
 }
 

@@ -1,4 +1,4 @@
-import type { DeltaTone } from "~~/shared/utils/rh-delta";
+import type { DeltaTone, DeltaTranslate } from "~~/shared/utils/rh-delta";
 
 /**
  * Notes on the overview: the numbered marks in both charts and the "Letzte
@@ -92,8 +92,12 @@ const dayFormatter = new Intl.DateTimeFormat("de-DE", {
 /** What a note did to the property's clicks, as the notes page shows it. */
 export type NoteEffect = { value: string; tone: DeltaTone };
 
-/** The newest notes. A mark is named only if the clicks chart shows it. */
+/**
+ * The newest notes. A mark is named only if the clicks chart shows it. The
+ * date keeps its German format (RANKH-146).
+ */
 export function latestNotes(
+  t: DeltaTranslate,
   notes: readonly OverviewNote[],
   marks: readonly NoteMark[],
   clicksRange: ChartRange,
@@ -118,7 +122,12 @@ export function latestNotes(
         kind: note.kind,
         primary: `${dayFormatter.format(new Date(`${note.date}T00:00:00Z`))} · ${noteFirstLine(note.note)}`,
         secondary:
-          [mark === undefined ? null : `Marke ${mark}`, noteBody(note.note)]
+          [
+            mark === undefined
+              ? null
+              : t("detail.notes.mark", { number: mark }),
+            noteBody(note.note),
+          ]
             .filter(Boolean)
             .join(" · ") || undefined,
         value: effect?.value ?? "—",

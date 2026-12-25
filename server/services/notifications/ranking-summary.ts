@@ -17,14 +17,21 @@ import * as gscDailyQueryRepo from "#server/repositories/gsc-daily-query.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as projectRepo from "#server/repositories/project.repo";
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
-import * as serpOwnPositionRepo from "#server/repositories/serp-own-position.repo";
-import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import { projectDomain } from "#server/services/serp/constants";
+import { coverageOf } from "#server/services/serp/coverage";
+import { isPositionKnown } from "~~/shared/utils/serp-coverage";
+import { appLink } from "~~/shared/utils/oauth-locale";
 import {
-  completeOwnPositions,
-  ownPositionDomain,
-} from "#server/services/serp/own-positions";
-import { getProjectSerpComparison } from "#server/services/serp/trend";
+  isCompleteTrendDay,
+  lastCompleteDay,
+} from "~~/shared/utils/complete-day";
+import {
+  buildSerpTrend,
+  getProjectSerpTrend,
+  latestDayDeltas,
+  loadCarriedPositions,
+} from "#server/services/serp/trend";
+import { buildCompetitorBoard } from "#server/services/serp/competitor-board";
 import { subtractDaysIso } from "#server/utils/date-window";
 import { withDbRetry } from "#server/utils/db-retry";
 import { releaseNotification, reserveNotification } from "./dedupe";
@@ -49,36 +56,43 @@ const percentDelta = (current: number, previous: number): number | null =>
     : Math.round(((current - previous) / previous) * 1000) / 10;
 
 /**
- * Per-keyword rank on the last measured day of each week.
+ * Per-keyword rank on the last complete day of each week it was measured on;
+ * days with an unknown position are left out of both weeks (RANKH-138).
+ * `currentDay` and `previousDay` are each week's newest complete day, null
+ * without one.
  *
  * Deliberately not `TrackedKeywordDto.change`, which compares the two most
  * recent measured DAYS — the right basis for a nightly alert and the wrong
  * one for a weekly report, where "+12" has to mean "vs. last week".
  */
-export async function loadKeywordWeeks(
+export async function loadSummaryWeeks(
   projectId: number,
   domain: string,
   current: ReportWindow,
   previous: ReportWindow,
-): Promise<KeywordWeek[]> {
-  const tracked =
-    await trackedKeywordRepo.listActiveSerpKeywordIdsByProject(projectId);
-  const serpKeywordIds = [...new Set(tracked.map((t) => t.serpKeywordId))];
-  if (serpKeywordIds.length === 0) return [];
+): Promise<{
+  rows: KeywordWeek[];
+  currentDay: string | null;
+  previousDay: string | null;
+}> {
+  const positions = await loadCarriedPositions(
+    projectId,
+    domain,
+    previous.startDate,
+    current.endDate,
+  );
+  if (!positions) return { rows: [], currentDay: null, previousDay: null };
+  const { serpKeywordIds, measurements, measurementDepth } = positions;
+  const coverage = coverageOf(measurements, measurementDepth);
+  const complete = buildSerpTrend(positions).filter(isCompleteTrendDay);
+  const days = new Set(complete.map((point) => point.date));
+  const lastDayIn = (window: ReportWindow) =>
+    lastCompleteDay(
+      complete,
+      (point) => point.date >= window.startDate && point.date <= window.endDate,
+    )?.date ?? null;
 
-  const [keywordRows, rankingRows] = await Promise.all([
-    serpKeywordRepo.findByIds(serpKeywordIds),
-    serpOwnPositionRepo
-      .listRange(
-        serpKeywordIds,
-        ownPositionDomain(domain),
-        previous.startDate,
-        current.endDate,
-        projectId,
-      )
-      .then((found) => completeOwnPositions(found, domain)),
-  ]);
-
+  const keywordRows = await serpKeywordRepo.findByIds(serpKeywordIds);
   const volumeRows = await serpKeywordRepo.findVolumesByNormalizedKeywords([
     ...new Set(keywordRows.map((k) => k.normalizedKeyword)),
   ]);
@@ -91,37 +105,77 @@ export async function loadKeywordWeeks(
 
   // Rows arrive ordered by date, so the last write per window wins — that is
   // the week's closing rank, not an average. A keyword measured on Wednesday
-  // and not again keeps Wednesday's rank rather than dropping out.
-  const currentRank = new Map<number, number | null>();
-  const previousRank = new Map<number, number | null>();
-  for (const row of rankingRows) {
+  // and not again keeps Wednesday's rank rather than dropping out. A carried
+  // rank stands for the week, but only a measurement made in it is compared.
+  type Closing = {
+    rank: number | null;
+    measured: boolean;
+    depth: number | null;
+  };
+  const currentRank = new Map<number, Closing>();
+  const previousRank = new Map<number, Closing>();
+  for (const row of positions.rows) {
     const rank = row.own.rank;
+    const covered = coverage(row);
+    // Only complete days: a unit with an unknown position leaves its day out.
+    if (!days.has(row.date) || !isPositionKnown(rank, covered)) continue;
+    const depth = covered.checkedDepth;
     if (row.date >= current.startDate && row.date <= current.endDate) {
-      currentRank.set(row.serpKeywordId, rank);
+      const measured = row.measuredOn >= current.startDate;
+      currentRank.set(row.serpKeywordId, { rank, measured, depth });
     } else if (row.date >= previous.startDate && row.date <= previous.endDate) {
-      previousRank.set(row.serpKeywordId, rank);
+      const measured = row.measuredOn >= previous.startDate;
+      previousRank.set(row.serpKeywordId, { rank, measured, depth });
     }
   }
 
-  // `has` rather than `?? null`: a unit with no row in a week was not
-  // measured, which is different from a row without the project's domain
-  // (unranked). summarizeWeek keeps the two apart.
-  return keywordRows.map((unit) => {
-    const position = currentRank.get(unit.id) ?? null;
-    const before = previousRank.get(unit.id) ?? null;
+  // The flags rather than `?? null`: a unit not measured in a week is
+  // different from a row without the project's domain (unranked).
+  // summarizeWeek keeps the two apart.
+  const rows = keywordRows.map((unit) => {
+    const now = currentRank.get(unit.id);
+    const then = previousRank.get(unit.id);
+    const position = now?.rank ?? null;
+    const before = then?.rank ?? null;
+    const measuredCurrent = now?.measured ?? false;
+    const measuredPrevious = then?.measured ?? false;
     return {
       keyword: unit.keyword,
       position,
       previousPosition: before,
-      measuredCurrent: currentRank.has(unit.id),
-      measuredPrevious: previousRank.has(unit.id),
-      change: position !== null && before !== null ? before - position : null,
+      measuredCurrent,
+      measuredPrevious,
+      standsCurrent: now !== undefined,
+      depth: now?.depth ?? null,
+      previousDepth: then?.depth ?? null,
+      change:
+        measuredCurrent &&
+        measuredPrevious &&
+        position !== null &&
+        before !== null
+          ? before - position
+          : null,
       searchVolume:
         volumeByKey.get(
           `${unit.normalizedKeyword}:${unit.locationCode}:${unit.languageCode}`,
         ) ?? null,
     };
   });
+  return {
+    rows,
+    currentDay: lastDayIn(current),
+    previousDay: lastDayIn(previous),
+  };
+}
+
+/** The keyword rows of `loadSummaryWeeks`. */
+export async function loadKeywordWeeks(
+  projectId: number,
+  domain: string,
+  current: ReportWindow,
+  previous: ReportWindow,
+): Promise<KeywordWeek[]> {
+  return (await loadSummaryWeeks(projectId, domain, current, previous)).rows;
 }
 
 /**
@@ -217,9 +271,61 @@ export async function loadGscBlock(
   };
 }
 
+/** The headline figures of the SERP overview for the reported week. */
+export type WeekHeadline = Pick<
+  SummarySerp,
+  "visibility" | "visibilityDelta" | "avgPosition" | "avgPositionDelta"
+>;
+
+/**
+ * Sichtbarkeit and Ø Position exactly as the SERP overview shows them for the
+ * week with "previous" as comparison (RANKH-148): the newest complete day of
+ * the week against the newest complete day of the week before, not a mean over
+ * the week.
+ *
+ * The same calls as the page: the visibility is the own row of the competitor
+ * board (`board.get`), the position the newest complete day of the daily trend
+ * and its change `latestDayDeltas` (`serp-trend.get`). No complete day in the
+ * week leaves both empty; none in the week before leaves only the changes
+ * empty.
+ */
+export async function loadWeekHeadline(
+  projectId: number,
+  rootUrl: string,
+  window: ReportWindow,
+): Promise<WeekHeadline> {
+  const domain = projectDomain(rootUrl);
+  const prior = previousWindow(window);
+  const [trend, trendBefore, board] = await Promise.all([
+    getProjectSerpTrend(projectId, domain, window.startDate, window.endDate),
+    getProjectSerpTrend(projectId, domain, prior.startDate, prior.endDate),
+    buildCompetitorBoard(projectId, rootUrl, {
+      startDate: window.startDate,
+      endDate: window.endDate,
+      compare: "previous",
+    }),
+  ]);
+  /* Without a measurement the board sends 0, which is no visibility of 0 %. */
+  const own =
+    board.meta.lastMeasuredAt !== null
+      ? board.ranking.find((row) => row.own)
+      : undefined;
+  const day = lastCompleteDay(trend, isCompleteTrendDay);
+  return {
+    visibility: own?.visibility ?? null,
+    visibilityDelta: own?.visibilityDelta ?? null,
+    avgPosition: day?.avgPosition ?? null,
+    avgPositionDelta: latestDayDeltas(trend, trendBefore)
+      .latestAvgPositionDelta,
+  };
+}
+
 export type RankingSummaryRunResult =
   | { status: "sent" }
-  | { status: "skipped"; reason: "no_keywords" | "deduped" | "mails_off" }
+  | {
+      status: "skipped";
+      reason: "no_keywords" | "deduped" | "mails_off" | "weekly_report_off";
+    }
   | { status: "failed"; reason: "send_failed" };
 
 export type RunRankingSummaryDeps = {
@@ -232,11 +338,20 @@ export type RunRankingSummaryDeps = {
   loadFirstThisWeek?: (
     context: projectRepo.ProjectNotificationContextRow,
     baseUrl: string,
+    locale: EmailLocale,
   ) => Promise<SummaryFirstThisWeek | null>;
 };
 
-function recommendationsLink(baseUrl: string, projectCuid: string) {
-  return `${baseUrl.replace(/\/+$/, "")}/project/${encodeURIComponent(projectCuid)}/recommendations`;
+function projectPath(projectCuid: string, rest: string): string {
+  return `/project/${encodeURIComponent(projectCuid)}${rest}`;
+}
+
+export function recommendationsLink(
+  baseUrl: string,
+  projectCuid: string,
+  locale: EmailLocale,
+) {
+  return appLink(baseUrl, projectPath(projectCuid, "/recommendations"), locale);
 }
 
 /**
@@ -246,6 +361,7 @@ function recommendationsLink(baseUrl: string, projectCuid: string) {
 export async function loadFirstThisWeek(
   context: projectRepo.ProjectNotificationContextRow,
   baseUrl: string,
+  locale: EmailLocale,
 ): Promise<SummaryFirstThisWeek | null> {
   try {
     const report = await withDbRetry(() =>
@@ -257,7 +373,7 @@ export async function loadFirstThisWeek(
 
     return pickFirstThisWeek(
       report,
-      recommendationsLink(baseUrl, context.projectCuid),
+      recommendationsLink(baseUrl, context.projectCuid, locale),
     );
   } catch (error) {
     log.warn(
@@ -268,8 +384,44 @@ export async function loadFirstThisWeek(
   }
 }
 
-function rankingsLink(baseUrl: string, projectCuid: string) {
-  return `${baseUrl.replace(/\/+$/, "")}/project/${encodeURIComponent(projectCuid)}/serp-tracking`;
+/**
+ * The SERP overview with the reported week as its period, compared with the
+ * week before: the page reads `startDate`, `endDate` and `compare` from the
+ * URL, and the login keeps them in its redirect.
+ */
+export function rankingsLink(
+  baseUrl: string,
+  projectCuid: string,
+  window: ReportWindow,
+  locale: EmailLocale,
+) {
+  const query = new URLSearchParams({
+    startDate: window.startDate,
+    endDate: window.endDate,
+    compare: "previous",
+  });
+  return appLink(
+    baseUrl,
+    projectPath(projectCuid, `/serp-tracking?${query}`),
+    locale,
+  );
+}
+
+/**
+ * The card on the project settings that switches this report off. A query
+ * parameter rather than a hash: the login redirect runs on the server, which
+ * never sees a hash.
+ */
+export function weeklyReportSettingsLink(
+  baseUrl: string,
+  projectCuid: string,
+  locale: EmailLocale,
+) {
+  return appLink(
+    baseUrl,
+    projectPath(projectCuid, "/settings/project?section=weekly-report"),
+    locale,
+  );
 }
 
 export async function runRankingSummaryForProject(
@@ -279,42 +431,46 @@ export async function runRankingSummaryForProject(
   if (!(await projectMailsAllowed(context))) {
     return { status: "skipped", reason: "mails_off" };
   }
+  // Before anything is reserved: switched on again in the same week, the
+  // report still goes out.
+  if (!context.weeklyReportEnabled) {
+    return { status: "skipped", reason: "weekly_report_off" };
+  }
   const reserve = deps.reserve ?? reserveNotification;
   const release = deps.release ?? releaseNotification;
   const send = deps.send ?? sendEmail;
   const baseUrl =
     deps.baseUrl ?? process.env.BETTER_AUTH_URL ?? "http://localhost:9999";
   const today = deps.today ?? new Date().toISOString().slice(0, 10);
+  // The language of the mail, and with it of every link in it.
+  const locale: EmailLocale = context.ownerLocale ?? "en";
 
   const window = lastCompleteWeek(today);
   const prior = previousWindow(window);
   const domain = projectDomain(context.rootUrl);
 
-  const rows = await withDbRetry(() =>
-    loadKeywordWeeks(context.projectId, domain, window, prior),
+  const { rows, currentDay, previousDay } = await withDbRetry(() =>
+    loadSummaryWeeks(context.projectId, domain, window, prior),
   );
   // No tracked keywords means no report — this mail is about rankings, and a
   // GSC-only project has the performance dashboard for its clicks.
   if (rows.length === 0) return { status: "skipped", reason: "no_keywords" };
 
-  const [comparison, gsc, firstThisWeek] = await Promise.all([
+  const [headline, gsc, firstThisWeek] = await Promise.all([
     withDbRetry(() =>
-      getProjectSerpComparison(context.projectId, domain, {
-        startDate: window.startDate,
-        endDate: window.endDate,
-        compare: "previous",
-      }),
+      loadWeekHeadline(context.projectId, context.rootUrl, window),
     ),
     withDbRetry(() => loadGscBlock(context.projectId)),
-    (deps.loadFirstThisWeek ?? loadFirstThisWeek)(context, baseUrl),
+    (deps.loadFirstThisWeek ?? loadFirstThisWeek)(context, baseUrl, locale),
   ]);
 
   const serp: SummarySerp = {
-    ...summarizeWeek(rows),
-    visibility: comparison.summary.visibilityScore,
-    visibilityDelta: comparison.deltas.visibilityScoreDelta,
-    avgPosition: comparison.summary.avgPosition,
-    avgPositionDelta: comparison.deltas.avgPositionDelta,
+    ...summarizeWeek(rows, {
+      current: currentDay !== null,
+      previous: previousDay !== null,
+    }),
+    asOf: currentDay,
+    ...headline,
   };
 
   // Keyed on the reported week, not on the send date: a worker that comes up
@@ -329,16 +485,20 @@ export async function runRankingSummaryForProject(
   }
   if (!reserved) return { status: "skipped", reason: "deduped" };
 
-  const locale: EmailLocale = context.ownerLocale ?? "en";
   const props: RankingSummaryProps = {
     projectName: context.projectName,
     weekNumber: isoWeekNumber(window.startDate),
     periodStart: window.startDate,
     periodEnd: window.endDate,
-    link: rankingsLink(baseUrl, context.projectCuid),
+    link: rankingsLink(baseUrl, context.projectCuid, window, locale),
     serp,
     gsc,
     firstThisWeek,
+    reportSettingsLink: weeklyReportSettingsLink(
+      baseUrl,
+      context.projectCuid,
+      locale,
+    ),
   };
 
   try {

@@ -17,8 +17,8 @@ const config = {
       process.env.BETTER_AUTH_URL ??
       "http://localhost:9999",
   ),
-  email: process.env.AUDIT_EMAIL ?? "christian@50mm-freunde.de",
-  password: process.env.AUDIT_PASSWORD ?? "test1234",
+  email: process.env.AUDIT_EMAIL,
+  password: process.env.AUDIT_PASSWORD,
   maxPages: Number(process.env.AUDIT_MAX_PAGES ?? 40),
   actionTimeoutMs: Number(process.env.AUDIT_ACTION_TIMEOUT_MS ?? 2500),
   loginStabilizeMs: Number(process.env.AUDIT_LOGIN_STABILIZE_MS ?? 1500),
@@ -27,6 +27,14 @@ const config = {
     process.env.AUDIT_OUTPUT_DIR ??
     path.join(rootDir, "screenshots", `audit-${timestamp()}`),
 };
+
+const missing = ["AUDIT_EMAIL", "AUDIT_PASSWORD"].filter(
+  (name) => !process.env[name],
+);
+if (missing.length > 0) {
+  console.error(`Missing environment variables: ${missing.join(", ")}`);
+  process.exit(1);
+}
 
 const results = {
   config: {

@@ -26,3 +26,6 @@ screenshots
 prototypes
 Web-Prototype
 docs
+
+# Sample data for a UI test, run by hand (RANKH-110): never part of an image.
+scripts/ai-visibility-sample.sql

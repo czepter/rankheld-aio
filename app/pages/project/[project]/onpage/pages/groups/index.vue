@@ -35,7 +35,11 @@ import type {
 // Vue's ESLint template parser reads a bare `|` in a template as a filter.
 type NullableNumber = number | null;
 
-definePageMeta({ middleware: "auth", layout: "app", title: "Seitengruppen" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "nav.onpage.pageGroups",
+});
 
 const route = useRoute();
 const localePath = useLocalePath();

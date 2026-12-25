@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  countTop10,
-  duelRows,
-  gapBar,
-  maxPlaceDistance,
-} from "./competitor-gap";
+import { duelRows, gapBar, maxPlaceDistance } from "./competitor-gap";
 
 const row = (own: number | null, rival: number | null) => ({
   own: { position: own },
@@ -41,9 +36,5 @@ describe("duel table", () => {
       places: null,
     });
     expect(gapBar(row(2, null), 13)).toMatchObject({ side: "right" });
-  });
-
-  it("counts the top 10 of each side", () => {
-    expect(countTop10(rows)).toEqual({ own: 3, rival: 3 });
   });
 });

@@ -3,6 +3,7 @@ import {
   getGoogleOAuthClient,
   verifySignedOAuthState,
 } from "#server/utils/google-oauth";
+import type { OAuthLocale } from "~~/shared/utils/oauth-locale";
 
 const APP_URL = process.env.BETTER_AUTH_URL ?? "http://localhost:9999";
 const REDIRECT_URI = `${APP_URL}/api/analytics/oauth-callback`;
@@ -14,10 +15,11 @@ export async function getGaOAuthClient() {
 
 export function createGaOAuthState(
   projectCuid: string,
-  options: { returnTo?: "settings-integrations" } = {},
+  options: { returnTo?: "settings-integrations"; locale?: OAuthLocale } = {},
 ): string {
   return createSignedOAuthState(projectCuid, {
     returnTo: options.returnTo,
+    locale: options.locale,
     purpose: "analytics",
   });
 }

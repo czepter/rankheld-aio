@@ -5,6 +5,7 @@ import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import type { Actor } from "#server/services/context";
 import { ServiceError } from "#server/services/errors";
 import { requireProjectAccess } from "#server/services/projects/access";
+import { loadCoverage } from "#server/services/serp/coverage";
 import { normalizeDomain } from "#server/services/serp/competitors";
 import { toItems } from "#server/services/serp/ranking-shapes";
 import type { ComparisonPositionHistoryDto } from "~~/shared/types/page-comparison";
@@ -76,6 +77,13 @@ export async function getComparisonPositionHistory(
     project.id,
   );
 
+  const { coverage } = await loadCoverage(
+    project.id,
+    [tracked.serpKeywordId],
+    isoDay(from),
+    isoDay(comparison.createdAt),
+  );
+
   const firstWeek = mondayOf(isoDay(from)).getTime();
   const lastWeek = mondayOf(isoDay(comparison.createdAt)).getTime();
   const weeks: string[] = [];
@@ -93,7 +101,10 @@ export async function getComparisonPositionHistory(
     if (index < 0) continue;
     const items = toItems(row.items);
     pages.forEach((page, slot) => {
-      series[slot]!.ranks[index] = rankOfPage(items, page);
+      const rank = rankOfPage(items, page);
+      // Missing from a list that ended early: the week keeps what it knows.
+      if (rank === null && !coverage(row).complete) return;
+      series[slot]!.ranks[index] = rank;
     });
   }
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { apiError } from "~/utils/analytics-ui";
 import { looksLikeEmail, type Invitation } from "~/utils/members";
+import { teamErrorKey } from "~/utils/teams";
 import type { MemberRole } from "~~/shared/utils/project-capabilities";
 
 export type InviteResult = {
@@ -14,12 +15,18 @@ export type InviteResult = {
  * Invites one address. The answer carries the link exactly once, so it is shown
  * here and nowhere else.
  */
-const props = defineProps<{
-  open: boolean;
-  projectId: string;
-  /** Opens on a result, e.g. a resend whose mail failed. */
-  result?: InviteResult | null;
-}>();
+const props = withDefaults(
+  defineProps<{
+    open: boolean;
+    /** The API of the property or the team invited into. */
+    endpoint: string;
+    /** Where the two roles are explained. */
+    rolesKey?: string;
+    /** Opens on a result, e.g. a resend whose mail failed. */
+    result?: InviteResult | null;
+  }>(),
+  { rolesKey: "members.rolesText", result: null },
+);
 const emit = defineEmits<{
   "update:open": [value: boolean];
   invited: [];
@@ -84,7 +91,7 @@ async function submit(replace = false) {
 
   pending.value = true;
   error.value = "";
-  const url = `/api/projects/${encodeURIComponent(props.projectId)}/invitations`;
+  const url = `${props.endpoint}/invitations`;
   try {
     if (!replace) {
       /* Asked now: the list behind the dialog may be missing or old. */
@@ -126,6 +133,8 @@ async function submit(replace = false) {
       error.value = t("members.dialog.alreadyMember", { email: address });
     } else if (code === "invitation_limit") {
       error.value = t("members.dialog.limit", { limit: Number(data.limit) });
+    } else if (code === "team_not_found" || code === "forbidden_role") {
+      error.value = t(teamErrorKey(code));
     } else {
       error.value = t("members.dialog.failed");
     }
@@ -149,7 +158,7 @@ async function copy() {
 <template>
   <Dialog :open="open" @update:open="emit('update:open', $event)">
     <DialogContent
-      class="max-h-[90dvh] overflow-y-auto"
+      class="max-h-[90dvh] overflow-y-auto wrap-anywhere"
       :close-label="t('members.cancel')"
     >
       <template v-if="!sent">
@@ -169,6 +178,7 @@ async function copy() {
               :id="`${id}-email`"
               v-model="email"
               type="email"
+              class="max-sm:h-11"
               autocomplete="off"
               :readonly="pending"
               :aria-invalid="emailError || existing ? 'true' : undefined"
@@ -243,7 +253,7 @@ async function copy() {
                   {{ t(`access.role.${option}`) }}
                 </span>
                 <span class="mt-0.5 block text-[13px] text-fg-2">
-                  {{ t(`members.rolesText.${option}`) }}
+                  {{ t(`${rolesKey}.${option}`) }}
                 </span>
               </span>
             </label>
@@ -257,12 +267,13 @@ async function copy() {
             <Button
               type="button"
               variant="outline"
+              class="max-sm:h-11"
               :disabled="pending"
               @click="emit('update:open', false)"
             >
               {{ t("members.cancel") }}
             </Button>
-            <Button type="submit" :loading="pending">
+            <Button type="submit" class="max-sm:h-11" :loading="pending">
               {{ t("members.dialog.send") }}
             </Button>
           </DialogFooter>
@@ -301,9 +312,14 @@ async function copy() {
               :id="`${id}-link`"
               :model-value="sent.link"
               readonly
-              class="min-w-0 flex-1 font-mono text-[13px]"
+              class="min-w-0 flex-1 font-mono text-[13px] max-sm:h-11"
             />
-            <Button type="button" variant="outline" @click="copy">
+            <Button
+              type="button"
+              variant="outline"
+              class="max-sm:h-11"
+              @click="copy"
+            >
               {{ t(copied ? "members.dialog.copied" : "members.dialog.copy") }}
             </Button>
           </div>
@@ -324,10 +340,19 @@ async function copy() {
         </div>
 
         <DialogFooter>
-          <Button type="button" variant="outline" @click="reset">
+          <Button
+            type="button"
+            variant="outline"
+            class="max-sm:h-11"
+            @click="reset"
+          >
             {{ t("members.dialog.another") }}
           </Button>
-          <Button type="button" @click="emit('update:open', false)">
+          <Button
+            type="button"
+            class="max-sm:h-11"
+            @click="emit('update:open', false)"
+          >
             {{ t("members.dialog.done") }}
           </Button>
         </DialogFooter>

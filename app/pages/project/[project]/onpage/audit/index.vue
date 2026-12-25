@@ -30,7 +30,11 @@ import type {
   AuditScheduleDto,
 } from "~~/shared/types/audit";
 
-definePageMeta({ middleware: "auth", layout: "app", title: "Site-Audit" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "nav.onpage.audit",
+});
 
 const route = useRoute();
 const router = useRouter();

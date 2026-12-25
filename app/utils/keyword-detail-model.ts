@@ -24,6 +24,7 @@ import { localeNumber } from "~~/shared/utils/locale-tag";
 import { formatShortDay } from "./rh-chart";
 import { clickRate } from "./detail-trend";
 import { serpFoundRateCaption } from "./serp-found-rate";
+import { unknownRankHint, unknownRankLabel } from "./unknown-rank";
 import { classifyPresence } from "~~/shared/utils/serp-presence";
 import {
   competitorsAhead,
@@ -169,18 +170,24 @@ export function keywordKpis(input: {
           detail.position,
           detail.compareSites.latest?.ownPosition ?? null,
         ) === "block";
+      const unranked = () =>
+        detail.positionUnknown
+          ? unknownRankHint(t, detail.checkedDepth)
+          : t(
+              blockOnly
+                ? "serp.compareSites.inBlock"
+                : "detail.keyword.kpi.notRanking",
+            );
       items.push({
         key: "position",
         label: t("detail.keyword.kpi.position"),
-        value: detail.position === null ? "—" : String(detail.position),
-        change:
-          detail.position === null
-            ? t(
-                blockOnly
-                  ? "serp.compareSites.inBlock"
-                  : "detail.keyword.kpi.notRanking",
-              )
-            : change,
+        value:
+          detail.position !== null
+            ? String(detail.position)
+            : detail.positionUnknown
+              ? unknownRankLabel(t)
+              : "—",
+        change: detail.position === null ? unranked() : change,
         tone: detail.position === null ? "neutral" : deltaTone(detail.change),
         ...(onPage === null
           ? {}

@@ -3,6 +3,13 @@ import type {
   SummarySerp,
 } from "#server/emails/templates/rankingSummary";
 import { subtractDaysIso } from "#server/utils/date-window";
+import {
+  byLargestMovement,
+  movedUp,
+  movementPlaces,
+  rankMovement,
+  type RankMovement,
+} from "#shared/utils/rank-movement";
 
 // No repository imports here on purpose — see ./alert-rules.ts for why.
 
@@ -28,10 +35,19 @@ export type ReportWindow = { startDate: string; endDate: string };
  * week without a measurement is "unknown", not "unranked".
  */
 export type KeywordWeek = SummaryKeywordRow & {
-  /** The unit has a ranking row in the reported week. */
+  /** The unit was measured in the reported week. */
   measuredCurrent: boolean;
-  /** The unit has a ranking row in the week before. */
+  /** The unit was measured in the week before. */
   measuredPrevious: boolean;
+  /**
+   * `position` holds for the reported week although it may be carried from an
+   * earlier measurement. Without it, `measuredCurrent` says so.
+   */
+  standsCurrent?: boolean;
+  /** How deep the reported week's closing list was checked; null when not recorded. */
+  depth?: number | null;
+  /** How deep the previous week's closing list was checked. */
+  previousDepth?: number | null;
 };
 
 /** Both weeks were measured, so a difference between them is a real move. */
@@ -39,10 +55,10 @@ const comparable = (k: KeywordWeek) => k.measuredCurrent && k.measuredPrevious;
 
 /**
  * The rank the unit stands at after the reported week: that week's
- * measurement, or the week before's when the unit was not measured.
+ * measurement or carried result, or the week before's without either.
  */
 const standing = (k: KeywordWeek) =>
-  k.measuredCurrent ? k.position : k.previousPosition;
+  (k.standsCurrent ?? k.measuredCurrent) ? k.position : k.previousPosition;
 
 /**
  * The Monday-to-Sunday week that ended before `today`.
@@ -81,19 +97,45 @@ export function isoWeekNumber(iso: string): number {
   );
 }
 
+/**
+ * The week's movement by the app's rule (RANKH-148): only between two measured
+ * weeks, and leaving or entering the list counts. Both closing days are
+ * complete (`loadSummaryWeeks` keeps no other), so both places are known.
+ */
+const movementOf = (k: KeywordWeek): RankMovement | null =>
+  comparable(k)
+    ? rankMovement(
+        {
+          rank: k.previousPosition,
+          known: true,
+          depth: k.previousDepth ?? null,
+        },
+        { rank: k.position, known: true, depth: k.depth ?? null },
+      )
+    : null;
+
 const toRow = (k: KeywordWeek): SummaryKeywordRow => ({
   keyword: k.keyword,
   position: k.position,
   previousPosition: k.previousPosition,
   change: comparable(k) ? k.change : null,
+  movement: movementOf(k),
   searchVolume: k.searchVolume,
 });
 
-/** A top-rankings row: carries the standing forward when the week has no measurement. */
-const toStandingRow = (k: KeywordWeek): SummaryKeywordRow => ({
-  ...toRow(k),
-  position: standing(k),
-});
+/**
+ * A top-rankings row: carries the standing forward when the week has no
+ * measurement. It keeps its plain change; only a keyword that entered or left
+ * the list keeps its movement, so it can say "30+ → 4" (RANKH-149).
+ */
+const toStandingRow = (k: KeywordWeek): SummaryKeywordRow => {
+  const row = toRow(k);
+  return {
+    ...row,
+    position: standing(k),
+    movement: row.movement?.kind === "moved" ? null : row.movement,
+  };
+};
 
 /**
  * Best current position first, unranked last — the same order the SERP
@@ -121,10 +163,32 @@ export function pickTopRankings(rows: readonly KeywordWeek[]): KeywordWeek[] {
  * measurement says nothing about a move. Stock values (top 10, top rankings)
  * use the standing, so a weekly unit does not drop out of the top 10 in the
  * week it happens not to be measured.
+ *
+ * A week without a complete day (`complete`) has nothing to compare, and the
+ * reported one without it has no standing either: an older position would look
+ * like a measurement (RANKH-138).
  */
-export function summarizeWeek(rows: readonly KeywordWeek[]): SummarySerp {
+export function summarizeWeek(
+  rows: readonly KeywordWeek[],
+  complete: { current: boolean; previous: boolean } = {
+    current: true,
+    previous: true,
+  },
+): SummarySerp {
+  const comparableWeeks = complete.current && complete.previous;
+  const standingRows = complete.current ? rows : [];
   const both = rows.filter(comparable);
-  const moved = both.filter((r) => r.change !== null);
+  const moved = both.flatMap((row) => {
+    const movement = movementOf(row);
+    return movement ? [{ row, movement }] : [];
+  });
+  /** The biggest movements in one direction, as the app lists them. */
+  const movers = (up: boolean) =>
+    moved
+      .filter((entry) => movedUp(entry.movement) === up)
+      .sort((a, b) => byLargestMovement(a.movement, b.movement))
+      .slice(0, ROWS_PER_TABLE)
+      .map((entry) => toRow(entry.row));
   const inTop = (v: number | null, limit: number) => v !== null && v <= limit;
 
   const enteredTop10 = both.filter(
@@ -138,35 +202,33 @@ export function summarizeWeek(rows: readonly KeywordWeek[]): SummarySerp {
   ).length;
 
   const biggestMove = moved.reduce(
-    (max, r) => Math.max(max, Math.abs(r.change ?? 0)),
+    (max, entry) => Math.max(max, Math.abs(movementPlaces(entry.movement))),
     0,
   );
 
   return {
+    asOf: null,
+    comparable: comparableWeeks,
     trackedCount: rows.length,
     visibility: null,
     visibilityDelta: null,
     avgPosition: null,
     avgPositionDelta: null,
-    top10: rows.filter((r) => inTop(standing(r), 10)).length,
-    top10Delta:
-      both.filter((r) => inTop(r.position, 10)).length -
-      both.filter((r) => inTop(r.previousPosition, 10)).length,
-    topRankings: pickTopRankings(rows).map(toStandingRow),
-    winners: moved
-      .filter((r) => (r.change ?? 0) > 0)
-      .sort((a, b) => (b.change ?? 0) - (a.change ?? 0))
-      .slice(0, ROWS_PER_TABLE)
-      .map(toRow),
-    losers: moved
-      .filter((r) => (r.change ?? 0) < 0)
-      .sort((a, b) => (a.change ?? 0) - (b.change ?? 0))
-      .slice(0, ROWS_PER_TABLE)
-      .map(toRow),
+    top10: complete.current
+      ? rows.filter((r) => inTop(standing(r), 10)).length
+      : null,
+    top10Delta: comparableWeeks
+      ? both.filter((r) => inTop(r.position, 10)).length -
+        both.filter((r) => inTop(r.previousPosition, 10)).length
+      : null,
+    topRankings: pickTopRankings(standingRows).map(toStandingRow),
+    winners: movers(true),
+    losers: movers(false),
     enteredTop10,
     enteredTop3,
     leftTop10,
     quiet:
+      comparableWeeks &&
       biggestMove <= QUIET_WEEK_THRESHOLD &&
       enteredTop10 === 0 &&
       leftTop10 === 0,

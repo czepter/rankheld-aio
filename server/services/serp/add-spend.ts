@@ -36,6 +36,7 @@ export async function assertAddKeywordsAffordable(
     checkSpend(
       {
         projectId: project.id,
+        ownerId: project.userId,
         userId: project.userId,
         actorReason: null,
         feature: "rank_tracking",

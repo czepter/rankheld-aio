@@ -5,10 +5,12 @@ import type { RhKpiItem } from "~/utils/rh-types";
    `v-model:selected` bound, a tile that names a chart `metric` opens it: the
    card grows downwards with what the default slot shows for that metric, and a
    second click on the tile closes it again. The other tiles stay static. A page
-   whose cells look different fills the `cells` slot and names their number. */
+   whose cells look different fills the `cells` slot and names their number.
+   `fit` is for a page without the app's sidebar: the strip becomes one row by
+   its own width instead of the window's. */
 const props = withDefaults(
-  defineProps<{ items?: RhKpiItem[]; cells?: number }>(),
-  { items: () => [], cells: undefined },
+  defineProps<{ items?: RhKpiItem[]; cells?: number; fit?: boolean }>(),
+  { items: () => [], cells: undefined, fit: false },
 );
 
 /* Bound means the parent passed a value, null while nothing is open; a model
@@ -30,7 +32,10 @@ const columns = computed(() =>
 </script>
 
 <template>
-  <RhCard v-if="items.length > 0 || cells || $slots.default">
+  <RhCard
+    v-if="items.length > 0 || cells || $slots.default"
+    :class="{ 'rh-kpi-fit': fit }"
+  >
     <dl
       v-if="items.length > 0 || cells"
       class="rh-kpi-strip"
@@ -103,6 +108,28 @@ const columns = computed(() =>
   }
 
   .rh-kpi-strip > :deep(:first-child) {
+    border-left: 0;
+    padding-left: 0;
+  }
+}
+
+.rh-kpi-fit {
+  container-type: inline-size;
+}
+
+/* The same row as above, asked of the card instead of the window. */
+@container (min-width: 640px) {
+  .rh-kpi-fit .rh-kpi-strip {
+    grid-template-columns: repeat(var(--rh-kpi-columns), minmax(0, 1fr));
+  }
+
+  .rh-kpi-fit .rh-kpi-strip > :deep(*),
+  .rh-kpi-fit .rh-kpi-strip > :deep(:nth-child(2n + 1)) {
+    padding: 2px 22px;
+    border-left: 1px solid var(--line);
+  }
+
+  .rh-kpi-fit .rh-kpi-strip > :deep(:first-child) {
     border-left: 0;
     padding-left: 0;
   }

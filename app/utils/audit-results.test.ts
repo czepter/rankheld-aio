@@ -127,6 +127,82 @@ describe("numbers of a run", () => {
   });
 });
 
+describe("a run that is not compared (RANKH-155)", () => {
+  /** Plural-aware, as vue-i18n's `t(key, named, plural)`. */
+  const tp = (
+    key: string,
+    params?: Record<string, string | number>,
+    plural?: number,
+  ) =>
+    `${key}${plural === undefined ? "" : `#${plural}`}${params ? ` ${JSON.stringify(params)}` : ""}`;
+  const skipped = {
+    previousRun: "r0",
+    previousStartedAt: "2026-12-08T09:00:00.000Z",
+  };
+
+  it.each(["cancelled", "blocked", "failed"] as const)(
+    "shows no change and says why for a %s run",
+    (status) => {
+      const summary = judged(
+        { critical: 0, warning: 1, info: 0 },
+        { skippedComparison: skipped },
+      );
+      const ended = run({
+        status,
+        pagesCrawled: 4,
+        isComplete: false,
+        summary,
+      });
+      expect(runKpis(tp, ended).every((kpi) => kpi.change === null)).toBe(true);
+      const sentence = runSentence(tp, ended);
+      expect(sentence).not.toContain("audit.run.compared");
+      expect(sentence).toContain(
+        'audit.run.notCompared#4 {"pages":"4","date":"08.12.2026"}',
+      );
+    },
+  );
+
+  it("reads a comparison stored before the fix as no comparison", () => {
+    const summary = judged(
+      { critical: 0, warning: 0, info: 0 },
+      { comparison },
+    );
+    const ended = run({ status: "cancelled", pagesCrawled: 1, summary });
+    expect(runKpis(tp, ended).every((kpi) => kpi.change === null)).toBe(true);
+    const sentence = runSentence(tp, ended, "en");
+    expect(sentence).not.toContain("audit.run.compared");
+    // One page: the singular; the date in the English format.
+    expect(sentence).toContain(
+      'audit.run.notCompared#1 {"pages":"1","date":"27/11/2026"}',
+    );
+  });
+
+  it("says nothing about a comparison without an earlier run", () => {
+    const summary = judged({ critical: 0, warning: 0, info: 0 });
+    const ended = run({ status: "cancelled", pagesCrawled: 4, summary });
+    expect(runSentence(tp, ended)).not.toContain("notCompared");
+  });
+
+  it("counts the change of a limited run where both runs looked", () => {
+    const summary = judged(
+      { critical: 0, warning: 10, info: 7 },
+      {
+        comparison: {
+          ...comparison,
+          changeBySeverity: { critical: -1, warning: 0, info: 0 },
+        },
+      },
+    );
+    const [, critical, warning] = runKpis(
+      t,
+      run({ isComplete: false, stopReason: "page_limit", summary }),
+    );
+    // Not 0 − 5: four of the five were on pages this run did not reach.
+    expect(critical).toMatchObject({ change: "−1", tone: "better" });
+    expect(warning).toMatchObject({ change: "±0", tone: "neutral" });
+  });
+});
+
 describe("list of problems", () => {
   const checks = [
     check("a", "critical", 2, { new: 2, open: 0, fixed: 0 }),

@@ -256,7 +256,6 @@ const BUCKET_LABELS: Record<string, string> = {
   top4to10: "4–10",
   top11to20: "11–20",
   top21to50: "21–50",
-  top51plus: "über 50",
 };
 
 /** A position step by its bounds, as the server counts them (inclusive). */

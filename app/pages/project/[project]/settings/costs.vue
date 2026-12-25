@@ -7,7 +7,11 @@ import { formatUtcDay } from "~~/shared/utils/money";
 import type { AccountCostOverview } from "~~/shared/utils/account-tracking";
 import type { ProjectSpend } from "~~/shared/types/spend";
 
-definePageMeta({ middleware: "auth", layout: "app", title: "Einstellungen" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "settingsNav.title",
+});
 
 const route = useRoute();
 const projectId = route.params.project as string;
@@ -42,11 +46,8 @@ const limit = computed(() => spend.value?.monthLimitUsd ?? null);
 const calls = computed(() =>
   (spend.value?.features ?? []).reduce((sum, row) => sum + row.calls, 0),
 );
-const free = computed(() =>
-  spent.value === null || limit.value === null
-    ? null
-    : Math.max(0, limit.value - spent.value),
-);
+/* The server weighs the project's limit against the owner's account cap. */
+const free = computed(() => spend.value?.monthFreeUsd ?? null);
 const share = computed(() => {
   if (spent.value === null || limit.value === null) return null;
   return limit.value > 0
@@ -61,7 +62,7 @@ const featureLabel = (feature: string) => {
   return label === key ? feature : label;
 };
 
-type Notice = { title: string; text: string };
+type Notice = { title: string; text: string; help?: boolean };
 
 const reached = computed<Notice | null>(() => {
   const now = spend.value;
@@ -77,7 +78,29 @@ const reached = computed<Notice | null>(() => {
   if (now.scope === "instance_month") {
     return { title: t("cost.limit.instanceTitle"), text: resume };
   }
+  if (now.scope === "account_month") {
+    if (now.accountTooSmall) {
+      return { title: t("cost.limit.tooSmallTitle"), text: "", help: true };
+    }
+    /* No date: the cap is stopped by its size, pausing keywords frees nothing. */
+    return {
+      title: t("cost.limit.accountReachedTitle"),
+      text: resume,
+      help: !resume,
+    };
+  }
   return { title: t("cost.project.reached"), text: resume };
+});
+
+/* While the project itself is stopped, planned rankings do not go on. */
+const accountNote = computed(() => {
+  const now = spend.value;
+  if (!now?.accountFreeUsedUp || now.state === "reached") return null;
+  return accountLimitText(
+    { reached: false, resumesOn: now.accountFreeUsedUp.resumesOn },
+    t,
+    locale.value,
+  );
 });
 
 const warning = computed(() => {
@@ -105,6 +128,19 @@ function scopeText(skip: ProjectSpend["skips"][number]) {
     ? t("cost.project.keywords", named, skip.units)
     : units(skip.units);
 }
+
+/* Which limit counts. With amounts hidden the project's own is named, as no
+   figure shows it. The server never tells a member about the owner's cap. */
+const limitNote = computed(() => {
+  const now = spend.value;
+  if (now?.freeLimit === "account") {
+    return t("account.costs.accountLimitApplies");
+  }
+  if (now?.freeLimit !== "project" || limit.value !== null) return null;
+  return now.limitSource === "own"
+    ? t("cost.project.ownLimit")
+    : t("cost.project.defaultLimit");
+});
 
 const budget = computed(() =>
   spent.value !== null && overview.value?.total ? overview.value : null,
@@ -152,6 +188,9 @@ const TD = "border-t border-line-soft px-2 py-3 text-sm text-fg";
         <span>
           <b class="font-medium text-fg">{{ reached.title }}</b>
           {{ reached.text }}
+          <span v-if="reached.help" class="mt-2 block">
+            <AppAiVisibilityLimitHelp />
+          </span>
         </span>
       </div>
       <div
@@ -165,6 +204,22 @@ const TD = "border-t border-line-soft px-2 py-3 text-sm text-fg";
           aria-hidden="true"
         />
         {{ warning }}
+      </div>
+      <div
+        v-if="accountNote"
+        role="status"
+        data-account-note
+        class="mt-5 flex items-start gap-2.5 rounded-md bg-amber-bg px-3.5 py-3 text-[13.5px] text-fg-2"
+      >
+        <Icon
+          name="lucide:info"
+          class="mt-0.5 size-4 shrink-0 text-amber"
+          aria-hidden="true"
+        />
+        <span>
+          <b class="font-medium text-fg">{{ accountNote.title }}</b>
+          {{ accountNote.text }}
+        </span>
       </div>
 
       <RhCard class="mt-4">
@@ -183,6 +238,12 @@ const TD = "border-t border-line-soft px-2 py-3 text-sm text-fg";
           <span v-else class="text-[28px] font-medium text-fg">{{
             units(calls)
           }}</span>
+          <span
+            v-if="limitNote"
+            :data-account-limit="spend.freeLimit === 'account' ? '' : undefined"
+            class="text-[15px] text-fg-2"
+            >{{ limitNote }}</span
+          >
         </div>
 
         <div v-if="share !== null" class="relative mt-3" aria-hidden="true">

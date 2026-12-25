@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   listUnitDatesInRange: vi.fn(),
   listDateItemsBySerpKeywordIdsInRange: vi.fn(),
   findByIds: vi.fn(),
+  listSince: vi.fn(async () => [] as unknown[]),
 }));
 
 vi.mock("#server/services/projects/access", () => ({
@@ -36,6 +37,9 @@ vi.mock("#server/repositories/serp-own-position.repo", () => ({
 }));
 vi.mock("#server/repositories/serp-keyword.repo", () => ({
   findByIds: mocks.findByIds,
+}));
+vi.mock("#server/repositories/serp-keyword-frequency-change.repo", () => ({
+  listSince: mocks.listSince,
 }));
 
 import {
@@ -96,6 +100,7 @@ beforeEach(() => {
   ]);
   mocks.listByUnitsInRange.mockResolvedValue([]);
   mocks.listUnitDatesInRange.mockResolvedValue([]);
+  mocks.listSince.mockResolvedValue([]);
   mocks.listDateItemsBySerpKeywordIdsInRange.mockResolvedValue([]);
   mocks.findByIds.mockResolvedValue([
     { id: 5, fetchFrequency: "high" },
@@ -332,6 +337,66 @@ describe("serpHealthForMcp", () => {
       ["2026-10-08", 2],
       ["2026-10-09", 2],
     ]);
+  });
+
+  it("does not count a weekly run that came the day after", async () => {
+    mocks.findByIds.mockResolvedValue([
+      { id: 5, fetchFrequency: "medium" },
+      { id: 6, fetchFrequency: "medium" },
+    ]);
+    mocks.listByUnitsInRange.mockResolvedValue([
+      row("2026-10-01", "ok", { serpKeywordId: 5 }),
+      row("2026-10-01", "ok", { serpKeywordId: 6 }),
+      row("2026-10-09", "ok", { serpKeywordId: 6 }),
+    ]);
+
+    const missing = async (to: string) =>
+      (
+        (await serpHealthForMcp({ projectCuid: "p1", from: "2026-10-01", to }))
+          .days as { date: string; units_without_measurement: number }[]
+      )
+        .filter((d) => d.units_without_measurement > 0)
+        .map((d) => [d.date, d.units_without_measurement] as const);
+
+    expect(await missing("2026-10-09")).toEqual([
+      ["2026-10-08", 1],
+      ["2026-10-09", 1],
+    ]);
+    // the day after lies outside the window: 10-08 cannot be judged yet
+    expect(await missing("2026-10-08")).toEqual([]);
+  });
+
+  it("counts missing days by the cadence of the day, not today's", async () => {
+    mocks.findByIds.mockResolvedValue([
+      { id: 5, fetchFrequency: "high" },
+      { id: 6, fetchFrequency: "high" },
+    ]);
+    mocks.listByUnitsInRange.mockResolvedValue([
+      row("2026-10-01", "ok", { serpKeywordId: 5 }),
+      row("2026-10-01", "ok", { serpKeywordId: 6 }),
+    ]);
+    mocks.listSince.mockResolvedValue(
+      [5, 6].map((serpKeywordId) => ({
+        serpKeywordId,
+        previousFrequency: "medium",
+        changedAt: new Date("2026-10-05T18:45:00Z"),
+      })),
+    );
+
+    const out = await serpHealthForMcp({
+      projectCuid: "p1",
+      from: "2026-10-01",
+      to: "2026-10-07",
+    });
+
+    const missing = (
+      out.days as { date: string; units_without_measurement: number }[]
+    ).map((d) => [d.date, d.units_without_measurement] as const);
+    expect(missing.filter(([, n]) => n > 0)).toEqual([
+      ["2026-10-06", 2],
+      ["2026-10-07", 2],
+    ]);
+    expect(mocks.listSince).toHaveBeenCalledWith([5, 6], "2026-10-01");
   });
 
   it("does not count the days before the tracking became active as missing", async () => {

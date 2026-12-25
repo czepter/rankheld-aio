@@ -3,12 +3,13 @@ import type {
   AccountCostOverview,
   AccountProjectCost,
 } from "~~/shared/utils/account-tracking";
+import { accountCapText } from "~/utils/account-limit";
 import { formatUtcDay } from "~~/shared/utils/money";
 
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "Cost settings",
+  title: "account.costs.pageTitle",
 });
 
 const { t, locale } = useI18n();
@@ -30,16 +31,35 @@ const reached = computed(() =>
   projects.value.filter((project) => project.month.reached),
 );
 
+/* The owner's cap has one reason and one date on this page, decided by the
+   server: the line above the table reads the same (`accountCapText`). */
+const accountCap = computed(() => {
+  const reason = overview.value?.accountSpend?.reason;
+  return reason && reason.kind !== "planned"
+    ? accountCapText(reason, t, locale.value)
+    : null;
+});
+
 function limitText({ name, month }: AccountProjectCost) {
   /* An instance limit is not the project's, and its amount stays unnamed. */
   if (month.reachedScope === "instance_day") return t("cost.paused.day");
   if (month.reachedScope === "instance_month") return t("cost.paused.month");
+  if (month.reachedScope === "account_month") {
+    return t(
+      month.accountTooSmall
+        ? "cost.limit.tooSmallTitle"
+        : "cost.limit.accountReachedTitle",
+    );
+  }
   return month.limitUsd === null
     ? t("account.costs.limitReachedHidden", { name })
     : t("account.costs.limitReached", { name, limit: usd(month.limitUsd) });
 }
 
 function reachedText(project: AccountProjectCost) {
+  if (project.month.reachedScope === "account_month" && accountCap.value) {
+    return accountCap.value.sentence;
+  }
   const { endsOn } = project.month;
   return [
     limitText(project),
@@ -53,8 +73,35 @@ function reachedText(project: AccountProjectCost) {
     .join(" ");
 }
 
+/* A reached cap that waiting does not end is stopped by its size: pausing
+   keywords frees nothing, only whoever may change the limit can help. */
+const needsAdmin = ({ month }: AccountProjectCost) => {
+  if (month.reachedScope !== "account_month") return false;
+  if (accountCap.value) return accountCap.value.help;
+  return month.accountTooSmall || !month.endsOn;
+};
+
 /* An instance limit reads the same for every project, so it shows once. */
-const notices = computed(() => [...new Set(reached.value.map(reachedText))]);
+const notices = computed(() => [
+  ...new Map(
+    reached.value.map((project) => [
+      reachedText(project),
+      {
+        text: reachedText(project),
+        help: needsAdmin(project),
+        account: project.month.reachedScope === "account_month",
+      },
+    ]),
+  ).values(),
+]);
+
+/** Without visible amounts the bar alone does not say whose limit it is. */
+const limitName = ({ month }: AccountProjectCost) => {
+  if (month.freeLimit !== "project") return null;
+  return month.limitSource === "own"
+    ? t("cost.project.ownLimit")
+    : t("cost.project.defaultLimit");
+};
 
 const share = (project: AccountProjectCost) =>
   Math.min(100, project.month.limitUsedPercent ?? 0);
@@ -85,6 +132,9 @@ const NUM = `${TD} text-right tabular-nums whitespace-nowrap`;
       />
 
       <template v-else>
+        <AppMeasurementQuotaLine :quota="overview.quota" class="text-sm" />
+        <AppAccountSpendLine :spend="overview.accountSpend" class="text-sm" />
+
         <RhCard :title="t('account.costs.monthlyBudget')">
           <p v-if="!projects.length" class="mt-4 text-sm text-fg-2">
             {{ t("account.costs.empty") }}
@@ -134,9 +184,25 @@ const NUM = `${TD} text-right tabular-nums whitespace-nowrap`;
                   <td :class="[TD, amounts ? 'text-right' : '']">
                     <span
                       v-if="project.month.limitSource === 'none'"
-                      class="text-fg-3"
+                      :data-account-limit="
+                        project.month.freeLimit === 'account' ? '' : undefined
+                      "
+                      class="text-fg-2"
                     >
-                      {{ t("account.costs.noLimit") }}
+                      {{
+                        project.month.freeLimit === "account"
+                          ? t("account.costs.accountLimitApplies")
+                          : t("account.costs.noLimit")
+                      }}
+                      <span
+                        v-if="
+                          project.month.freeLimit === 'account' &&
+                          project.month.reached
+                        "
+                        class="ml-2 rounded-full bg-red-bg px-2 py-0.5 text-xs text-red"
+                      >
+                        {{ t("account.costs.reached") }}
+                      </span>
                     </span>
                     <template v-else-if="amounts">
                       <span class="tabular-nums">{{
@@ -154,7 +220,27 @@ const NUM = `${TD} text-right tabular-nums whitespace-nowrap`;
                       >
                         {{ t("account.costs.standard") }}
                       </span>
+                      <span
+                        v-if="project.month.freeLimit === 'account'"
+                        data-account-limit
+                        class="block text-[13px] text-fg-2"
+                      >
+                        {{ t("account.costs.accountLimitApplies") }}
+                      </span>
                     </template>
+                    <span
+                      v-else-if="project.month.freeLimit === 'account'"
+                      data-account-limit
+                      class="text-fg-2"
+                    >
+                      {{ t("account.costs.accountLimitApplies") }}
+                      <span
+                        v-if="project.month.reached"
+                        class="ml-2 rounded-full bg-red-bg px-2 py-0.5 text-xs text-red"
+                      >
+                        {{ t("account.costs.reached") }}
+                      </span>
+                    </span>
                     <span v-else class="flex items-center gap-2.5">
                       <span
                         class="block h-1.5 min-w-20 flex-1 overflow-hidden rounded-full bg-track"
@@ -174,6 +260,12 @@ const NUM = `${TD} text-right tabular-nums whitespace-nowrap`;
                             ? t("account.costs.reached")
                             : `${share(project)} %`
                         }}
+                      </span>
+                      <span
+                        v-if="limitName(project)"
+                        class="text-[13px] whitespace-nowrap text-fg-2"
+                      >
+                        {{ limitName(project) }}
                       </span>
                     </span>
                   </td>
@@ -212,7 +304,7 @@ const NUM = `${TD} text-right tabular-nums whitespace-nowrap`;
 
         <div
           v-for="notice in notices"
-          :key="notice"
+          :key="notice.text"
           role="alert"
           class="flex items-start gap-2.5 rounded-md bg-amber-bg px-3.5 py-3 text-[13.5px] text-fg-2"
         >
@@ -221,7 +313,14 @@ const NUM = `${TD} text-right tabular-nums whitespace-nowrap`;
             class="mt-0.5 size-4 shrink-0 text-amber"
             aria-hidden="true"
           />
-          {{ notice }}
+          <div>
+            {{ notice.text }}
+            <div v-if="notice.help" class="mt-2">
+              <AppAiVisibilityLimitHelp
+                :limit="notice.account ? 'account' : undefined"
+              />
+            </div>
+          </div>
         </div>
       </template>
     </div>

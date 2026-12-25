@@ -17,6 +17,7 @@ import {
   isTokenStorageConfigured,
   providerOfTokenConnection,
 } from "./access";
+import { assertMayConnectAnalytics } from "./connect-access";
 import { analyticsError, throwTokenSourceError } from "./errors";
 import { pruneAbandonedTokenConnections } from "./grants";
 import { requeueGaBackfill } from "./jobs";
@@ -111,6 +112,7 @@ export async function createTokenConnection(
   userId: string,
   input: CreateTokenConnectionInput,
 ) {
+  await assertMayConnectAnalytics(userId);
   const source = analyticsSource(input.provider);
   if (!isTokenStorageConfigured()) {
     throw analyticsError(
@@ -201,6 +203,7 @@ export async function replaceConnectionToken(
   input: { token: string },
 ) {
   const connection = await requireOwnConnection(userId, connectionId);
+  await assertMayConnectAnalytics(userId);
   const source = analyticsSource(connection.provider);
   const bound = await analyticsSourceRepo.findByTokenConnectionId(
     connection.id,

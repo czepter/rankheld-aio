@@ -58,6 +58,24 @@ export async function findNamesByIds(
     .where(inArray(user.id, [...ids]));
 }
 
+/** Those of `ids` that are instance admins and not banned. */
+export async function findActiveAdminIds(
+  ids: readonly string[],
+): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const rows = await db
+    .select({ id: user.id })
+    .from(user)
+    .where(
+      and(
+        inArray(user.id, [...ids]),
+        eq(user.role, "admin"),
+        isNull(user.bannedAt),
+      ),
+    );
+  return rows.map((row) => row.id);
+}
+
 export type UserUpdateFields = {
   name?: string;
   email?: string;

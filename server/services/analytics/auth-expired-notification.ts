@@ -3,6 +3,7 @@ import * as gaConnectionRepo from "#server/repositories/ga-connection.repo";
 import * as analyticsSourceRepo from "#server/repositories/analytics-source.repo";
 import type { EmailLocale } from "#server/emails/i18n";
 
+import { mayConnectAnalytics } from "./connect-access";
 import { analyticsSource } from "./providers/registry";
 
 export type AnalyticsAuthExpiredContext = {
@@ -10,6 +11,8 @@ export type AnalyticsAuthExpiredContext = {
   projectName: string;
   propertyName: string;
   ownerEmail: string;
+  /** Off: the owner cannot reconnect, so no mail asks for it. */
+  ownerMayConnect: boolean;
   ownerName: string;
   ownerLocale: EmailLocale | null;
   mailsEnabled: boolean;
@@ -57,6 +60,7 @@ export async function loadAnalyticsAuthExpiredContext(args: {
     projectName: row.projectName,
     propertyName: row.propertyName,
     ownerEmail: row.ownerEmail,
+    ownerMayConnect: await mayConnectAnalytics(row.ownerId),
     ownerName: row.ownerName,
     ownerLocale: row.ownerLocale as EmailLocale | null,
     mailsEnabled: row.mailsEnabled,

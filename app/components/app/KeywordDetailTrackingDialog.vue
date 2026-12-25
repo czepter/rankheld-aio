@@ -20,6 +20,7 @@ import {
   trackingCost,
   type TrackingDraft,
 } from "~/utils/keyword-tracking-draft";
+import { quotaErrorText } from "~/utils/quota-error";
 
 /* Tracking settings of one keyword, as a drawer. Edits stay a draft until
    "Speichern" sends them in one request; closing throws the draft away. */
@@ -38,11 +39,13 @@ const open = defineModel<boolean>("open", { required: true });
 const emit = defineEmits<{ changed: []; "retry-options": [] }>();
 useReturnFocus(open);
 
-const { locale } = useI18n();
+const { t, locale } = useI18n();
 
 const draft = ref<TrackingDraft>({});
 const saving = ref(false);
 const failed = ref(false);
+/* Why the save failed, when the server says more than "it did". */
+const failureText = ref<string | null>(null);
 /* A change that raises the monthly cost, waiting in the confirm bar. */
 const pending = ref<BulkChange | null>(null);
 
@@ -94,12 +97,22 @@ const cost = computed(() =>
   trackingCost(props.detail, draft.value, estimate.value),
 );
 const usd = (value: number) => formatUsdEstimate(value, locale.value);
+/* Quota use after the drafted pause or cadence; null when neither changed. */
+const quotaAfter = computed(() => {
+  const quota = estimate.value?.quota;
+  const { active, fetchFrequency } = patch.value;
+  if (!quota || (active === undefined && !fetchFrequency)) return null;
+  return { used: quota.after, limit: quota.limit };
+});
 
 const sendPatch = () =>
   $fetch(
     `/api/projects/${encodeURIComponent(props.projectId)}/tracked-keywords/${encodeURIComponent(props.detail.id)}`,
     { method: "PATCH", body: patch.value },
-  );
+  ).catch((failure: unknown) => {
+    failureText.value = quotaErrorText(failure, t) ?? null;
+    throw failure;
+  });
 
 function finish() {
   emit("changed");
@@ -205,7 +218,7 @@ const placeLine = computed(() =>
       >
         <div class="min-w-0 flex-1 basis-48 text-[13px]" aria-live="polite">
           <p v-if="failed" class="text-red">
-            {{ $t("serp.detail.tracking.saveFailed") }}
+            {{ failureText ?? $t("serp.detail.tracking.saveFailed") }}
           </p>
           <p v-else-if="cost.kind === 'units'" class="text-fg-2">
             {{ $t("costEstimate.forecastUnits", { count: cost.units }) }}
@@ -235,6 +248,8 @@ const placeLine = computed(() =>
               }}
             </span>
           </p>
+          <!-- The confirm bar shows its own line. -->
+          <AppMeasurementQuotaLine v-if="!pending" :quota="quotaAfter" />
         </div>
         <AppKeywordBulkConfirm
           v-if="pending"

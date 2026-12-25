@@ -1,3 +1,5 @@
+import { inArray } from "drizzle-orm";
+
 import { db } from "#server/db";
 import {
   auditFindings,
@@ -38,6 +40,9 @@ import {
   projectGscProperties,
   projectInvitations,
   projectMembers,
+  projectShareLinks,
+  teamMembers,
+  teams,
   projects,
   researchSearches,
   serpKeywords,
@@ -125,6 +130,79 @@ export async function makeProjectMember(input: {
       invitedBy: input.invitedBy ?? null,
     })
     .returning({ id: projectMembers.id, cuid: projectMembers.cuid });
+  return row!;
+}
+
+/** A share link as the service would store it; `tokenSha256` stands in for the hash. */
+export async function makeProjectShareLink(input: {
+  projectId: number;
+  view?: "serp_keyword" | "serp_group" | "serp_overview" | "project";
+  /** All three for a project link unless named; null otherwise. */
+  areas?: ("search_performance" | "serp_tracking" | "onpage")[] | null;
+  trackedKeywordId?: number | null;
+  trackedKeywordGroupId?: number | null;
+  periodDays?: 28 | 90 | 365;
+  locale?: "de" | "en";
+  tokenSha256?: string;
+  expiresAt?: Date | null;
+  revokedAt?: Date | null;
+  lastAccessedAt?: Date | null;
+  createdAt?: Date;
+}) {
+  const suffix = nextSuffix();
+  const [row] = await db
+    .insert(projectShareLinks)
+    .values({
+      projectId: input.projectId,
+      view: input.view ?? "serp_overview",
+      areas:
+        input.areas !== undefined
+          ? input.areas
+          : input.view === "project"
+            ? ["search_performance", "serp_tracking", "onpage"]
+            : null,
+      trackedKeywordId: input.trackedKeywordId ?? null,
+      trackedKeywordGroupId: input.trackedKeywordGroupId ?? null,
+      periodDays: input.periodDays ?? 28,
+      locale: input.locale ?? "de",
+      tokenSha256: input.tokenSha256 ?? `test-share-hash-${suffix}`,
+      expiresAt: input.expiresAt ?? null,
+      revokedAt: input.revokedAt ?? null,
+      lastAccessedAt: input.lastAccessedAt ?? null,
+      ...(input.createdAt ? { createdAt: input.createdAt } : {}),
+    })
+    .returning();
+  return row!;
+}
+
+/** A team of `userId`; `projectIds` are put into it, as stage 2 will do. */
+export async function makeTeam(input: {
+  userId: string;
+  projectIds?: number[];
+}) {
+  const [row] = await db
+    .insert(teams)
+    .values({ userId: input.userId, name: `Test Team ${nextSuffix()}` })
+    .returning({ id: teams.id, cuid: teams.cuid });
+  if (input.projectIds?.length) {
+    await db
+      .update(projects)
+      .set({ teamId: row!.id })
+      .where(inArray(projects.id, input.projectIds));
+  }
+  return row!;
+}
+
+/** A person in a team besides its owner. */
+export async function makeTeamMember(input: {
+  teamId: number;
+  userId: string;
+  role: "editor" | "viewer";
+}) {
+  const [row] = await db
+    .insert(teamMembers)
+    .values(input)
+    .returning({ id: teamMembers.id, cuid: teamMembers.cuid });
   return row!;
 }
 

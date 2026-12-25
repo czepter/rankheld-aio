@@ -2,6 +2,8 @@
 import type { UserActivityResponse } from "~~/shared/types/user-activity";
 import type { UserUsageResponse } from "~~/shared/types/user-usage";
 import { PROJECTS_DATA_KEY } from "~/composables/useProjectData";
+import { useTeams } from "~/composables/useTeams";
+import { inTeam } from "~/utils/teams";
 import { openCreatedProject } from "~/utils/open-created-project";
 import { displayDomain } from "~/utils/prototype-format";
 import {
@@ -11,17 +13,29 @@ import {
   propertyCard,
 } from "~/utils/property-card";
 import { sectionState, stateText } from "~/utils/section-state";
+import {
+  gscOauthNotice,
+  withoutGscOauthNotice,
+  type GscOauthNotice,
+} from "~/utils/gsc-oauth-notice";
 
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "Properties",
+  title: "nav.groups.properties",
 });
 
 const { projects, projectsStatus } = await useProjectData();
 const projectsState = computed(() =>
   sectionState(projectsStatus.value, projects.value),
 );
+
+/* The team chosen in the sidebar narrows the list. */
+const teamList = useTeams();
+await teamList.ready;
+const team = teamList.selected;
+const listed = computed(() => inTeam(projects.value, team.value));
+const { t, locale } = useI18n();
 
 /* "Verbrauch". Fetched in the browser alone and not awaited, so it never holds
    up or breaks the list above it. */
@@ -74,13 +88,30 @@ const TREND_CLASS = {
 
 const search = ref("");
 const showSearch = computed(
-  () => projects.value.length >= SEARCH_FROM_PROPERTIES,
+  () => listed.value.length >= SEARCH_FROM_PROPERTIES,
 );
 const localePath = useLocalePath();
 const route = useRoute();
 const router = useRouter();
 const { $toast } = useNuxtApp();
 const showCreateDialog = ref(route.query.add === "1");
+
+/* Google sent the user back without a connection. Read once, then taken out
+   of the URL so a reload or a shared link does not repeat it. */
+const gscNotice = ref<GscOauthNotice | null>(null);
+onMounted(() => {
+  gscNotice.value = gscOauthNotice(
+    route.query,
+    projects.value.map((project) => ({
+      id: project.id,
+      synced: propertyCard(project).synced,
+    })),
+    locale.value,
+  );
+  if (route.query.gsc !== undefined) {
+    void router.replace({ query: withoutGscOauthNotice(route.query) });
+  }
+});
 const createLoading = ref(false);
 const newProjectUrl = ref("");
 const newProjectName = ref("");
@@ -89,10 +120,10 @@ const filteredProjects = computed(() => {
   const query = showSearch.value ? search.value.trim().toLowerCase() : "";
 
   if (!query) {
-    return projects.value;
+    return listed.value;
   }
 
-  return projects.value.filter((project) =>
+  return listed.value.filter((project) =>
     project.domain.toLowerCase().includes(query),
   );
 });
@@ -107,7 +138,12 @@ const cards = computed(() =>
 
 /* An empty list is only said once the request has answered. */
 const notice = computed(() => {
-  if (projectsState.value !== "ready") return stateText(projectsState.value);
+  if (projectsState.value !== "ready") {
+    return stateText(projectsState.value, t);
+  }
+  if (team.value && listed.value.length === 0) {
+    return t("teams.emptyList", { team: team.value.name });
+  }
   if (projects.value.length === 0) return "Noch keine Property angelegt.";
   return cards.value.length === 0 ? "Keine Property passt zur Suche." : null;
 });
@@ -145,6 +181,10 @@ const createProject = async () => {
   <div class="px-[34px] pt-[30px] pb-14">
     <RhPageHeader title="Properties">
       <template #actions>
+        <RhChip v-if="team" data-team-filter>
+          <Icon name="lucide:users" class="size-3.5" aria-hidden="true" />
+          {{ t("teams.chip", { team: team.name }) }}
+        </RhChip>
         <RhSearchField
           v-if="showSearch"
           v-model="search"
@@ -156,6 +196,27 @@ const createProject = async () => {
         </RhButton>
       </template>
     </RhPageHeader>
+
+    <div
+      v-if="gscNotice"
+      role="alert"
+      class="mt-[30px] flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-bg px-4 py-3"
+      data-gsc-oauth-notice
+    >
+      <p class="text-sm text-amber">{{ t("gscOauth.cancelled") }}</p>
+      <AppCapabilityGate
+        v-if="gscNotice.reconnect"
+        capability="google.connect"
+        :project-id="gscNotice.reconnect.projectId"
+      >
+        <a
+          :href="gscNotice.reconnect.href"
+          class="shrink-0 rounded-md border border-amber/50 px-3 py-1.5 text-sm font-medium text-amber hover:bg-amber/10 focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          {{ t("gscOauth.reconnect") }}
+        </a>
+      </AppCapabilityGate>
+    </div>
 
     <RhCard v-if="notice !== null" class="mt-[30px]">
       <p
@@ -276,7 +337,7 @@ const createProject = async () => {
           class="py-3.5 text-sm text-fg-2"
           :role="usageState === 'failed' ? 'alert' : undefined"
         >
-          {{ stateText(usageState) }}
+          {{ stateText(usageState, t) }}
         </p>
       </RhRowList>
 
@@ -300,7 +361,7 @@ const createProject = async () => {
           {{
             activityState === "ready"
               ? "Keine Aktivität"
-              : stateText(activityState)
+              : stateText(activityState, t)
           }}
         </p>
       </RhRowList>

@@ -16,7 +16,7 @@ import {
  * redirect itself.
  */
 
-export const DEFAULT_USER_AGENT = "RankHeld/1.0 (+https://rankheld.io)";
+export const DEFAULT_USER_AGENT = "RankHeld/1.0 (+https://rankheld.de)";
 export const DEFAULT_MAX_REDIRECTS = 10;
 export const DEFAULT_TIMEOUT_MS = 10_000;
 export const DEFAULT_MAX_BYTES = 1024 * 1024;

@@ -31,4 +31,8 @@ describe("CompetitorDuelChart", () => {
   it("never hardcodes German copy", () => {
     expect(source).not.toMatch(/[äöüßÄÖÜ]/);
   });
+
+  it("calls an unknown visibility or coverage unknown in its table", () => {
+    expect(source.match(/unknownText: unknownRankLabel\(t\)/g)).toHaveLength(2);
+  });
 });

@@ -27,7 +27,7 @@ import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "Fragen",
+  title: "nav.research.questions",
 });
 
 type Request = {
@@ -155,6 +155,15 @@ const scope = computed(() =>
 const facts = computed(() => priceFacts(paid.estimate, scope.value));
 const limitReached = computed(
   () => paid.blocked && paid.blocked.kind !== "ownOrders",
+);
+const limitNotice = computed(() =>
+  paid.blocked?.kind === "accountMonth"
+    ? accountLimitText(paid.blocked, t, locale.value)
+    : {
+        title: t("research.shared.limit.title"),
+        text: t("research.shared.limit.text"),
+        help: false,
+      },
 );
 
 function submit() {
@@ -357,7 +366,7 @@ const sourceLine = (source: NonNullable<PaaLookupQuestion["source"]>) =>
             :verb="t('research.questions.verb')"
             :facts="facts"
             :up-to="false"
-            block-note
+            :block-note="!limitReached"
           />
         </form>
       </RhCard>
@@ -365,9 +374,11 @@ const sourceLine = (source: NonNullable<PaaLookupQuestion["source"]>) =>
       <ResearchNotice
         v-if="limitReached"
         tone="bad"
-        :title="t('research.shared.limit.title')"
-        :text="t('research.shared.limit.text')"
-      />
+        :title="limitNotice.title"
+        :text="limitNotice.text"
+      >
+        <AppAiVisibilityLimitHelp v-if="limitNotice.help" />
+      </ResearchNotice>
       <ResearchNotice
         v-if="outcome === 'limit'"
         tone="bad"

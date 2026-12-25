@@ -19,6 +19,7 @@ const figures = (sessions: number) => ({
   revenue: 3280,
 });
 const summary = (over: Record<string, unknown> = {}) => ({
+  access: { visible: true, canConnect: true, connected: true },
   provider: "google",
   providerName: "Google Analytics",
   configured: true,
@@ -194,7 +195,14 @@ describe("analytics report page", () => {
   });
 
   it.each([
-    ["without a source", { provider: null }, "Analytics ist nicht verbunden."],
+    [
+      "without a source",
+      {
+        access: { visible: true, canConnect: true, connected: false },
+        provider: null,
+      },
+      "Analytics ist nicht verbunden.",
+    ],
     ["without data", summary({ hasData: false }), "Keine Daten."],
   ])("says so %s", async (_name, value, words) => {
     const screen = await mountScreen(PAGE, { fetch: answers(value) });
@@ -229,10 +237,22 @@ describe("overview analytics card", () => {
   });
 
   it("offers to connect, and hides where no source is set up", async () => {
-    const offered = await card(answers({ provider: null, configured: true }));
+    const offered = await card(
+      answers({
+        access: { visible: true, canConnect: true, connected: false },
+        provider: null,
+        configured: true,
+      }),
+    );
     expect(offered.text()).toContain("Analytics ist nicht verbunden.");
 
-    const hidden = await card(answers({ provider: null, configured: false }));
+    const hidden = await card(
+      answers({
+        access: { visible: true, canConnect: true, connected: false },
+        provider: null,
+        configured: false,
+      }),
+    );
     expect(hidden.text()).toBe("");
   });
 
@@ -257,5 +277,57 @@ describe("overview analytics card", () => {
     });
 
     expect(screen.text()).toContain("Konnte nicht geladen werden.");
+  });
+});
+
+describe("a user who may not connect", () => {
+  const closed = { visible: true, canConnect: false, connected: true };
+  const existing = (over: Record<string, unknown> = {}) =>
+    summary({ access: closed, ...over });
+  const hidden = { visible: false, canConnect: false, connected: false };
+
+  it("keeps the figures of an existing connection without a reconnect link", async () => {
+    const screen = await mountScreen(PAGE, {
+      fetch: answers(existing({ status: "reauth" })),
+      children: ["AppAnalyticsExtraReport"],
+    });
+
+    expect(screen.text()).toContain("Sitzungen 12.480");
+    expect(screen.text()).toContain("Zugriff abgelaufen.");
+    expect(screen.text()).not.toContain("Neu verbinden");
+    expect(screen.navigateTo).not.toHaveBeenCalled();
+  });
+
+  it("is sent to the overview where there is nothing to see", async () => {
+    const screen = await mountScreen(PAGE, {
+      fetch: answers({ access: hidden, provider: null }),
+    });
+
+    expect(screen.navigateTo).toHaveBeenCalledWith("/project/p1", {
+      replace: true,
+    });
+    expect(screen.text()).toBe("");
+  });
+
+  it("keeps the overview card, without a reconnect link", async () => {
+    const screen = await mountScreen(CARD, {
+      fetch: answers(existing({ status: "reauth" })),
+      props: { projectId: "p1" },
+      access: closed,
+    });
+
+    expect(screen.text()).toContain("Zugriff abgelaufen.");
+    expect(screen.text()).not.toContain("Neu verbinden");
+  });
+
+  it("draws no card and asks for no summary where the areas are hidden", async () => {
+    const screen = await mountScreen(CARD, {
+      fetch: answers({}),
+      props: { projectId: "p1" },
+      access: hidden,
+    });
+
+    expect(screen.text()).toBe("");
+    expect(screen.fetch).not.toHaveBeenCalled();
   });
 });

@@ -1,26 +1,20 @@
 <script setup lang="ts">
+import { useMemberActions } from "~/composables/useMemberActions";
 import { useProjectCapabilities } from "~/composables/useProjectCapabilities";
 import {
   PROJECTS_DATA_KEY,
   useProjectList,
 } from "~/composables/useProjectData";
 import { apiError } from "~/utils/analytics-ui";
-import {
-  openInvitations,
-  type Invitation,
-  type Member,
-  type OpenInvitation,
-} from "~/utils/members";
-import type {
-  MemberRole,
-  ProjectRole,
-} from "~~/shared/utils/project-capabilities";
+import { quotaErrorText } from "~/utils/quota-error";
+import { openInvitations, type Invitation, type Member } from "~/utils/members";
+import type { ProjectRole } from "~~/shared/utils/project-capabilities";
 
 definePageMeta({ middleware: "auth", layout: "app", title: "members.title" });
 
 const route = useRoute();
 const localePath = useLocalePath();
-const { t, locale } = useI18n();
+const { t } = useI18n();
 const { $toast } = useNuxtApp();
 const projectId = route.params.project as string;
 const base = `/api/projects/${encodeURIComponent(projectId)}`;
@@ -40,7 +34,12 @@ if (projectList.status.value === "success" && role.value === null) {
 /* Read in the browser: dates and "days left" are the reader's. */
 const members = useAsyncData(
   `members:${projectId}`,
-  () => $fetch<{ role: ProjectRole; members: Member[] }>(`${base}/members`),
+  () =>
+    $fetch<{
+      role: ProjectRole;
+      team?: { cuid: string; name: string } | null;
+      members: Member[];
+    }>(`${base}/members`),
   { server: false, lazy: true },
 );
 /* The fresher of the two: the server just answered with it. */
@@ -61,7 +60,8 @@ const list = computed(() => members.data.value?.members ?? []);
 const open = computed(() =>
   openInvitations(
     invitations.data.value?.invitations ?? [],
-    list.value,
+    /* Somebody here through a team alone can still be invited directly. */
+    list.value.filter((member) => member.cuid || member.role === "owner"),
     new Date(),
   ),
 );
@@ -100,116 +100,34 @@ const nameOf = (member: Member) => member.name || member.email;
 const heading = ref<HTMLElement | null>(null);
 const refresh = () => Promise.all([members.refresh(), invitations.refresh()]);
 
-/* Role */
-const savingCuid = ref<string | null>(null);
+const {
+  savingCuid,
+  changeRole,
+  busyCuid,
+  resend,
+  withdraw,
+  inviteOpen,
+  inviteResult,
+  openInvite,
+} = useMemberActions({
+  base,
+  refreshMembers: () => members.refresh(),
+  refresh,
+  heading,
+});
 
-async function patchRole(member: Member, next: MemberRole) {
-  savingCuid.value = member.cuid;
-  try {
-    await $fetch(`${base}/members/${encodeURIComponent(member.cuid!)}`, {
-      method: "PATCH",
-      body: { role: next },
-    });
-    return true;
-  } catch {
-    $toast.error(t("members.toast.failed"));
-    return false;
-  } finally {
-    await members.refresh();
-    savingCuid.value = null;
-  }
-}
-
-async function changeRole(member: Member, next: MemberRole) {
-  const previous = member.role as MemberRole;
-  if (next === previous) return;
-  if (!(await patchRole(member, next))) return;
-  $toast.success(t("members.toast.role"), {
-    action: {
-      label: t("members.toast.undo"),
-      onClick: () => void patchRole(member, previous),
-    },
-  });
-}
-
-/* Invite and resend */
-type InviteResult = {
-  email: string;
-  link: string;
-  mail: "sent" | "failed";
-  expiresAt: string;
-};
-const inviteOpen = ref(false);
-const inviteResult = ref<InviteResult | null>(null);
-const busyCuid = ref<string | null>(null);
-
-function openInvite() {
-  inviteResult.value = null;
-  inviteOpen.value = true;
-}
-
-async function resend(invitation: OpenInvitation) {
-  busyCuid.value = invitation.cuid;
-  try {
-    const answer = await $fetch<{
-      invitation: { expiresAt: string };
-      link: string;
-      mail: "sent" | "failed";
-    }>(`${base}/invitations`, {
-      method: "POST",
-      body: {
-        email: invitation.email,
-        role: invitation.role,
-        locale: locale.value === "en" ? "en" : "de",
-      },
-    });
-    if (answer.mail === "sent") {
-      $toast.success(t("members.toast.resent"));
-    } else {
-      /* The mail did not go out, so the link has to be passed on by hand. */
-      inviteResult.value = {
-        email: invitation.email,
-        link: answer.link,
-        mail: answer.mail,
-        expiresAt: answer.invitation.expiresAt,
-      };
-      inviteOpen.value = true;
-    }
-  } catch (failure) {
-    const { code, data } = apiError(failure);
-    $toast.error(
-      code === "invitation_limit"
-        ? t("members.dialog.limit", { limit: Number(data.limit) })
-        : code === "already_member"
-          ? t("members.dialog.alreadyMember", { email: invitation.email })
-          : t("members.dialog.failed"),
-    );
-  } finally {
-    await refresh();
-    busyCuid.value = null;
-  }
-}
-
-async function withdraw(invitation: OpenInvitation) {
-  busyCuid.value = invitation.cuid;
-  try {
-    await $fetch(`${base}/invitations/${encodeURIComponent(invitation.cuid)}`, {
-      method: "DELETE",
-    });
-    $toast.success(t("members.toast.withdrawn"));
-  } catch (failure) {
-    $toast.error(
-      t(
-        apiError(failure).code === "invitation_used"
-          ? "members.toast.used"
-          : "members.toast.failed",
-      ),
-    );
-  } finally {
-    await refresh();
-    busyCuid.value = null;
-  }
-}
+/* The team behind the entries marked `viaTeam`; null where the caller may not
+   learn its name. */
+const team = computed(() => members.data.value?.team ?? null);
+const teamLabel = computed(() =>
+  team.value
+    ? t("members.viaTeam", { team: team.value.name })
+    : t("members.viaSomeTeam"),
+);
+const self = computed(() => list.value.find((member) => member.isSelf) ?? null);
+/* Only somebody's own invitation can be left; access through a team ends on
+   the team page. */
+const canLeave = computed(() => !!self.value?.directRole);
 
 /* Remove and leave */
 const removing = ref<Member | null>(null);
@@ -217,8 +135,25 @@ const leaving = ref(false);
 const pending = ref(false);
 const dialogError = ref("");
 
+/* A person with a direct invitation and the team keeps the access. */
+const removingKeeps = computed(() => !!removing.value?.viaTeam);
 const removeRows = computed(() => {
   const name = removing.value ? nameOf(removing.value) : "";
+  if (removingKeeps.value) {
+    return [
+      {
+        icon: "lucide:users",
+        text: t("members.removeDialog.keeps", {
+          name,
+          via: teamLabel.value,
+        }),
+      },
+      {
+        icon: "lucide:shield-check",
+        text: t("members.removeDialog.teamRole"),
+      },
+    ];
+  }
   return [
     { icon: "lucide:lock", text: t("members.removeDialog.access") },
     {
@@ -228,12 +163,26 @@ const removeRows = computed(() => {
     { icon: "lucide:bot", text: t("members.removeDialog.agents", { name }) },
   ];
 });
-const leaveRows = computed(() => [
-  { icon: "lucide:lock", text: t("members.leaveDialog.access") },
-  { icon: "lucide:key-round", text: t("members.leaveDialog.keys") },
-  { icon: "lucide:bot", text: t("members.leaveDialog.agents") },
-  { icon: "lucide:mail", text: t("members.leaveDialog.back") },
-]);
+const leaveKeeps = computed(() => !!self.value?.viaTeam);
+const leaveRows = computed(() =>
+  leaveKeeps.value
+    ? [
+        {
+          icon: "lucide:users",
+          text: t("members.leaveDialog.keeps", { via: teamLabel.value }),
+        },
+        {
+          icon: "lucide:shield-check",
+          text: t("members.leaveDialog.teamRole"),
+        },
+      ]
+    : [
+        { icon: "lucide:lock", text: t("members.leaveDialog.access") },
+        { icon: "lucide:key-round", text: t("members.leaveDialog.keys") },
+        { icon: "lucide:bot", text: t("members.leaveDialog.agents") },
+        { icon: "lucide:mail", text: t("members.leaveDialog.back") },
+      ],
+);
 
 function askRemove(member: Member) {
   dialogError.value = "";
@@ -259,6 +208,14 @@ function backToRowButton(event: Event) {
 const transferring = ref<Member | null>(null);
 const transferRows = computed(() => {
   const name = transferring.value ? nameOf(transferring.value) : "";
+  const leavesTeam = team.value
+    ? [
+        {
+          icon: "lucide:users",
+          text: t("members.transferDialog.team", { team: team.value.name }),
+        },
+      ]
+    : [];
   return [
     {
       icon: "lucide:shield-check",
@@ -273,6 +230,7 @@ const transferRows = computed(() => {
       text: t("members.transferDialog.costs", { name }),
     },
     { icon: "lucide:plug", text: t("members.transferDialog.google", { name }) },
+    ...leavesTeam,
   ];
 });
 
@@ -309,7 +267,10 @@ async function confirmTransfer() {
     heading.value?.focus();
   } catch (failure) {
     const { status } = apiError(failure);
-    if (status === 404 || status === 409 || status === 403) {
+    const quota = quotaErrorText(failure, t, nameOf(member));
+    if (quota) {
+      dialogError.value = quota;
+    } else if (status === 404 || status === 409 || status === 403) {
       transferring.value = null;
       $toast.error(t("members.transferDialog.changed"));
       await refreshAfterTransfer();
@@ -336,7 +297,14 @@ async function confirmRemove() {
       method: "DELETE",
     });
     removing.value = null;
-    $toast.success(t("members.toast.removed", { name: nameOf(member) }));
+    $toast.success(
+      member.viaTeam
+        ? t("members.toast.removedKeeps", {
+            name: nameOf(member),
+            via: teamLabel.value,
+          })
+        : t("members.toast.removed", { name: nameOf(member) }),
+    );
     await refresh();
     /* The row that had the focus is gone. */
     await nextTick();
@@ -356,10 +324,18 @@ async function confirmRemove() {
 async function confirmLeave() {
   pending.value = true;
   dialogError.value = "";
+  const keeps = leaveKeeps.value;
   try {
     await $fetch(`${base}/leave`, { method: "POST" });
     const name = property.value;
     leaving.value = false;
+    if (keeps) {
+      $toast.success(t("members.toast.leftKeeps", { via: teamLabel.value }));
+      await Promise.all([refresh(), refreshNuxtData(PROJECTS_DATA_KEY)]);
+      await nextTick();
+      heading.value?.focus();
+      return;
+    }
     $toast.success(t("members.toast.left", { property: name }));
     await navigateTo(localePath("/dashboard"));
     await refreshNuxtData(PROJECTS_DATA_KEY);
@@ -387,7 +363,7 @@ async function confirmLeave() {
           {{ t("members.invite") }}
         </RhButton>
         <RhButton
-          v-else
+          v-else-if="canLeave"
           variant="secondary"
           class="max-sm:h-11"
           @click="askLeave"
@@ -436,6 +412,7 @@ async function confirmLeave() {
             :members="list"
             :my-role="myRole"
             :saving-cuid="savingCuid"
+            :team-label="teamLabel"
             @role="changeRole"
             @remove="askRemove"
             @transfer="askTransfer"
@@ -504,7 +481,7 @@ async function confirmLeave() {
     <AppMemberInviteDialog
       v-if="isOwner"
       v-model:open="inviteOpen"
-      :project-id="projectId"
+      :endpoint="base"
       :result="inviteResult"
       @invited="refresh"
     />
@@ -512,17 +489,22 @@ async function confirmLeave() {
     <AppMemberRemoveDialog
       :open="removing !== null"
       :title="
-        t('members.removeDialog.title', {
-          name: removing ? nameOf(removing) : '',
-          property,
-        })
+        t(
+          removingKeeps
+            ? 'members.removeDialog.directTitle'
+            : 'members.removeDialog.title',
+          { name: removing ? nameOf(removing) : '', property },
+        )
       "
       :lead="t('members.removeDialog.lead')"
       :rows="removeRows"
       :confirm-label="
-        t('members.removeDialog.confirm', {
-          name: removing ? nameOf(removing) : '',
-        })
+        t(
+          removingKeeps
+            ? 'members.removeDialog.directConfirm'
+            : 'members.removeDialog.confirm',
+          { name: removing ? nameOf(removing) : '' },
+        )
       "
       :pending="pending"
       :error="dialogError"
@@ -559,7 +541,13 @@ async function confirmLeave() {
       :title="t('members.leaveDialog.title', { property })"
       :lead="t('members.leaveDialog.lead')"
       :rows="leaveRows"
-      :confirm-label="t('members.leaveDialog.confirm')"
+      :confirm-label="
+        t(
+          leaveKeeps
+            ? 'members.leaveDialog.directConfirm'
+            : 'members.leaveDialog.confirm',
+        )
+      "
       :pending="pending"
       :error="dialogError"
       @update:open="leaving = $event"

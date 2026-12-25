@@ -24,6 +24,7 @@ import {
   targetPageHint,
   type TrackingDraft,
 } from "~/utils/keyword-tracking-draft";
+import { unknownRankText } from "~/utils/unknown-rank";
 
 /* The form of the tracking drawer. It edits a draft and saves nothing. */
 const props = defineProps<{
@@ -149,8 +150,16 @@ const pageSections = computed(() => {
 });
 
 const hint = computed(() => targetPageHint(targetUrl.value, rankings.value));
+/* The target page is missing from a list that ended early: nothing says it
+   does not rank. */
+const targetUnknown = computed(
+  () => hint.value.kind === "absent" && props.detail.positionUnknown,
+);
 const hintText = computed(() => {
   const value = hint.value;
+  if (targetUnknown.value) {
+    return unknownRankText(t, props.detail.checkedDepth);
+  }
   if (value.kind === "never-measured") {
     return t("serp.detail.tracking.hintNeverMeasured");
   }
@@ -173,7 +182,9 @@ const hintText = computed(() => {
       });
 });
 const hintWarns = computed(
-  () => hint.value.kind === "lower" || hint.value.kind === "absent",
+  () =>
+    !targetUnknown.value &&
+    (hint.value.kind === "lower" || hint.value.kind === "absent"),
 );
 
 /* ---- group ---- */

@@ -24,6 +24,11 @@ const items = computed(() => [
     icon: "lucide:users",
   },
   {
+    to: localePath("/admin/invitations"),
+    label: t("admin.nav.invitations"),
+    icon: "lucide:mail-plus",
+  },
+  {
     to: localePath("/admin/workers"),
     label: t("admin.nav.workers"),
     icon: "lucide:history",

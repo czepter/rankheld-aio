@@ -50,10 +50,21 @@ export type ProjectSummary = {
   /** Absent for a property with no OnPage rollup in the last 30 days. */
   signals?: ProjectSignals | null;
   card?: ProjectCardStats;
+  /** Whether the analytics areas are drawn and offer to connect. */
+  analytics?: { visible: boolean; canConnect: boolean; connected: boolean };
+  /** Whether the AI visibility area exists on this instance. */
+  aiVisibility?: boolean;
   /** The caller's role. Sent only while `teams.enabled` is on. */
   role?: ProjectRole;
   /** The owner's name, sent together with `role`. */
   ownerName?: string;
+  /** Same value for the same owner within one list, sent with `role`. */
+  ownerKey?: string;
+  /**
+   * The team the property is in, when the caller owns or is in that team. Sent
+   * with `role`.
+   */
+  team?: { cuid: string; name: string } | null;
 };
 
 export type QueryRow = {

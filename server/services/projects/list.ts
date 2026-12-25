@@ -3,10 +3,16 @@ import * as onpageDailyRepo from "#server/repositories/onpage-daily.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as pageRepo from "#server/repositories/page.repo";
 import * as projectRepo from "#server/repositories/project.repo";
+import * as teamRepo from "#server/repositories/team.repo";
 import * as trackedCompetitorRepo from "#server/repositories/tracked-competitor.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import * as userRepo from "#server/repositories/user.repo";
+import {
+  listAnalyticsAccess,
+  type AnalyticsAccess,
+} from "#server/services/analytics/connect-access";
 import { getProjectSyncStatuses } from "#server/services/projects/sync-status";
+import { ownersWithAiVisibility } from "#server/services/ai-visibility/gate";
 import { isTeamsEnabled } from "#server/services/teams/gate";
 import { subtractDaysIso } from "#server/utils/date-window";
 import type { ProjectRole } from "~~/shared/utils/project-capabilities";
@@ -80,14 +86,35 @@ export type ProjectListItem = {
   latestSyncAt: Date | null;
   signals: ProjectSignals | null;
   card: ProjectCardStats;
+  /** Whether the analytics areas are drawn, and what they offer (RANKH-111). */
+  analytics: AnalyticsAccess;
   /**
-   * The caller's role and the owner's name, while `teams.enabled` is on. Null
+   * Whether the caller has the AI visibility area in this project
+   * (`aiVisibility.access`, RANKH-110). False: every route of it answers 404.
+   */
+  aiVisibility: boolean;
+  /**
+   * The caller's role, the owner's name and the team, while `teams.enabled` is on. Null
    * while it is off: the list then answers as if project members did not exist.
    */
   team: ProjectTeamInfo | null;
 };
 
-export type ProjectTeamInfo = { role: ProjectRole; ownerName: string };
+export type ProjectTeamInfo = {
+  role: ProjectRole;
+  ownerName: string;
+  /**
+   * Tells two owners of the same name apart. Only a number within this one
+   * answer: it says nothing about the account behind it.
+   */
+  ownerKey: string;
+  /**
+   * The team the project is in, when the caller owns or is a member of that
+   * team. Null otherwise: someone invited to the project alone learns nothing
+   * about its team.
+   */
+  team: { cuid: string; name: string } | null;
+};
 
 /**
  * Domain-level project list for a user: ownership-scoped project rows plus
@@ -204,7 +231,20 @@ export async function listProjectsForUser(
     });
   }
 
-  const ownerNames = (await isTeamsEnabled())
+  const analyticsByProject = await listAnalyticsAccess(userId, projectIds);
+
+  const teamsEnabled = await isTeamsEnabled();
+  const aiVisibilityOwners = await ownersWithAiVisibility(
+    userId,
+    userProjects.map((project) => project.userId),
+  );
+  const ownTeams = new Map(
+    (teamsEnabled ? await teamRepo.listForUser(userId) : []).map(({ team }) => [
+      team.id,
+      { cuid: team.cuid, name: team.name },
+    ]),
+  );
+  const ownerNames = teamsEnabled
     ? new Map(
         (
           await userRepo.findNamesByIds([
@@ -213,6 +253,11 @@ export async function listProjectsForUser(
         ).map((row) => [row.id, row.name]),
       )
     : null;
+  const ownerKeys = new Map(
+    [...new Set(userProjects.map((project) => project.userId))].map(
+      (ownerId, index) => [ownerId, `owner-${index + 1}`],
+    ),
+  );
 
   return userProjects.map((project) => {
     const metrics = metricsByProject.get(project.id);
@@ -239,9 +284,16 @@ export async function listProjectsForUser(
       latestSyncAt: syncStatuses.get(project.id)?.latestSyncAt ?? null,
       signals: signalsByProject.get(project.id) ?? null,
       card: cardOf(project.id),
+      analytics: analyticsByProject.get(project.id)!,
+      aiVisibility: aiVisibilityOwners.has(project.userId),
       team: ownerNames && {
         role: project.role,
         ownerName: ownerNames.get(project.userId) ?? "",
+        ownerKey: ownerKeys.get(project.userId)!,
+        team:
+          project.teamId === null
+            ? null
+            : (ownTeams.get(project.teamId) ?? null),
       },
     };
   });

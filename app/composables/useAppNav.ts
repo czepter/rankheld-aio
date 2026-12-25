@@ -50,6 +50,10 @@ export const useAppNav = () => {
   /* The Bing pages exist for a project with a Bing site; without one the
      group is what it always was. */
   const { connected: bingConnected } = useBingStatus(projectId);
+  const { visible: analyticsVisible } = useAnalyticsAccess(projectId);
+  /* Only where the project list allows it; otherwise the page answers 404. */
+  const { available: aiVisibilityAvailable } =
+    useAiVisibilityAvailable(projectId);
 
   const projectNav = computed<NavEntry[]>(() => [
     {
@@ -158,6 +162,15 @@ export const useAppNav = () => {
         },
       ],
     },
+    ...(aiVisibilityAvailable.value
+      ? [
+          {
+            kind: "link" as const,
+            to: localePath(`${projectBase.value}/ai-visibility`),
+            label: t("nav.groups.aiVisibility"),
+          },
+        ]
+      : []),
     {
       kind: "group",
       key: "research",
@@ -235,11 +248,15 @@ export const useAppNav = () => {
         },
       ],
     },
-    {
-      kind: "link",
-      to: localePath(`${projectBase.value}/analytics`),
-      label: t("nav.dashboard.analytics"),
-    },
+    ...(analyticsVisible.value
+      ? [
+          {
+            kind: "link" as const,
+            to: localePath(`${projectBase.value}/analytics`),
+            label: t("nav.dashboard.analytics"),
+          },
+        ]
+      : []),
     {
       kind: "link",
       to: localePath(`${projectBase.value}/annotations`),

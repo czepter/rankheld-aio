@@ -1,3 +1,4 @@
+import { getAiVisibilityAccess } from "#server/services/ai-visibility/gate";
 import { gateOfSource } from "#server/services/analytics/gate";
 import {
   requeueGaBackfill,
@@ -12,12 +13,14 @@ import {
   listGscPropertiesWithConnection,
 } from "#server/services/scheduling/fanout";
 import { queues } from "../queues";
+import { enqueueStaleAccountDeletions } from "#server/services/admin/account-deletion-queue";
 import { pruneAllAbandonedBingConnections } from "#server/services/bing/prune";
 import { enqueueBingSync } from "#server/utils/bing-sync";
 import { gscSiteHealthJobId } from "#server/services/gsc/site-health-job";
 import { recordWorkerTaskEvent } from "#server/services/observability/worker-task-audit";
 import { componentLogger } from "#server/infra/logger";
 
+const ACCOUNT_DELETION_SWEEP_CRON = "*/15 * * * *";
 const DAILY_PAGE_DISCOVERY_CRON = "0 2 * * *";
 const DAILY_SITE_AUDIT_CRON = "30 0 * * *";
 const GSC_FRESHNESS_PROBE_CRON = "0 */3 * * *";
@@ -60,6 +63,10 @@ const DAILY_MAINTENANCE_CRON = "30 3 * * *";
 const DAILY_BACKLINK_ARCHIVE_CRON = "30 4 * * *";
 /** Watched domains that are due (RANKH-88), after the backlink snapshots. */
 const DAILY_DOMAIN_WATCH_CRON = "0 5 * * *";
+/** AI visibility (RANKH-110): Monday, before the 04:00 SERP dispatch. */
+const WEEKLY_AI_VISIBILITY_CRON = "30 2 * * 1";
+/** Fetching the queued answers of the AI engines. */
+const AI_VISIBILITY_SWEEP_CRON = "*/5 * * * *";
 
 /**
  * One logger per schedule, bound to the task name and the cron expression.
@@ -200,6 +207,38 @@ export async function scheduleDailyDomainWatch() {
     queue: queues.domainWatch,
     jobPrefix: "domain-watch",
   });
+}
+
+/** Asks the AI engines the questions of every project that switched it on. */
+export async function scheduleWeeklyAiVisibility() {
+  return scheduleSingleFanoutJob({
+    taskName: "weekly-ai-visibility",
+    cronExpression: WEEKLY_AI_VISIBILITY_CRON,
+    triggeredBy: "weekly-cron",
+    queue: queues.aiVisibilityRun,
+    jobPrefix: "ai-visibility",
+  });
+}
+
+/**
+ * Queues nothing while the access tier is off. No audit events of its own:
+ * the queue's job events already record what runs every few minutes.
+ */
+export async function scheduleAiVisibilitySweep() {
+  const log = scheduleLogger("ai-visibility-sweep", AI_VISIBILITY_SWEEP_CRON);
+  const cron = new Cron(AI_VISIBILITY_SWEEP_CRON, async () => {
+    try {
+      if ((await getAiVisibilityAccess()) === "off") return;
+      const jobId = `ai-visibility-sweep-cron-${Date.now()}`;
+      await queues.aiVisibilitySweep.add(jobId, {
+        triggeredBy: "five-minute-cron",
+      });
+    } catch (error) {
+      log.error({ err: error }, "cron trigger failed");
+    }
+  });
+  log.info("cron schedule activated");
+  return cron;
 }
 
 /** Nightly "Maßnahmen" computation for every project. */
@@ -1339,5 +1378,34 @@ export async function scheduleBingSync() {
   });
 
   log.info("schedule registered");
+  return cron;
+}
+
+/** Queues account deletions that stopped without finishing (RANKH-109). */
+export async function scheduleAccountDeletionSweep() {
+  const log = scheduleLogger(
+    "account-deletion-sweep",
+    ACCOUNT_DELETION_SWEEP_CRON,
+  );
+
+  const cron = new Cron(ACCOUNT_DELETION_SWEEP_CRON, async () => {
+    try {
+      const queued = await enqueueStaleAccountDeletions();
+      if (queued === 0) return;
+      await recordWorkerTaskEvent({
+        source: "cron",
+        eventType: "completed",
+        taskName: "account-deletion-sweep",
+        cronExpression: ACCOUNT_DELETION_SWEEP_CRON,
+        triggeredBy: "fifteen-minute-cron",
+        status: "success",
+        summary: { queued },
+      });
+    } catch (error) {
+      log.error({ err: error }, "cron trigger failed");
+    }
+  });
+
+  log.info("cron schedule activated");
   return cron;
 }

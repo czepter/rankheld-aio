@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { z } from "zod";
 
+import { authErrorKey, type AuthErrorLike } from "~/utils/auth-error";
+import { passwordField } from "~/utils/auth-schemas";
+
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "Security settings",
+  title: "account.security.pageTitle",
 });
 
 z.config({ jitless: true });
@@ -16,12 +19,12 @@ const { t } = useI18n();
 const pwSchema = toTypedSchema(
   z
     .object({
-      currentPassword: z.string().min(8),
-      newPassword: z.string().min(8).max(128),
-      confirm: z.string().min(8).max(128),
+      currentPassword: passwordField(t),
+      newPassword: passwordField(t),
+      confirm: passwordField(t),
     })
     .refine((data) => data.newPassword === data.confirm, {
-      message: "passwords don't match",
+      error: () => t("auth.errors.passwordMismatch"),
       path: ["confirm"],
     }),
 );
@@ -36,7 +39,7 @@ const submitPw = pwForm.handleSubmit(async (values) => {
         currentPassword: string;
         newPassword: string;
         revokeOtherSessions: boolean;
-      }) => Promise<{ error?: { message?: string } }>;
+      }) => Promise<{ error?: AuthErrorLike }>;
     }
   ).changePassword?.({
     currentPassword: values.currentPassword,
@@ -47,7 +50,7 @@ const submitPw = pwForm.handleSubmit(async (values) => {
 
   if (res?.error) {
     $toast.error(t("account.passwordChangeFailed"), {
-      description: res.error.message ?? t("auth.errors.generic"),
+      description: t(authErrorKey(res.error, "changePassword")),
     });
     return;
   }
@@ -58,7 +61,7 @@ const submitPw = pwForm.handleSubmit(async (values) => {
 </script>
 
 <template>
-  <AppAccountSettingsShell title="Security">
+  <AppAccountSettingsShell :title="$t('account.nav.security')">
     <Card>
       <CardHeader>
         <CardTitle>{{ $t("account.password.heading") }}</CardTitle>
@@ -76,9 +79,16 @@ const submitPw = pwForm.handleSubmit(async (values) => {
                   type="password"
                   autocomplete="current-password"
                   :aria-invalid="!!errors.length"
+                  :aria-describedby="
+                    errors.length ? 'account-current-password-error' : undefined
+                  "
                   v-bind="field"
                 />
-                <FieldError v-if="errors.length" :errors />
+                <FieldError
+                  v-if="errors.length"
+                  id="account-current-password-error"
+                  :errors
+                />
               </Field>
             </VeeField>
             <VeeField v-slot="{ field, errors }" name="newPassword">
@@ -91,9 +101,16 @@ const submitPw = pwForm.handleSubmit(async (values) => {
                   type="password"
                   autocomplete="new-password"
                   :aria-invalid="!!errors.length"
+                  :aria-describedby="
+                    errors.length ? 'account-new-password-error' : undefined
+                  "
                   v-bind="field"
                 />
-                <FieldError v-if="errors.length" :errors />
+                <FieldError
+                  v-if="errors.length"
+                  id="account-new-password-error"
+                  :errors
+                />
               </Field>
             </VeeField>
             <VeeField v-slot="{ field, errors }" name="confirm">
@@ -106,9 +123,16 @@ const submitPw = pwForm.handleSubmit(async (values) => {
                   type="password"
                   autocomplete="new-password"
                   :aria-invalid="!!errors.length"
+                  :aria-describedby="
+                    errors.length ? 'account-confirm-password-error' : undefined
+                  "
                   v-bind="field"
                 />
-                <FieldError v-if="errors.length" :errors />
+                <FieldError
+                  v-if="errors.length"
+                  id="account-confirm-password-error"
+                  :errors
+                />
               </Field>
             </VeeField>
           </FieldGroup>

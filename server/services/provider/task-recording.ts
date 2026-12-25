@@ -2,7 +2,11 @@ import { componentLogger } from "#server/infra/logger";
 import * as projectRepo from "#server/repositories/project.repo";
 import { inTransaction } from "#server/repositories/transaction.repo";
 
-import { UNCONFIRMED_ENDPOINT_SUFFIX, writeLedgerEntry } from "./ledger";
+import {
+  UNCONFIRMED_ENDPOINT_SUFFIX,
+  writeLedgerEntry,
+  type LedgerCharge,
+} from "./ledger";
 
 import type { ProviderName } from "~~/shared/utils/provider-features";
 
@@ -23,6 +27,9 @@ const log = componentLogger("taskRecording");
  *      task was in flight breaks the charge's foreign key);
  *   3. without any charge, so the instance-level provider cost is still booked.
  *
+ * A charge that is dropped on the way still counts against its owner's account
+ * (`formerCharges`).
+ *
  * Only when all three fail does the caller get `failed`. It must then KEEP its
  * spend reservation (let it expire) instead of releasing it, because releasing
  * would turn money that was spent into money that is free.
@@ -41,7 +48,7 @@ export type TaskLedgerEntry = {
   userId: string | null;
   actorReason: string | null;
   /** Projects charged, with the amount each one is charged. */
-  charges: readonly { projectId: number; chargedUsd: number }[];
+  charges: readonly LedgerCharge[];
 };
 
 /** What actually reached the ledger. Charges for deleted projects are not in it. */
@@ -61,7 +68,7 @@ export type TaskRecordResult =
 
 function recordedFrom(
   entry: TaskLedgerEntry,
-  charges: readonly { projectId: number; chargedUsd: number }[],
+  charges: readonly LedgerCharge[],
   entryId: number,
 ): RecordedTask {
   const chargedByProject = new Map<number, number>();
@@ -93,7 +100,7 @@ export async function writeTaskResiliently(
   onRecorded?: (recorded: RecordedTask) => Promise<void>,
 ): Promise<TaskRecordResult> {
   const attempt = async (
-    charges: readonly { projectId: number; chargedUsd: number }[],
+    charges: readonly LedgerCharge[],
     settleInside: boolean,
   ): Promise<TaskRecordResult> =>
     inTransaction(async () => {
@@ -108,6 +115,9 @@ export async function writeTaskResiliently(
         userId: entry.userId,
         actorReason: entry.actorReason,
         charges: [...charges],
+        formerCharges: entry.charges.filter(
+          (charge) => !charges.includes(charge),
+        ),
       });
       if (!written.recorded) return { status: "duplicate" };
       const recorded = recordedFrom(entry, charges, written.entryId);

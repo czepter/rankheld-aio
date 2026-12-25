@@ -86,11 +86,20 @@ Reflects the "projects independent from GSC properties" decision — a project c
 
 1. **app** — Nuxt 4 (Vue 3 + TypeScript), Nitro server, API endpoints, SSE event stream
 2. **worker** — Same image as `app`, different CMD (`node .output/server/workers/index.mjs`): boots BullMQ queue runners and cron schedules for long-running jobs
-3. **timescaledb** — `timescale/timescaledb:latest-pg18`, drop-in Postgres with time-series extensions
+3. **timescaledb** — `timescale/timescaledb:2.32.3-pg18`, drop-in Postgres with time-series extensions
 4. **redis** — `redis:7-alpine`, multi-role: BullMQ queue, dashboard cache, idempotency keys, Pub/Sub channels
 5. **browserless** — `ghcr.io/browserless/chromium`, the self-hosted browser the worker drives for Lighthouse runs and rendering
 
 6. **mailpit** — `axllent/mailpit`, catches outgoing mail in development (<http://localhost:8025>)
+
+**Changing the TimescaleDB version.** The image tag is pinned to an exact release in every compose file and in `.github/workflows/test.yml`. A floating tag swaps the image under an existing data volume while the extension stays at its old version, and the background jobs then fail. To move to a new tag:
+
+1. Back up first (`pnpm db:dump`).
+2. Change the tag in all five places and deploy it.
+3. Run `ALTER EXTENSION timescaledb UPDATE;` as the first command of a new `psql -X` session. The extension must not be loaded yet in that session, and `-X` skips `~/.psqlrc`.
+4. Check `SELECT extversion FROM pg_extension WHERE extname = 'timescaledb';` against the new tag, and check that the background jobs run (`timescaledb_information.job_stats`: `last_run_status` is `Success`, no growing `total_failures`).
+
+Existing local databases need step 3 once after pulling this pin.
 
 ## The 3-tier persistence model
 

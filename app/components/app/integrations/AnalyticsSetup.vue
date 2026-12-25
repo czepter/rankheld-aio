@@ -11,6 +11,7 @@ import {
   formatDate,
 } from "~/utils/analytics-ui";
 import type { AnalyticsProviderId } from "~~/shared/utils/analytics-sources";
+import { withOAuthLocale } from "~~/shared/utils/oauth-locale";
 
 /**
  * Connecting one of the four sources. Google goes to its sign-in and comes
@@ -228,9 +229,11 @@ const replaceText = computed(() => {
   });
 });
 
-const oauthHref = computed(
-  () =>
+const oauthHref = computed(() =>
+  withOAuthLocale(
     `/api/analytics/oauth-start?projectCuid=${encodeURIComponent(props.projectId)}`,
+    locale.value,
+  ),
 );
 
 onMounted(() => {

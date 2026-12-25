@@ -1,3 +1,4 @@
+import type { Actor } from "#server/services/context";
 import * as bingQueryWeeklyRepo from "#server/repositories/bing-query-weekly.repo";
 import * as keywordQueryRepo from "#server/repositories/keyword-query.repo";
 import * as pageRepo from "#server/repositories/page.repo";
@@ -52,7 +53,7 @@ export const NO_BING: SearchPerformanceBingMeta = {
  * normalized query.
  */
 export async function getSearchPerformanceQueries(
-  userId: string,
+  userId: Actor,
   projectCuid: string,
   filters: ProjectPerformanceRequestFilters,
   source: SearchPerformanceSource,

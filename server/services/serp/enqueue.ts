@@ -2,11 +2,11 @@ import { createId } from "@paralleldrive/cuid2";
 
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpTaskLogRepo from "#server/repositories/serp-task-log.repo";
-import { DEFAULT_SERP_DEPTH } from "#server/services/serp/constants";
 import {
   ProviderError,
   allTasksRefusedError,
 } from "#server/services/provider/errors";
+import { inTransaction } from "#server/repositories/transaction.repo";
 import {
   recordPostedSerpTasks,
   recordUnconfirmedSerpTasks,
@@ -17,6 +17,7 @@ import {
   planRankCheckBatch,
   type RankCheckBatchPlan,
 } from "./enqueue-spend";
+import { instanceSerpDepth } from "./depth";
 import { deferToFollowUp, type FollowUpOptions } from "./follow-up";
 import {
   isSerpKeywordDue,
@@ -33,7 +34,6 @@ import { componentLogger } from "#server/infra/logger";
 
 const log = componentLogger("serpEnqueue");
 
-const DEFAULT_DEPTH = DEFAULT_SERP_DEPTH;
 const BATCH_SIZE = 100;
 
 export type SerpEnqueueResult = {
@@ -160,7 +160,9 @@ export async function enqueueSerpTasks(
     locationCode: row.locationCode,
     languageCode: row.languageCode,
     device: row.device === "mobile" ? "mobile" : "desktop",
-    depth: DEFAULT_DEPTH,
+    // A placeholder: `planRankCheckBatch` sets the depth that is posted, from
+    // the accounts that pay for the unit.
+    depth: instanceSerpDepth(),
     tag: `${runCuid}:${row.id}`,
   }));
 
@@ -188,23 +190,31 @@ export async function enqueueSerpTasks(
       // The stamp of this batch, taken before anything is sent: a result that
       // is imported while the post still waits for its answer is newer than it.
       const postedAt = new Date();
-      const claimed = scheduled
-        ? new Set(await serpKeywordRepo.claimForPost(idsOf(slice), postedAt))
-        : null;
-      const batch = claimed
-        ? slice.filter((input) => claimed.has(unitIdOf(input)))
-        : slice;
+      // Claim and reservation commit together: a stamped unit leaves the
+      // planned rankings an account cap keeps free, so its reservation has to
+      // be visible by then. A failure here rolls the claim back.
+      const { claimed, batch, plan } = await inTransaction(async () => {
+        const claimed = scheduled
+          ? new Set(await serpKeywordRepo.claimForPost(idsOf(slice), postedAt))
+          : null;
+        const batch = claimed
+          ? slice.filter((input) => claimed.has(unitIdOf(input)))
+          : slice;
+        // Hold the batch against the limits before anything is posted. A unit
+        // that nobody can pay for stays out and is not stamped below.
+        const plan =
+          batch.length === 0
+            ? null
+            : await planRankCheckBatch(batch, skips, { requested });
+        return { claimed, batch, plan };
+      });
       // Another run took the rest of the slice in the meantime.
       skippedInFlight += slice.length - batch.length;
       /** Claimed units that keep their stamp: they were, or may have been, posted. */
       const kept = new Set<number>();
       try {
-        if (batch.length === 0) continue;
-        // Hold the batch against the limits before anything is posted. A unit
-        // that nobody can pay for stays out and is not stamped below.
-        const plan = await planRankCheckBatch(batch, skips);
         try {
-          if (plan.postable.length === 0) continue;
+          if (!plan || plan.postable.length === 0) continue;
           // The days a project may not see are written before the post, so a
           // crash after it can never expose a result the project did not pay for.
           await plan.withhold(new Date());
@@ -309,12 +319,13 @@ export async function enqueueSerpTasks(
             );
           }
         } finally {
-          await plan.finish();
+          // Claims first: a unit is planned again before its money is freed.
+          if (claimed) {
+            await releaseUnposted(claimed, kept, stampBefore, postedAt);
+          }
         }
       } finally {
-        if (claimed) {
-          await releaseUnposted(claimed, kept, stampBefore, postedAt);
-        }
+        await plan?.finish();
       }
     }
   } finally {
@@ -392,6 +403,17 @@ async function stampUnits(unitIds: number[], at: Date): Promise<void> {
   }
 }
 
+/** The depth each payer of a unit is charged for: its own, not the posted one. */
+function payerDepth(
+  plan: RankCheckBatchPlan,
+  unitId: number,
+  postedDepth: number,
+): (projectId: number) => number {
+  const payers = plan.payingProjects?.get(unitId) ?? [];
+  return (projectId) =>
+    payers.find((payer) => payer.projectId === projectId)?.depth ?? postedDepth;
+}
+
 /**
  * The tasks of a batch are posted and billed: the log rows, one ledger entry
  * with the provider's cost per task, and a charge for every project that pays
@@ -436,8 +458,7 @@ async function recordPostedBatch(
       costUsd: row.costUsd,
       serpKeywordId: row.serpKeywordId,
       hasOperator: row.hasOperator,
-      // One instance depth for every project until RANKH-46.
-      depthForProject: () => row.depth,
+      depthForProject: payerDepth(plan, row.serpKeywordId, row.depth),
     })),
     plan.payingProjects,
     plan.settle,
@@ -473,9 +494,10 @@ async function recordUnconfirmedBatch(
   await stampUnits(unitIds, postedAt);
   const ledger = await recordUnconfirmedSerpTasks(
     plan.postable.map((input) => ({
-      serpKeywordId: Number(input.tag.split(":")[1]),
+      serpKeywordId: unitIdOf(input),
       hasOperator: hasSerpOperator(input.keyword),
-      depthForProject: () => input.depth,
+      depth: input.depth,
+      depthForProject: payerDepth(plan, unitIdOf(input), input.depth),
     })),
     plan.payingProjects,
     plan.settle,

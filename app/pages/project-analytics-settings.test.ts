@@ -46,6 +46,7 @@ const property = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 const connected = (over: Record<string, unknown> = {}, status = "ok") => ({
+  access: { visible: true, canConnect: true, connected: true },
   configured: true,
   status,
   provider: "matomo",
@@ -60,7 +61,12 @@ const page = (status: unknown): Fetch => {
 describe("analytics settings page", () => {
   it("offers the sources while nothing is connected", async () => {
     const screen = await mountScreen(PAGE, {
-      fetch: page({ status: "missing", property: null, providerName: null }),
+      fetch: page({
+        access: { visible: true, canConnect: true, connected: false },
+        status: "missing",
+        property: null,
+        providerName: null,
+      }),
       children: ["AppIntegrationsAnalyticsSetup"],
     });
 
@@ -319,5 +325,93 @@ describe("connected analytics", () => {
     });
 
     expect(screen.text()).toContain("Konnte nicht geladen werden.");
+  });
+});
+
+describe("settings of a user who may not connect", () => {
+  const access = (visible = true) => ({
+    visible,
+    canConnect: false,
+    connected: false,
+  });
+  const gone = { disconnectedAt: "2026-12-02T09:00:00.000Z" };
+  const children = [
+    "AppIntegrationsAnalyticsSetup",
+    "AppIntegrationsAnalyticsConnected",
+  ];
+
+  it("keeps the stored days deletable and offers no reconnect or setup", async () => {
+    const screen = await mountScreen(PAGE, {
+      fetch: page({ ...connected(gone, "missing"), access: access() }),
+      query: { ga: "missing-scope" },
+      children,
+    });
+
+    expect(screen.text()).toContain("Getrennt seit 02.12.2026");
+    expect(screen.button("Neu verbinden")).toBeUndefined();
+    expect(screen.button("Gespeicherte Daten löschen")).toBeDefined();
+    expect(screen.has("x-AppIntegrationsAnalyticsSetup")).toBe(false);
+
+    await screen.click("Gespeicherte Daten löschen");
+    expect(screen.refreshNuxtData).toHaveBeenCalledWith("projects");
+  });
+
+  it("goes to the Search Console settings, keeping the sign-in's answer", async () => {
+    const screen = await mountScreen(PAGE, {
+      fetch: page({
+        access: access(false),
+        status: "missing",
+        property: null,
+        providerName: null,
+      }),
+      query: { ga: "disabled" },
+      children,
+    });
+
+    expect(screen.navigateTo).toHaveBeenCalledWith(
+      {
+        path: "/project/p1/settings/search-console",
+        query: { ga: "disabled" },
+      },
+      { replace: true },
+    );
+    expect(screen.has("x-AppIntegrationsAnalyticsSetup")).toBe(false);
+  });
+
+  const view = (over: Record<string, unknown>, status = "ok") =>
+    mountScreen(CONNECTED, {
+      props: {
+        projectId: "p1",
+        status: { ...connected(over, status), access: access() },
+      },
+      fetch: async () => ({ total: 0, nextCursor: null, items: [] }),
+      children: ["AppIntegrationsAnalyticsDisconnectDialog"],
+    });
+
+  it("hides every change of an existing connection but disconnecting", async () => {
+    const screen = await view({ lastSyncStatus: "failed" });
+
+    for (const label of [
+      "Token ersetzen",
+      "Website wechseln",
+      "Quelle wechseln",
+    ]) {
+      expect(screen.button(label)).toBeUndefined();
+    }
+    expect(screen.button("Trennen")).toBeDefined();
+    expect(screen.button("Erneut abrufen")).toBeDefined();
+  });
+
+  it("says that access expired without asking for a new token", async () => {
+    const screen = await view(
+      { reauthRequiredAt: "2026-12-07T00:00:00.000Z" },
+      "reauth",
+    );
+
+    expect(screen.text()).toContain(
+      "Matomo nimmt das Zugriffstoken nicht mehr an.",
+    );
+    expect(screen.text()).not.toContain("neues Token");
+    expect(screen.has("form")).toBe(false);
   });
 });

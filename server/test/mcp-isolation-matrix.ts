@@ -39,6 +39,7 @@ import {
   projectBingSites,
   projectMembers,
   projects,
+  teamMembers,
   serpKeywords,
   syncEvents,
   trackedKeywords,
@@ -59,6 +60,8 @@ import {
   makeResearchSearch,
   makeSerpKeyword,
   makeSyncEvent,
+  makeTeam,
+  makeTeamMember,
   makeTrackedKeyword,
   makeUser,
 } from "#server/test/factories";
@@ -136,6 +139,14 @@ export type IsolationWorld = {
   viewer: string;
   /** Was a member of A1 and was removed. */
   removed: string;
+  /** Editor of userA's team, which holds A1 and not A2. */
+  teamEditor: string;
+  /** Viewer of that team. */
+  teamViewer: string;
+  /** Editor of userB's team, which holds B1. */
+  otherTeam: string;
+  /** Was in userA's team and was removed. */
+  teamRemoved: string;
   A1: Tenant;
   A2: Tenant;
   B1: Tenant;
@@ -308,15 +319,42 @@ export async function seedIsolationWorld(): Promise<IsolationWorld> {
       ),
     );
 
+  const A2 = await seedProject(userA, "A2");
+  const B1 = await seedProject(userB, "B1");
+
+  const teamEditor = (await makeUser({ id: "iso-user-team-editor" })).id;
+  const teamViewer = (await makeUser({ id: "iso-user-team-viewer" })).id;
+  const otherTeam = (await makeUser({ id: "iso-user-other-team" })).id;
+  const teamRemoved = (await makeUser({ id: "iso-user-team-removed" })).id;
+  const [b1] = await db
+    .select({ id: projects.id })
+    .from(projects)
+    .where(eq(projects.cuid, B1.project));
+  const teamA = await makeTeam({ userId: userA, projectIds: [a1!.id] });
+  const teamB = await makeTeam({ userId: userB, projectIds: [b1!.id] });
+  for (const [teamId, userId, role] of [
+    [teamA.id, teamEditor, "editor"],
+    [teamA.id, teamViewer, "viewer"],
+    [teamA.id, teamRemoved, "editor"],
+    [teamB.id, otherTeam, "editor"],
+  ] as const) {
+    await makeTeamMember({ teamId, userId, role });
+  }
+  await db.delete(teamMembers).where(eq(teamMembers.userId, teamRemoved));
+
   return {
     userA,
     userB,
     editor,
     viewer,
     removed,
+    teamEditor,
+    teamViewer,
+    otherTeam,
+    teamRemoved,
     A1,
-    A2: await seedProject(userA, "A2"),
-    B1: await seedProject(userB, "B1"),
+    A2,
+    B1,
   };
 }
 
@@ -688,15 +726,17 @@ export function runIsolationMatrix(
       // capability the tool declares. The guard decides first, the service
       // decides again without it.
       const capability = def.access.capability;
-      for (const [role, userId] of [
-        ["editor", () => world.editor],
-        ["viewer", () => world.viewer],
+      for (const [who, role, userId] of [
+        ["an editor of the project", "editor", () => world.editor],
+        ["a viewer of the project", "viewer", () => world.viewer],
+        ["a team editor", "editor", () => world.teamEditor],
+        ["a team viewer", "viewer", () => world.teamViewer],
       ] as const) {
         const allowed = roleHasCapability(role, capability);
         it(
           allowed
-            ? `lets a ${role} of the project use it (${capability})`
-            : `refuses a ${role} of the project: ${capability} is not theirs`,
+            ? `lets ${who} use it (${capability})`
+            : `refuses ${who}: ${capability} is not theirs`,
           async () => {
             const input = fixture.input(world.A1);
             if (allowed) {
@@ -731,19 +771,25 @@ export function runIsolationMatrix(
         );
       }
 
-      it("treats a removed member like a stranger: the project is not found", async () => {
-        const before = await snapshotRows();
-        const input = fixture.input(world.A1);
-        expect(await guarded(input, undefined, world.removed)).toEqual({
-          content: [{ type: "text", text: "Project not found" }],
-          isError: true,
+      for (const [who, userId] of [
+        ["a removed member", () => world.removed],
+        ["a removed team member", () => world.teamRemoved],
+        ["a member of a foreign team", () => world.otherTeam],
+      ] as const) {
+        it(`treats ${who} like a stranger: the project is not found`, async () => {
+          const before = await snapshotRows();
+          const input = fixture.input(world.A1);
+          expect(await guarded(input, undefined, userId())).toEqual({
+            content: [{ type: "text", text: "Project not found" }],
+            isError: true,
+          });
+          if (serviceRefuses) {
+            const bare = await unguarded(input, userId());
+            expect(bare).toMatchObject({ ok: false, statusCode: 404 });
+          }
+          expect(await snapshotRows()).toEqual(before);
         });
-        if (serviceRefuses) {
-          const bare = await unguarded(input, world.removed);
-          expect(bare).toMatchObject({ ok: false, statusCode: 404 });
-        }
-        expect(await snapshotRows()).toEqual(before);
-      });
+      }
 
       for (const child of def.access.children ?? []) {
         // A field that takes a list gets the id inside a list: a bare string

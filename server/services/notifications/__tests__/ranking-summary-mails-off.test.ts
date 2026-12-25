@@ -24,6 +24,7 @@ const context: ProjectNotificationContextRow = {
   rootUrl: "https://meinshop.de/",
   ownerEmail: "owner@example.com",
   mailsEnabled: false,
+  weeklyReportEnabled: true,
   ownerName: "Owner",
   ownerLocale: "de",
 };

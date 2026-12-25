@@ -8,6 +8,7 @@ exports[`GET /api/projects/:cuid/tracked-keywords characterization > matches the
       "addedOn": null,
       "cannibalizationUrls": [],
       "change": 2,
+      "checkedDepth": null,
       "competitors": {
         "ahead": 0,
         "onSerp": 0,
@@ -26,8 +27,15 @@ exports[`GET /api/projects/:cuid/tracked-keywords characterization > matches the
       "lastMeasuredAt": "2026-07-15T12:00:00.000Z",
       "locationCode": 2276,
       "locationName": null,
+      "measuredOn": "2026-07-15",
+      "movement": {
+        "from": 4,
+        "kind": "moved",
+        "to": 2,
+      },
       "pending": false,
       "position": 2,
+      "positionUnknown": false,
       "previousPosition": 4,
       "rankingPage": null,
       "rankingTitle": "Alpha",
@@ -37,5 +45,6 @@ exports[`GET /api/projects/:cuid/tracked-keywords characterization > matches the
       "targetPageUrl": null,
     },
   ],
+  "measurementDepth": 20,
 }
 `;

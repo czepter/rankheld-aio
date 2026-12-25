@@ -22,7 +22,19 @@ const notice = computed(() => {
       ? "day"
       : now.scope === "instance_month"
         ? "month"
-        : "project";
+        : now.scope === "account_month"
+          ? "account"
+          : "project";
+  /* A cap too small for any task is not "used up": nothing was spent. */
+  const tooSmall = reason === "account" && now.accountTooSmall;
+  /* A reached cap that never ends by waiting is stopped by its size: pausing
+     keywords frees nothing, so no advice here; the cost page names whom to ask. */
+  const resume =
+    !tooSmall && now.limitEndsOn
+      ? t("cost.paused.resume", {
+          date: formatUtcDay(now.limitEndsOn, locale.value),
+        })
+      : "";
   return {
     lead: since
       ? t("cost.paused.since", {
@@ -33,12 +45,8 @@ const notice = computed(() => {
         })
       : t("cost.paused.now"),
     text: [
-      t(`cost.paused.${reason}`),
-      now.limitEndsOn
-        ? t("cost.paused.resume", {
-            date: formatUtcDay(now.limitEndsOn, locale.value),
-          })
-        : "",
+      tooSmall ? t("cost.limit.tooSmallTitle") : t(`cost.paused.${reason}`),
+      resume,
     ]
       .filter(Boolean)
       .join(" "),

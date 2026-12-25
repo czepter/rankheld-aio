@@ -10,6 +10,8 @@ import {
   completeOwnPositions,
   ownPositionDomain,
 } from "#server/services/serp/own-positions";
+import { loadCoverage } from "#server/services/serp/coverage";
+import { isPositionKnown } from "~~/shared/utils/serp-coverage";
 import type { StrikingDistanceSerpPositions } from "~~/shared/types/striking-distance";
 import { normalizeSerpKeyword } from "~~/shared/utils/serp-keyword-normalize";
 import {
@@ -53,7 +55,8 @@ export async function loadTrackedMarkets(
 
 /**
  * Positions of a market since `sinceDate`, oldest first;
- * null on a measured day without a rank.
+ * null on a measured day without a rank. A day whose list ended early without
+ * the page is left out (RANKH-115).
  */
 export function trendOfMarket(
   market: TrackedMarket,
@@ -66,10 +69,12 @@ export function trendOfMarket(
   if (!rows) return [];
 
   return trendOf(
-    rows.map((row) => ({
-      date: row.date,
-      rank: row.own.rank,
-    })),
+    rows
+      .filter((row) => isPositionKnown(row.own.rank, row.coverage))
+      .map((row) => ({
+        date: row.date,
+        rank: row.own.rank,
+      })),
     sinceDate,
   );
 }
@@ -111,8 +116,17 @@ export async function serpPositionsOf(
       project.id,
     ),
     project.domain,
+    project.id,
+  );
+  const { coverage } = await loadCoverage(
+    project.id,
+    [unit.serpKeywordId],
+    window.startDate,
+    window.endDate,
   );
   return {
-    desktop: days.map((day) => ({ date: day.date, position: day.own.rank })),
+    desktop: days
+      .filter((day) => isPositionKnown(day.own.rank, coverage(day)))
+      .map((day) => ({ date: day.date, position: day.own.rank })),
   };
 }

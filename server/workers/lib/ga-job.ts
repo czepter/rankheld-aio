@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { UnrecoverableError } from "bullmq";
 
 import { getRedis } from "#server/infra/redis";
+import { loadAnalyticsAuthExpiredContext } from "#server/services/analytics/auth-expired-notification";
 import {
   analyticsSourceName,
   runAnalyticsSyncJob,
@@ -88,7 +89,15 @@ export async function processGaJob(kind: GaJobKind, job: GaJob) {
   } catch (error) {
     if (isAnalyticsReauthError(error)) {
       const name = await analyticsSourceName(analyticsSourceId);
-      const message = `${name} authorization expired or was revoked. Reconnect ${name}.`;
+      // Members read this message: it asks for a reconnect only where the
+      // owner may do one.
+      const context = await loadAnalyticsAuthExpiredContext({
+        projectId,
+        analyticsSourceId,
+      }).catch(() => null);
+      const message = `${name} authorization expired or was revoked.${
+        context && !context.ownerMayConnect ? "" : ` Reconnect ${name}.`
+      }`;
       await publishProjectEvent(projectId, createErrorEvent(message));
       await notifyGaAuthExpired({
         projectId,

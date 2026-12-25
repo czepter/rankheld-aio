@@ -13,7 +13,6 @@ const composeFiles = [
 
 describe("production Docker runtime", () => {
   it("can run database migrations from inside the final image", () => {
-    expect(runtimeStage).toContain("RUN corepack enable");
     expect(runtimeStage).toMatch(
       /COPY --from=build \/app\/package\.json \.\/package\.json/,
     );
@@ -24,8 +23,22 @@ describe("production Docker runtime", () => {
       /COPY --from=build \/app\/server\/db\/migrations\/postgres \.\/server\/db\/migrations\/postgres/,
     );
     expect(runtimeStage).toContain(
-      'CMD ["sh", "-c", "pnpm run db:migrate && exec node .output/server/index.mjs"]',
+      'CMD ["sh", "-c", "node_modules/.bin/tsx server/db/migrate.ts && exec node .output/server/index.mjs"]',
     );
+  });
+
+  // Corepack fetches pnpm from registry.npmjs.org for the `node` user on the
+  // first call in every new container, so a start that needs pnpm fails
+  // wherever the registry is unreachable (RANKH-124).
+  it("starts without a package manager", () => {
+    const instructions = runtimeStage
+      .split("\n")
+      .filter((line) => /^(RUN|CMD|ENTRYPOINT|HEALTHCHECK)\b/.test(line));
+
+    expect(instructions.length).toBeGreaterThan(0);
+    for (const line of instructions) {
+      expect(line).not.toMatch(/\b(pnpm|corepack|npx|npm)\b/);
+    }
   });
 });
 
@@ -67,6 +80,62 @@ describe("Browserless deployment image", () => {
 
       expect(compose).toContain("ghcr.io/browserless/chromium");
       expect(compose).not.toContain("browserless/chrome");
+    },
+  );
+});
+
+/* The `environment` of one service, in either compose syntax, read as text:
+   no YAML parser is a dependency of this project. */
+function serviceEnvironment(compose: string, service: string) {
+  const block =
+    compose.split(`\n  ${service}:\n`)[1]?.split(/\n {0,2}(?=\S)/)[0] ?? "";
+  const environment =
+    block.split("\n    environment:\n")[1]?.split(/\n {0,4}(?=\S)/)[0] ?? "";
+  return Object.fromEntries(
+    [...environment.matchAll(/^ {6}(?:- )?([A-Z0-9_]+)(?:=|: )(.*)$/gm)].map(
+      (match) => [match[1]!, match[2]!],
+    ),
+  );
+}
+
+describe("worker environment", () => {
+  const mailVariables = [
+    "NUXT_SMTP_HOST",
+    "NUXT_SMTP_PORT",
+    "NUXT_SMTP_USER",
+    "NUXT_SMTP_PASS",
+    "NUXT_SMTP_SECURE",
+    "NUXT_MAIL_FROM",
+  ];
+
+  // The worker sends mails too, the ranking alerts among them. Without these
+  // it falls back to a Mailpit on localhost, which no production container has.
+  it.each(["docker-compose.coolify.yml", "docker-compose.prod.yml"])(
+    "%s gives the worker the app's mail settings and no session secret",
+    (composeFile) => {
+      const compose = readFileSync(composeFile, "utf8");
+      const app = serviceEnvironment(compose, "app");
+      const worker = serviceEnvironment(compose, "worker");
+
+      for (const name of mailVariables) {
+        expect(app[name], `app ${name}`).toBeDefined();
+        expect(worker[name], `worker ${name}`).toBe(app[name]);
+      }
+      expect(app.BETTER_AUTH_SECRET).toBeDefined();
+      expect(worker.DATABASE_URL).toBeDefined();
+      expect(worker).not.toHaveProperty("BETTER_AUTH_SECRET");
+    },
+  );
+});
+
+describe("legal page links", () => {
+  it.each([...composeFiles, "docker-compose.coolify-dev.yml"])(
+    "%s passes the imprint and privacy addresses to the app",
+    (composeFile) => {
+      const app = serviceEnvironment(readFileSync(composeFile, "utf8"), "app");
+
+      expect(app.NUXT_PUBLIC_LEGAL_IMPRINT_URL).toBeDefined();
+      expect(app.NUXT_PUBLIC_LEGAL_PRIVACY_URL).toBeDefined();
     },
   );
 });

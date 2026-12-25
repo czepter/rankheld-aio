@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { PROJECTS_DATA_KEY } from "~/composables/useProjectData";
+import { TEAMS_DATA_KEY } from "~/composables/useTeams";
 import { apiError } from "~/utils/analytics-ui";
+import { authErrorKey } from "~/utils/auth-error";
 import { maskInvitedEmail } from "~~/shared/utils/mask-invited-email";
+import { INVITATION_REQUIRED } from "~~/shared/utils/registration";
 
 /*
  * Accepting an invitation (RANKH-81). Public: the token in the path is the
@@ -10,15 +13,19 @@ import { maskInvitedEmail } from "~~/shared/utils/mask-invited-email";
  */
 definePageMeta({ title: "invite.pageTitle", layout: "auth" });
 
-type Preview =
+/* A team invitation carries `teamName` where a property one carries
+   `projectName`. */
+type Preview = { kind?: "project" | "team" } & (
   | {
       status: "pending";
-      projectName: string;
+      projectName?: string;
+      teamName?: string;
       role: "editor" | "viewer";
       email: string;
       accountExists: boolean;
     }
-  | { status: "used" | "revoked" | "expired" };
+  | { status: "used" | "revoked" | "expired" }
+);
 
 type View =
   | "checking"
@@ -26,6 +33,7 @@ type View =
   | "failed"
   | "signIn"
   | "signUp"
+  | "closed"
   | "confirm"
   | "mismatch"
   | "verify"
@@ -74,7 +82,21 @@ const invitation = computed(() => {
   const data = preview.data.value;
   return data?.status === "pending" ? data : null;
 });
-const property = computed(() => invitation.value?.projectName ?? "");
+const isTeam = computed(() => preview.data.value?.kind === "team");
+/* The team or the property the link is about. */
+const subject = computed(
+  () => invitation.value?.projectName ?? invitation.value?.teamName ?? "",
+);
+const { choose } = useTeamChoice();
+
+/* While accounts need an account invitation, this link cannot create one. If
+   that cannot be read, the form shows and the server decides. */
+const registration = await useAsyncData("registration", () =>
+  $fetch<{ inviteRequired: boolean }>("/api/registration", fetchOptions).catch(
+    () => ({ inviteRequired: false }),
+  ),
+);
+const signUpRefused = ref(false);
 
 /* Undefined while it is being read, which happens in the browser only. */
 const me = ref<{ email: string } | null | undefined>(undefined);
@@ -93,7 +115,8 @@ const step = ref<"verify" | "member" | "acceptFailed" | null>(null);
 const gone = ref(false);
 const invitedMasked = ref<string | null>(null);
 const hasAccount = ref(false);
-const memberProject = ref<string | null>(null);
+/* Where "you are a member already" leads. */
+const memberPath = ref<string | null>(null);
 
 const view = computed<View>(() => {
   if (step.value) return step.value;
@@ -101,8 +124,9 @@ const view = computed<View>(() => {
   if (gone.value || !invitation.value) return "invalid";
   if (me.value === undefined) return "checking";
   if (me.value === null) {
-    return invitation.value.accountExists || hasAccount.value
-      ? "signIn"
+    if (invitation.value.accountExists || hasAccount.value) return "signIn";
+    return signUpRefused.value || registration.data.value?.inviteRequired
+      ? "closed"
       : "signUp";
   }
   return invitedMasked.value ||
@@ -127,7 +151,9 @@ const heading = computed(() => {
     case "checking":
       return t("invite.checking");
     default:
-      return t("invite.title", { property: property.value });
+      return isTeam.value
+        ? t("invite.teamTitle", { team: subject.value })
+        : t("invite.title", { property: subject.value });
   }
 });
 
@@ -169,18 +195,61 @@ const passwordNotes = computed(() =>
 const name = ref("");
 const password = ref("");
 
+/* Chooses the team just joined and opens what there is of it. */
+async function enterTeam(
+  team: { cuid: string; name: string },
+  role: "editor" | "viewer",
+) {
+  let properties = 0;
+  try {
+    const [{ teams }, { data }] = await Promise.all([
+      $fetch<{ teams: { cuid: string; propertyCount: number }[] }>(
+        "/api/teams",
+      ),
+      client.getSession(),
+    ]);
+    if (data?.user) choose(data.user.id, team.cuid);
+    properties =
+      teams.find((item) => item.cuid === team.cuid)?.propertyCount ?? 0;
+  } catch {
+    /* The membership stands; the team page shows the rest. */
+  }
+  clearNuxtData(TEAMS_DATA_KEY);
+  $toast.success(t("invite.teamWelcome", { team: team.name }), {
+    description: t(`invite.welcomeRole.${role}`),
+    duration: 10_000,
+  });
+  await navigateTo(
+    localePath(properties ? "/dashboard" : `/team/${team.cuid}`),
+  );
+}
+
 async function accept() {
   pending.value = true;
   try {
     const result = await $fetch<{
-      project: { cuid: string; name: string };
+      kind?: "project" | "team";
+      project?: { cuid: string; name: string };
+      team?: { cuid: string; name: string };
       role: "editor" | "viewer";
       alreadyMember: boolean;
     }>("/api/invitations/accept", { method: "POST", body: { token } });
     clearNuxtData(PROJECTS_DATA_KEY);
     if (result.alreadyMember) {
-      memberProject.value = result.project.cuid;
+      memberPath.value = result.team
+        ? `/team/${result.team.cuid}`
+        : result.project
+          ? `/project/${result.project.cuid}`
+          : null;
       step.value = "member";
+      return;
+    }
+    if (result.team) {
+      await enterTeam(result.team, result.role);
+      return;
+    }
+    if (!result.project) {
+      await navigateTo(localePath("/dashboard"));
       return;
     }
     $toast.success(t("invite.welcome", { property: result.project.name }), {
@@ -241,7 +310,9 @@ async function logIn() {
       await sendVerification();
       return;
     }
-    await showError(t("invite.signInFailed"), "password");
+    const key = authErrorKey(result.error, "signIn");
+    if (key === "auth.errors.tooManyRequests") await showError(t(key), null);
+    else await showError(t("invite.signInFailed"), "password");
     return;
   }
   await readSession();
@@ -257,6 +328,9 @@ async function createAccount() {
   if (password.value.length < 8) {
     return showError(t("invite.passwordShort"), "password");
   }
+  if (password.value.length > 128) {
+    return showError(t("auth.errors.passwordTooLong"), "password");
+  }
   pending.value = true;
   const result = await signUp.email({
     name: name.value.trim(),
@@ -270,8 +344,14 @@ async function createAccount() {
     if (result.error.code?.startsWith("USER_ALREADY_EXISTS")) {
       hasAccount.value = true;
       await showError(t("invite.accountExists"), null);
+    } else if (result.error.code === INVITATION_REQUIRED) {
+      signUpRefused.value = true;
     } else {
-      await showError(t("invite.signUpFailed"), null);
+      const key = authErrorKey(result.error, "signUp");
+      await showError(
+        t(key === "auth.errors.tooManyRequests" ? key : "invite.signUpFailed"),
+        null,
+      );
     }
     return;
   }
@@ -279,6 +359,11 @@ async function createAccount() {
   /* No session yet: the address has to be confirmed first. */
   if (me.value === null) step.value = "verify";
   else if (view.value === "confirm") await accept();
+}
+
+function useExistingAccount() {
+  clearError();
+  hasAccount.value = true;
 }
 
 function confirmedAddress() {
@@ -307,7 +392,10 @@ const maskedInvite = computed(
   <div class="w-full max-w-[460px] py-8">
     <AppBrandMark class="mb-6" />
 
-    <div class="rounded-xl bg-card p-6 shadow-card sm:p-8" :data-invite="view">
+    <div
+      class="rounded-xl bg-card p-6 wrap-anywhere shadow-card sm:p-8"
+      :data-invite="view"
+    >
       <h1
         ref="title"
         tabindex="-1"
@@ -330,7 +418,7 @@ const maskedInvite = computed(
         </p>
         <template v-if="me">
           <p class="mt-3 text-[14.5px] text-fg-2">
-            {{ t("invite.invalidMaybeUsed") }}
+            {{ t(isTeam ? "invite.teamMaybeUsed" : "invite.invalidMaybeUsed") }}
           </p>
           <Button as-child class="mt-6 h-11 w-full">
             <NuxtLink :to="localePath('/dashboard')">
@@ -362,14 +450,16 @@ const maskedInvite = computed(
 
       <template v-else-if="view === 'member'">
         <Button as-child class="mt-6 h-11 w-full">
-          <NuxtLink
-            :to="
-              localePath(
-                memberProject ? `/project/${memberProject}` : '/dashboard',
+          <NuxtLink :to="localePath(memberPath ?? '/dashboard')">
+            {{
+              t(
+                !memberPath
+                  ? "invite.toProperties"
+                  : isTeam
+                    ? "invite.toTeam"
+                    : "invite.toProperty",
               )
-            "
-          >
-            {{ t(memberProject ? "invite.toProperty" : "invite.toProperties") }}
+            }}
           </NuxtLink>
         </Button>
       </template>
@@ -387,6 +477,18 @@ const maskedInvite = computed(
           @click="confirmedAddress"
         >
           {{ t("invite.verifyDone") }}
+        </Button>
+      </template>
+
+      <template v-else-if="view === 'closed'">
+        <p class="mt-3 text-[14.5px] text-fg-2">
+          {{ t("invite.closedText") }}
+        </p>
+        <p class="mt-3 text-[14.5px] text-fg-2">
+          {{ t("invite.closedHint", { email: invitation?.email }) }}
+        </p>
+        <Button class="mt-6 h-11 w-full" @click="useExistingAccount">
+          {{ t("invite.haveAccount") }}
         </Button>
       </template>
 
@@ -421,7 +523,9 @@ const maskedInvite = computed(
             </dd>
           </dl>
           <p class="mt-1 text-[13px] text-fg-2">
-            {{ t(`members.rolesText.${invitation.role}`) }}
+            {{
+              t(`${isTeam ? "teams" : "members"}.rolesText.${invitation.role}`)
+            }}
           </p>
         </div>
 
@@ -521,6 +625,8 @@ const maskedInvite = computed(
           >
             {{ formError }}
           </p>
+
+          <AppLegalLinks v-if="view === 'signUp'" />
 
           <Button type="submit" class="h-11 w-full" :loading="pending">
             {{ t(view === "signIn" ? "invite.signInAccept" : "invite.create") }}

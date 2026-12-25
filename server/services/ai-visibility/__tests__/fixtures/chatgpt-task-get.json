@@ -1,0 +1,145 @@
+{
+  "version": "0.1.20250723",
+  "status_code": 20000,
+  "status_message": "Ok.",
+  "cost": 0,
+  "tasks_count": 1,
+  "tasks_error": 0,
+  "tasks": [
+    {
+      "id": "07231424-0696-0066-1000-8cb255c6cd3b",
+      "status_code": 20000,
+      "status_message": "Ok.",
+      "cost": 0,
+      "result_count": 1,
+      "path": [
+        "v3",
+        "ai_optimization",
+        "chat_gpt",
+        "llm_scraper",
+        "task_get",
+        "advanced",
+        "07231424-0696-0066-1000-8cb255c6cd3b"
+      ],
+      "data": {
+        "api": "ai_optimization",
+        "function": "llm_scraper",
+        "se": "chat_gpt",
+        "language_code": "en",
+        "location_code": 2840,
+        "keyword": "albert einstein",
+        "device": "desktop",
+        "os": "windows"
+      },
+      "result": [
+        {
+          "keyword": "albert einstein",
+          "location_code": 2840,
+          "language_code": "en",
+          "model": "gpt-4o",
+          "datetime": "2025-08-14 09:26:26 +00:00",
+          "markdown": "![en.wikipedia.org/wiki/al...](https://upload.wikimedia.org/wikipedia/commons/thumb/1/14/Albert_Einstein_1947.jpg/960px-Albert_Einstein_1947.jpg)\n\nHere’s a classic image of **Albert Einstein**, perhaps the most iconic physicist of the 20th century.\n\n**[La Casa Del Caffe](http://www.lacasadelcaffe.com?utm_source=chatgpt.com)**  \n**Closed · Coffee Shop · $ · 3.9 (22 reviews)**  \n_1036 Morris Park Ave (at Hone Ave), Bronx, NY 10461_  \nA local favorite on Morris Park Avenue, known for great cappuccinos and one of the best places to work in the neighbourhood.",
+          "search_results": [
+            {
+              "type": "chatgpt_search_result",
+              "url": "https://www.britannica.com/biography/Albert-Einstein?utm_source=chatgpt.com",
+              "domain": "www.britannica.com",
+              "title": "Albert Einstein | Biography, Education, Discoveries, & Facts | Britannica",
+              "description": "Ask the Chatbot Games & Quizzes History & Society Science & Tech Biographies Animals & Nature Geography & Travel Arts & Culture ProCon Money Videos  Albert Einstein  Albert Einstein  ALBERT EINSTEIN...",
+              "breadcrumb": "britannica.com"
+            }
+          ],
+          "sources": [
+            {
+              "type": "chat_gpt_source",
+              "title": "Albert Einstein",
+              "snippet": null,
+              "domain": "en.wikipedia.org",
+              "url": "https://en.wikipedia.org/wiki/Albert_Einstein?utm_source=chatgpt.com",
+              "thumbnail": null,
+              "source_name": "Wikipedia",
+              "publication_date": "2025-08-13 22:16:33 +00:00",
+              "markdown": null
+            },
+            {
+              "type": "chat_gpt_source",
+              "title": "Albert Einstein: Biography, Physicist, Nobel Prize Winner",
+              "snippet": null,
+              "domain": "www.biography.com",
+              "url": "https://www.biography.com/scientists/albert-einstein?utm_source=chatgpt.com",
+              "thumbnail": null,
+              "source_name": "Biography",
+              "publication_date": null,
+              "markdown": null
+            },
+            {
+              "type": "chat_gpt_source",
+              "title": "Annus mirabilis papers",
+              "snippet": null,
+              "domain": "en.wikipedia.org",
+              "url": "https://en.wikipedia.org/wiki/Annus_mirabilis_papers?utm_source=chatgpt.com",
+              "thumbnail": null,
+              "source_name": "Wikipedia",
+              "publication_date": "2025-07-06 19:19:49 +00:00",
+              "markdown": null
+            }
+          ],
+          "items": [
+            {
+              "type": "chat_gpt_images",
+              "rank_group": 1,
+              "rank_absolute": 1,
+              "markdown": "![en.wikipedia.org/wiki/al...](https://upload.wikimedia.org/wikipedia/commons/thumb/1/14/Albert_Einstein_1947.jpg/960px-Albert_Einstein_1947.jpg)",
+              "items": [
+                {
+                  "type": "chat_gpt_images_element",
+                  "url": "https://en.wikipedia.org/wiki/Albert_Einstein?utm_source=chatgpt.com",
+                  "alt": "en.wikipedia.org/wiki/al...",
+                  "image_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/14/Albert_Einstein_1947.jpg/960px-Albert_Einstein_1947.jpg",
+                  "markdown": "![en.wikipedia.org/wiki/al...](https://upload.wikimedia.org/wikipedia/commons/thumb/1/14/Albert_Einstein_1947.jpg/960px-Albert_Einstein_1947.jpg)"
+                }
+              ]
+            },
+            {
+              "type": "chat_gpt_text",
+              "markdown": "\n\nHere’s a classic image of **Albert Einstein**, perhaps the most iconic physicist of the 20th century.\n\n",
+              "sources": [
+                {
+                  "type": "chat_gpt_source",
+                  "title": "Albert Einstein",
+                  "snippet": null,
+                  "domain": "en.wikipedia.org",
+                  "url": "https://en.wikipedia.org/wiki/Albert_Einstein?utm_source=chatgpt.com",
+                  "thumbnail": null,
+                  "source_name": "Wikipedia",
+                  "publication_date": "2025-08-13 22:16:33 +00:00",
+                  "markdown": null
+                }
+              ]
+            },
+            {
+              "type": "chat_gpt_local_businesses",
+              "markdown": "**[La Casa Del Caffe](http://www.lacasadelcaffe.com?utm_source=chatgpt.com)**  \n**Closed · Coffee Shop · $ · 3.9 (22 reviews)**  \n_1036 Morris Park Ave (at Hone Ave), Bronx, NY 10461_  \nA local favorite on Morris Park Avenue, known for great cappuccinos and one of the best places to work in the neighbourhood."
+            },
+            {
+              "type": "chat_gpt_ad",
+              "rank_group": 1,
+              "rank_absolute": 2,
+              "is_rendered": true,
+              "title": "Iconic American Classics",
+              "snippet": "Timeless looks for summer events.",
+              "url": "https://www.ralphlauren.com/search?lang=en_US&rootLevelCat=&br=t&q=american+flag?utm_medium%3Dai&utm_campaign=CAM14505122129&utm_term=AG202642000002",
+              "domain": "www.ralphlauren.com",
+              "image_url": "https://bzrcdn.openai.com/d4429929ff2eb9cb.jpg",
+              "advertiser": {
+                "name": "Ralph Lauren",
+                "url": "https://www.ralphlauren.com/",
+                "favicon_url": "https://bzrcdn.openai.com/c50749d8985a3cad.png"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -14,6 +14,7 @@
  * collects every file under a `__tests__` directory as a test file.
  */
 import type { Capability } from "~~/shared/utils/project-capabilities";
+import type { TeamCapability } from "~~/shared/utils/team-capabilities";
 
 /** A request that gets past the route's own validation to its project door. */
 export type RouteProbe = {
@@ -24,7 +25,9 @@ export type RouteProbe = {
 
 export type RouteAccess =
   | { capability: Capability }
-  /** No project in the path: the route lists or creates projects for a user. */
+  /** A route of one team (`requireTeamAccess`). */
+  | { capability: TeamCapability }
+  /** No project or team in the path: the route lists or creates them for a user. */
   | { capability: "none"; reason: string };
 
 export type RouteKey =
@@ -45,6 +48,7 @@ export function routeKeyFromFile(file: string): RouteKey {
 }
 
 const r = (capability: Capability): RouteAccess => ({ capability });
+const t = (capability: TeamCapability): RouteAccess => ({ capability });
 const none = (reason: string): RouteAccess => ({ capability: "none", reason });
 
 export const ROUTE_CAPABILITIES: Record<string, RouteAccess> = {
@@ -67,6 +71,19 @@ export const ROUTE_CAPABILITIES: Record<string, RouteAccess> = {
   "GET /api/projects": none(
     "Lists the projects the caller is a member of; no single project.",
   ),
+  "GET /api/projects/:cuid/ai-visibility/cost-preview": r("project.read"),
+  "GET /api/projects/:cuid/ai-visibility/questions": r("project.read"),
+  "GET /api/projects/:cuid/ai-visibility/questions/:questionCuid":
+    r("project.read"),
+  "GET /api/projects/:cuid/ai-visibility/results": r("project.read"),
+  "GET /api/projects/:cuid/ai-visibility/settings": r("project.read"),
+  "POST /api/projects/:cuid/ai-visibility/confirm": r("project.spend"),
+  "POST /api/projects/:cuid/ai-visibility/questions": r("project.spend"),
+  "PUT /api/projects/:cuid/ai-visibility/settings": r("project.spend"),
+  "PATCH /api/projects/:cuid/ai-visibility/questions/:questionCuid":
+    r("project.write"),
+  "DELETE /api/projects/:cuid/ai-visibility/questions/:questionCuid":
+    r("project.write"),
   "GET /api/projects/:cuid/analytics/events": r("project.read"),
   "GET /api/projects/:cuid/analytics/status": r("project.read"),
   "GET /api/projects/:cuid/analytics/summary": r("project.read"),
@@ -123,12 +140,20 @@ export const ROUTE_CAPABILITIES: Record<string, RouteAccess> = {
   "POST /api/projects/:cuid/invitations": r("members.manage"),
   "DELETE /api/projects/:cuid/invitations/:invitationCuid": r("members.manage"),
   "GET /api/projects/:cuid/members": r("project.read"),
+  "GET /api/projects/:cuid/share-links": r("share.manage"),
+  "POST /api/projects/:cuid/share-links": r("share.manage"),
+  "DELETE /api/projects/:cuid/share-links/:linkCuid": r("share.manage"),
+  "GET /api/share/:token": none(
+    "The share token in the path is the credential; the link row decides what is shown.",
+  ),
   "PATCH /api/projects/:cuid/members/:memberCuid": r("members.manage"),
   "DELETE /api/projects/:cuid/members/:memberCuid": r("members.manage"),
   "POST /api/projects/:cuid/leave": r("project.read"),
   "POST /api/projects/:cuid/transfer": r("project.delete"),
   "GET /api/projects/:cuid/mails": r("project.mail"),
   "PUT /api/projects/:cuid/mails": r("project.mail"),
+  "GET /api/projects/:cuid/weekly-report": r("project.mail"),
+  "PUT /api/projects/:cuid/weekly-report": r("project.mail"),
   "GET /api/projects/:cuid/indexnow/submissions": r("project.read"),
   "GET /api/projects/:cuid/keyword-metrics/refresh": r("project.read"),
   "GET /api/projects/:cuid/keyword-tags": r("project.read"),
@@ -338,4 +363,22 @@ export const ROUTE_CAPABILITIES: Record<string, RouteAccess> = {
   "PUT /api/projects/:cuid/page-groups/:groupId": r("project.write"),
   "PUT /api/projects/:cuid/pages/:slug/target": r("project.write"),
   "PUT /api/projects/:cuid/website-check/checklist": r("project.write"),
+  "GET /api/teams": none(
+    "Lists the teams the caller owns or is in; no single team.",
+  ),
+  "POST /api/teams": none(
+    "Creates a team owned by the caller; there is no team to check yet.",
+  ),
+  "GET /api/teams/:teamCuid": t("team.read"),
+  "PATCH /api/teams/:teamCuid": t("team.manage"),
+  "DELETE /api/teams/:teamCuid": t("team.manage"),
+  "GET /api/teams/:teamCuid/members": t("team.read"),
+  "PATCH /api/teams/:teamCuid/members/:memberCuid": t("team.manage"),
+  "DELETE /api/teams/:teamCuid/members/:memberCuid": t("team.manage"),
+  "POST /api/teams/:teamCuid/leave": t("team.read"),
+  "GET /api/teams/:teamCuid/invitations": t("team.manage"),
+  "POST /api/teams/:teamCuid/invitations": t("team.manage"),
+  "DELETE /api/teams/:teamCuid/invitations/:invitationCuid": t("team.manage"),
+  "POST /api/teams/:teamCuid/properties": t("team.manage"),
+  "POST /api/teams/:teamCuid/properties/remove": t("team.manage"),
 };

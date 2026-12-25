@@ -181,6 +181,22 @@ describeIntegration("listProjectsForUser", () => {
     });
   });
 
+  it("says whether the AI visibility area exists", async () => {
+    await withCleanDb(async () => {
+      const owner = await makeUser();
+      await makeProject({ userId: owner.id });
+
+      const [off] = await listProjectsForUser(owner.id, NOW);
+      expect(off!.aiVisibility).toBe(false);
+
+      await updateInstanceSettings(owner.id, {
+        "aiVisibility.access": "everyone",
+      });
+      const [on] = await listProjectsForUser(owner.id, NOW);
+      expect(on!.aiVisibility).toBe(true);
+    });
+  });
+
   it("names the caller's role and the owner while teams are on", async () => {
     await withCleanDb(async () => {
       const owner = await makeUser({ name: "Olivia Owner" });
@@ -205,8 +221,36 @@ describeIntegration("listProjectsForUser", () => {
         [viewer, "viewer"],
       ] as const) {
         const [listed] = await listProjectsForUser(user.id, NOW);
-        expect(listed!.team).toEqual({ role, ownerName: "Olivia Owner" });
+        expect(listed!.team).toEqual({
+          role,
+          ownerName: "Olivia Owner",
+          ownerKey: "owner-1",
+          team: null,
+        });
       }
+    });
+  });
+
+  it("tells two owners of the same name apart", async () => {
+    await withCleanDb(async () => {
+      const first = await makeUser({ name: "Alex" });
+      const second = await makeUser({ name: "Alex" });
+      const viewer = await makeUser();
+      for (const owner of [first, first, second]) {
+        const project = await makeProject({ userId: owner.id });
+        await makeProjectMember({
+          projectId: project.id,
+          userId: viewer.id,
+          role: "viewer",
+        });
+      }
+      await updateInstanceSettings(first.id, { "teams.enabled": true });
+
+      const list = await listProjectsForUser(viewer.id, NOW);
+
+      const keys = list.map((item) => item.team!.ownerKey);
+      expect(keys).toHaveLength(3);
+      expect(new Set(keys).size).toBe(2);
     });
   });
 });

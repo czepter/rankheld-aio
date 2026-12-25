@@ -39,7 +39,7 @@ import {
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "Gespeicherte Keywords",
+  title: "nav.research.savedKeywords",
 });
 
 const route = useRoute();

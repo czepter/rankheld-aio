@@ -20,13 +20,18 @@ const { t, locale } = useI18n();
 const localePath = useLocalePath();
 const headers = import.meta.server ? useRequestHeaders(["cookie"]) : undefined;
 
+const access = useAnalyticsAccess(() => props.projectId);
+
 const { data, error } = await useAsyncData(
   `overview-page:${props.projectId}:analytics`,
-  () =>
-    $fetch<AnalyticsSummary>(
+  async () => {
+    await access.ready;
+    if (!access.visible.value) return null;
+    return $fetch<AnalyticsSummary>(
       `/api/projects/${encodeURIComponent(props.projectId)}/analytics/summary`,
       { headers },
-    ),
+    );
+  },
 );
 
 const settingsPath = localePath(
@@ -36,8 +41,11 @@ const reportPath = localePath(`/project/${props.projectId}/analytics`);
 
 /* Without a source on this installation there is nothing to offer. */
 const visible = computed(
-  () => !data.value || data.value.configured || !!data.value.provider,
+  () =>
+    access.visible.value &&
+    (!data.value || data.value.configured || !!data.value.provider),
 );
+const canConnect = computed(() => data.value?.access.canConnect ?? false);
 const summary = computed(() => (data.value?.provider ? data.value : null));
 const filled = computed(() => (summary.value?.hasData ? summary.value : null));
 const source = computed(() => summary.value?.providerName ?? "");
@@ -123,6 +131,7 @@ const chart = computed(() => {
         {{ t("analyticsUi.card.notConnected") }}
       </p>
       <AppCapabilityGate
+        v-if="canConnect"
         capability="google.connect"
         :label="t('analyticsUi.common.connect')"
       >
@@ -164,7 +173,7 @@ const chart = computed(() => {
         <p class="text-sm text-amber">
           {{ t("analyticsUi.connected.expired") }}.
         </p>
-        <NuxtLink :to="settingsPath" class="rh-link text-sm">
+        <NuxtLink v-if="canConnect" :to="settingsPath" class="rh-link text-sm">
           {{ t("analyticsUi.connected.reconnect") }}
         </NuxtLink>
       </div>

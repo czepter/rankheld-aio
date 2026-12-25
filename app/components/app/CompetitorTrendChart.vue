@@ -13,9 +13,9 @@ import {
 } from "~/utils/rh-chart";
 type SeriesPoint = {
   date: string;
-  visibility: number;
+  visibility: number | null;
   avgPosition: number | null;
-  coverage: number;
+  coverage: number | null;
 };
 
 type Series = { domain: string; own: boolean; points: SeriesPoint[] };
@@ -194,6 +194,11 @@ const drawOrder = computed(() =>
 );
 
 const hasData = computed(() => lines.value.some((line) => line.hasPoints));
+/* Measured days that are all gaps: the own position was unknown on each of
+   them, which is "unknown", not "no measurement" (RANKH-138, RANKH-144). */
+const onlyGaps = computed(() =>
+  props.series.some((series) => series.points.length > 0),
+);
 
 // A single-point series draws no polyline at all (a line needs two points),
 // so without an explicit marker a domain with exactly one measurement is
@@ -234,7 +239,11 @@ const formatDelta = formatTrendChange;
 <template>
   <div class="min-w-0">
     <p v-if="!hasData" class="text-sm text-fg-2">
-      {{ $t("serp.competitors.chart.noMeasurements") }}
+      {{
+        onlyGaps
+          ? $t("serp.keywordsPage.rank.unknown")
+          : $t("serp.competitors.chart.noMeasurements")
+      }}
     </p>
     <div v-else class="flex flex-col gap-4 lg:flex-row lg:gap-5">
       <div ref="frame" class="w-full min-w-0 flex-1">

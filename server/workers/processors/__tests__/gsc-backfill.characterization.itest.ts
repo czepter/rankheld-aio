@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
-import { UnrecoverableError } from "bullmq";
+import { DelayedError, UnrecoverableError } from "bullmq";
 import { eq } from "drizzle-orm";
 
 import { db } from "#server/db";
@@ -118,7 +118,10 @@ const { GscClientError } = await import("../../lib/gsc-client");
 
 type MockJob = {
   data: { projectGscPropertyId: number; level: string; projectId: number };
+  token: string;
   updateProgress: (progress: number) => Promise<void>;
+  updateData: (data: MockJob["data"]) => Promise<void>;
+  moveToDelayed: (timestamp: number, token?: string) => Promise<void>;
 };
 
 function makeJob(overrides: Partial<MockJob["data"]>): MockJob {
@@ -129,7 +132,10 @@ function makeJob(overrides: Partial<MockJob["data"]>): MockJob {
       projectId: 0,
       ...overrides,
     },
+    token: "test-token",
     updateProgress: vi.fn(async () => undefined),
+    updateData: vi.fn(async () => undefined),
+    moveToDelayed: vi.fn(async () => undefined),
   };
 }
 
@@ -452,7 +458,9 @@ describeIntegration("processGscBackfill", () => {
     );
   }, 30_000);
 
-  it("on a RATE_LIMIT GscClientError: persists a failed job + error event, then rethrows a wrapped Error so BullMQ retries", async () => {
+  // RE-RECORDED: a rate limit used to fail the row, store an error event and
+  // spend a BullMQ attempt. The job is now deferred and waits for the quota.
+  it("on a RATE_LIMIT GscClientError: defers the job by 15 minutes, keeps the row queued and stores no error event", async () => {
     await seedQueuedJob("daily");
     gscQueryMock.mockRejectedValueOnce(
       new GscClientError("quota exhausted", "RATE_LIMIT"),
@@ -463,8 +471,12 @@ describeIntegration("processGscBackfill", () => {
       projectId,
     });
 
-    await expect(processGscBackfill(job as never)).rejects.toThrow(
-      "RATE_LIMIT: quota exhausted",
+    await expect(processGscBackfill(job as never)).rejects.toBeInstanceOf(
+      DelayedError,
+    );
+    expect(job.moveToDelayed).toHaveBeenCalledWith(
+      FIXED_NOW.getTime() + 15 * 60_000,
+      "test-token",
     );
 
     const jobRows = await db
@@ -473,7 +485,7 @@ describeIntegration("processGscBackfill", () => {
       .where(eq(syncJobs.projectGscPropertyId, propertyId));
     expect(jobRows[0]).toEqual(
       expect.objectContaining({
-        status: "failed",
+        status: "queued",
         errorMessage: "quota exhausted",
       }),
     );
@@ -481,10 +493,7 @@ describeIntegration("processGscBackfill", () => {
       .select()
       .from(syncEvents)
       .where(eq(syncEvents.projectId, projectId));
-    const errorEvent = events.find((e) => e.type === "error");
-    expect(errorEvent!.detail).toContain(
-      "GSC rate limit exceeded: quota exhausted. Backfill paused.",
-    );
+    expect(events.filter((e) => e.type === "error")).toEqual([]);
   });
 
   it("on an AUTH_ERROR GscClientError: notifies once, persists a failed job + error event, and throws UnrecoverableError so BullMQ dead-letters instead of retrying", async () => {

@@ -49,7 +49,7 @@ import type { ResearchSearchSummary } from "~~/shared/types/research-history";
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "Wettbewerber finden",
+  title: "research.competitors.title",
 });
 
 type Request = {
@@ -514,6 +514,15 @@ const asOf = computed(() => {
 const limitReached = computed(
   () => searching.blocked && searching.blocked.kind !== "ownOrders",
 );
+const limitNotice = computed(() =>
+  searching.blocked?.kind === "accountMonth"
+    ? accountLimitText(searching.blocked, t, locale.value)
+    : {
+        title: t("research.shared.limit.title"),
+        text: t("research.shared.limit.text"),
+        help: false,
+      },
+);
 const submitLabel = computed(() =>
   preview.value === "free"
     ? t("research.shared.openCached")
@@ -720,9 +729,10 @@ const TEXT_LINK =
       <ResearchNotice
         v-if="limitReached"
         tone="bad"
-        :title="t('research.shared.limit.title')"
-        :text="t('research.shared.limit.text')"
+        :title="limitNotice.title"
+        :text="limitNotice.text"
       >
+        <AppAiVisibilityLimitHelp v-if="limitNotice.help" />
         <NuxtLink :to="link('/settings/costs')" :class="TEXT_LINK">
           {{ t("research.shared.limit.action") }}
         </NuxtLink>

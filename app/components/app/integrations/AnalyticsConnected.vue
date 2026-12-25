@@ -7,6 +7,7 @@ import type {
 } from "~/utils/analytics-types";
 import {
   analyticsErrorText,
+  apiError,
   backfillProgress,
   daysBetween,
   formatCount,
@@ -15,6 +16,7 @@ import {
   formatRate,
   formatWhen,
 } from "~/utils/analytics-ui";
+import { withOAuthLocale } from "~~/shared/utils/oauth-locale";
 
 /** A connected source: its connection, the fetches and what matched no page. */
 const props = defineProps<{ projectId: string; status: AnalyticsStatus }>();
@@ -29,6 +31,8 @@ const base = `/api/projects/${encodeURIComponent(props.projectId)}`;
 
 const property = computed(() => props.status.property!);
 const provider = computed(() => props.status.provider!);
+/* Off: the data and disconnecting stay, everything that connects goes. */
+const canConnect = computed(() => props.status.access.canConnect);
 const source = computed(() => props.status.providerName ?? "");
 const google = computed(() => provider.value === "google");
 const usesKey = computed(() => provider.value !== "matomo");
@@ -168,7 +172,7 @@ const token = ref("");
 const pending = ref(false);
 const actionError = ref("");
 const tokenShown = computed(
-  () => !google.value && (tokenOpen.value || reauth.value),
+  () => canConnect.value && !google.value && (tokenOpen.value || reauth.value),
 );
 
 async function act(run: () => Promise<unknown>) {
@@ -180,11 +184,16 @@ async function act(run: () => Promise<unknown>) {
     token.value = "";
     emit("refresh");
   } catch (error) {
-    actionError.value = analyticsErrorText(t, locale.value, error, {
-      source: source.value,
-      provider: provider.value,
-      site: property.value.siteName,
-    });
+    /* Without the right to connect, no words that ask for another token or
+       website. */
+    actionError.value =
+      !canConnect.value && apiError(error).code === "analytics_reauth_required"
+        ? t("analyticsUi.connected.expired")
+        : analyticsErrorText(t, locale.value, error, {
+            source: source.value,
+            provider: provider.value,
+            site: canConnect.value ? property.value.siteName : undefined,
+          });
   } finally {
     pending.value = false;
   }
@@ -214,9 +223,11 @@ const fetchAgain = () =>
     }),
   );
 
-const oauthHref = computed(
-  () =>
+const oauthHref = computed(() =>
+  withOAuthLocale(
     `/api/analytics/oauth-start?projectCuid=${encodeURIComponent(props.projectId)}`,
+    locale.value,
+  ),
 );
 
 /* A running backfill is read again until it ends. It plans the next read
@@ -340,11 +351,15 @@ onMounted(() => {
       </div>
       <AppCapabilityGate
         capability="google.connect"
-        :label="t('analyticsUi.connected.changeSource')"
+        :label="
+          canConnect
+            ? t('analyticsUi.connected.changeSource')
+            : t('analyticsUi.connected.disconnect')
+        "
       >
         <div class="flex flex-wrap items-center gap-2">
           <Button
-            v-if="!google && !reauth"
+            v-if="canConnect && !google && !reauth"
             variant="outline"
             size="sm"
             @click="tokenOpen = !tokenOpen"
@@ -355,14 +370,24 @@ onMounted(() => {
                 : t("analyticsUi.connected.replaceToken")
             }}
           </Button>
-          <Button variant="outline" size="sm" @click="dialog = 'site'">
+          <Button
+            v-if="canConnect"
+            variant="outline"
+            size="sm"
+            @click="dialog = 'site'"
+          >
             {{
               google
                 ? t("analyticsUi.connected.changeProperty")
                 : t("analyticsUi.connected.changeWebsite")
             }}
           </Button>
-          <Button variant="ghost" size="sm" @click="dialog = 'source'">
+          <Button
+            v-if="canConnect"
+            variant="ghost"
+            size="sm"
+            @click="dialog = 'source'"
+          >
             {{ t("analyticsUi.connected.changeSource") }}
           </Button>
           <Button
@@ -403,7 +428,7 @@ onMounted(() => {
           }}
         </RhChip>
         <AppCapabilityGate
-          v-if="google"
+          v-if="google && canConnect"
           capability="google.connect"
           :label="t('analyticsUi.connected.reconnect')"
         >
@@ -412,7 +437,7 @@ onMounted(() => {
           </Button>
         </AppCapabilityGate>
       </div>
-      <p v-if="!google" class="mt-1 text-sm text-fg-2">
+      <p v-if="!google && canConnect" class="mt-1 text-sm text-fg-2">
         {{
           t(
             usesKey
@@ -695,6 +720,7 @@ onMounted(() => {
       :mode="dialog ?? 'disconnect'"
       :source="source"
       :google="google"
+      :can-connect="canConnect"
       :days="days"
       @update:open="(open: boolean) => open || (dialog = null)"
       @done="disconnected"

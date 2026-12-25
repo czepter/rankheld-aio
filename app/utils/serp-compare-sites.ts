@@ -139,8 +139,18 @@ export type CompareSitesTrackSlot =
 
 function presenceMessage(
   presence: SerpPresence,
-  organicRank: number | null,
+  point: RankHistoryPoint,
 ): CompareSitesMessage {
+  const organicRank = point.exactRank;
+  /* A list that ended early cannot say the page is not ranking. */
+  if (presence === "none" && point.rankUnknown) {
+    return point.checkedDepth === null
+      ? { key: "serp.compareSites.track.presence.unknownNoDepth", params: {} }
+      : {
+          key: "serp.compareSites.track.presence.unknown",
+          params: { depth: point.checkedDepth },
+        };
+  }
   if (presence === "block") {
     return { key: "serp.compareSites.inBlock", params: {} };
   }
@@ -161,7 +171,7 @@ function toMeasuredSlot(
     measured: true,
     state: ownPosition !== null ? "own" : onPage ? "without" : "absent",
     presence,
-    presenceText: presenceMessage(presence, point.exactRank),
+    presenceText: presenceMessage(presence, point),
     placement: compareSitesPlacement(
       onPage
         ? { blockPosition: point.compareSitesBlockPosition, ownPosition }

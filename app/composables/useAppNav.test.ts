@@ -41,6 +41,10 @@ type Scenario = {
   mode?: "keys" | "real";
   /** A Bing site is connected to the project. */
   bing?: boolean;
+  /** The analytics areas are hidden from this user. */
+  noAnalytics?: boolean;
+  /** The project list says AI visibility is there for this project. */
+  aiVisibility?: boolean;
 };
 
 /**
@@ -76,6 +80,13 @@ function setup(scenario: Scenario) {
     connected: ref(!!scenario.bing),
   }));
 
+  vi.stubGlobal("useAnalyticsAccess", () => ({
+    visible: ref(!scenario.noAnalytics),
+  }));
+  vi.stubGlobal("useAiVisibilityAvailable", () => ({
+    available: ref(!!scenario.aiVisibility),
+  }));
+
   const nav = useAppNav();
   return { nav, locale, requested };
 }
@@ -94,6 +105,7 @@ const contexts: Scenario[] = [
   { path: "/project/p/annotations", project: "p", admin: true },
   { path: "/project/p/annotations", project: "p", admin: false },
   { path: "/project/p/annotations", project: "p", bing: true },
+  { path: "/project/p/annotations", project: "p", aiVisibility: true },
   { path: "/dashboard", admin: true },
   { path: "/dashboard", admin: false },
 ];
@@ -266,6 +278,42 @@ describe("useAppNav German output", () => {
     const user = setup({ path: "/account", mode: "real" }).nav;
     expect(user.adminNav.value).toBeNull();
     expect(user.inProject.value).toBe(false);
+  });
+});
+
+describe("useAppNav AI visibility entry", () => {
+  const outlineWith = (aiVisibility: boolean) =>
+    outline(
+      setup({ path: "/project/p", project: "p", mode: "real", aiVisibility })
+        .nav,
+    ).map((entry) => (Array.isArray(entry) ? entry[0] : Object.keys(entry)[0]));
+
+  it("follows SERP Tracking while the project has AI visibility", () => {
+    const entries = outlineWith(true);
+    expect(entries[entries.indexOf("SERP Tracking") + 1]).toBe(
+      "KI-Sichtbarkeit",
+    );
+  });
+
+  it("is not there while the project has no access", () => {
+    expect(outlineWith(false)).not.toContain("KI-Sichtbarkeit");
+  });
+});
+
+describe("useAppNav analytics entry", () => {
+  const links = (noAnalytics: boolean) =>
+    setup({
+      path: "/project/p",
+      project: "p",
+      mode: "real",
+      noAnalytics,
+    }).nav.projectNav.value.flatMap((entry) =>
+      entry.kind === "link" ? [entry.to] : [],
+    );
+
+  it("is there only while the areas are shown", () => {
+    expect(links(false)).toContain("/project/p/analytics");
+    expect(links(true)).not.toContain("/project/p/analytics");
   });
 });
 

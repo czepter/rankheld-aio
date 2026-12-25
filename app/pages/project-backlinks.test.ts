@@ -8,6 +8,7 @@ import * as tableComposable from "../composables/useBacklinkTable";
 import { useMoney } from "../composables/useMoney";
 import * as paidAction from "../composables/usePaidAction";
 import * as spendComposable from "../composables/useProjectSpend";
+import { accountLimitText } from "../utils/account-limit";
 import { germanT } from "../test/locale-t";
 import { loadSfc, vue as sfc } from "../test/load-sfc";
 import { click, findAll, isDisabled, mount, textOf } from "../test/mount";
@@ -285,9 +286,12 @@ async function setup(
     }),
     useLocalePath: () => (path: string) => path,
     useAuth: () => ({ isAdmin: sfc.ref(options.admin ?? true) }),
+    /* Only an admin's limit button reads it; the binding limit is unknown. */
+    useProjectSpend: () => ({ data: sfc.ref(null) }),
     useHead: () => {},
     definePageMeta: () => {},
     useMoney,
+    accountLimitText,
     $fetch,
   };
   for (const [name, value] of Object.entries(globals)) {
@@ -371,6 +375,9 @@ async function setup(
     AppPaidActionConfirm: await load(
       "app/components/app/PaidActionConfirm.vue",
     ),
+    AppAiVisibilityLimitHelp: await load(
+      "app/components/app/AiVisibilityLimitHelp.vue",
+    ),
   };
   for (const name of names) {
     components[`ResearchBacklink${name}`] = await load(
@@ -387,6 +394,7 @@ async function setup(
     Wrapper,
     () => ({}),
     (app) => {
+      app.config.globalProperties.$t = germanT as never;
       for (const [name, component] of Object.entries(components)) {
         app.component(name, component as never);
       }
@@ -582,6 +590,82 @@ describe("backlinks page", () => {
       (n) => n.props.to === "/project/p/settings/costs",
     )[0];
     expect(link && textOf(link)).toBe("Limit ansehen");
+  });
+
+  it("blocks and says why while the account budget is used up", async () => {
+    const page = await setup({
+      spend: { accountFreeUsedUp: { resumesOn: "2027-01-01" } },
+    });
+
+    expect(page.text()).toContain("Das Monatsbudget des Kontos ist verplant.");
+    expect(page.text()).toContain("wieder ab 01.01.2027.");
+    const search = findAll(page.root, (n) => n.props.type === "submit")[0]!;
+    expect(isDisabled(search)).toBe(true);
+  });
+
+  /* RANKH-133: Backlinks shows its own note, with whom to ask for a limit that
+     never ends by waiting. The archive card on the same page adds none. */
+  describe("when the account's cap stops a paid load", () => {
+    const ASK = "Nur ein Rankheld-Admin kann das Ausgabenlimit ändern.";
+    const REACHED = {
+      state: "reached",
+      scope: "account_month",
+      limitEndsOn: null,
+      accountTooSmall: false,
+    };
+    const times = (text: string, sentence: string) =>
+      text.split(sentence).length - 1;
+
+    it("a cap too low says so once, with whom to ask", async () => {
+      const page = await setup({
+        admin: false,
+        spend: { ...REACHED, accountTooSmall: true },
+      });
+
+      expect(times(page.text(), "Das Ausgabenlimit reicht nicht.")).toBe(1);
+      expect(times(page.text(), ASK)).toBe(1);
+      expect(page.text()).not.toMatch(/Pausiere|verbraucht/);
+    });
+
+    it("a used up cap that never ends says used up, then whom to ask, not to pause", async () => {
+      const page = await setup({ admin: false, spend: REACHED });
+
+      expect(
+        times(page.text(), "Das Monatsbudget des Kontos ist verbraucht."),
+      ).toBe(1);
+      expect(times(page.text(), ASK)).toBe(1);
+      expect(page.text()).not.toMatch(/Pausiere|Weiter ab/);
+    });
+
+    it("a used up cap that ends on a day names it and asks nobody", async () => {
+      const page = await setup({
+        admin: false,
+        spend: { ...REACHED, limitEndsOn: "2027-01-01" },
+      });
+
+      expect(page.text()).toContain("Weiter ab 01.01.2027.");
+      expect(page.text()).not.toContain(ASK);
+    });
+
+    it("keeps the advice to pause where it frees budget", async () => {
+      const page = await setup({
+        admin: false,
+        spend: { accountFreeUsedUp: { resumesOn: null } },
+      });
+
+      expect(page.text()).toContain("Pausiere Keywords");
+      expect(page.text()).not.toContain(ASK);
+    });
+
+    it("offers an admin the way to change the limit", async () => {
+      const page = await setup({
+        admin: true,
+        spend: { ...REACHED, accountTooSmall: true },
+      });
+
+      expect(page.text()).toContain("Ausgabenlimit ändern");
+      expect(page.text()).not.toContain(ASK);
+    });
   });
 
   it("loads a table only on a click and shows foreign text as text", async () => {

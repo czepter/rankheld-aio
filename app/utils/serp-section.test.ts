@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import type { CompetitorBoard } from "~~/server/services/serp/competitor-board";
 import type {
+  SerpComparisonDeltas,
+  SerpLatestDayBreakdown,
   SerpTrendPoint,
   TrackedKeywordDto,
 } from "~~/shared/types/serp-rankings";
@@ -9,9 +11,11 @@ import de from "../../i18n/locales/de";
 import { serpWeekOverWeek } from "./overview-serp";
 import {
   distributionBars,
+  formatVisibility,
   isoWeekNumber,
   keywordView,
   rollingVolatility,
+  serpDayKpis,
   serpExtraKpis,
   serpFeatureRows,
   serpMovers,
@@ -20,6 +24,12 @@ import {
   weeklyDistribution,
   type Translate,
 } from "./serp-section";
+import { asOfLine } from "./as-of-line";
+import {
+  SCENARIO_EXPECTED,
+  SCENARIO_KEYWORDS,
+  scenarioMovement,
+} from "~~/shared/utils/__fixtures__/rank-movement-scenario";
 
 /* The German locale, with vue-i18n's two-form plural: " | ", first for 1. */
 const t: Translate = (key, named = {}, plural) => {
@@ -33,6 +43,22 @@ const t: Translate = (key, named = {}, plural) => {
   const forms = message.split(" | ");
   const text = forms.length === 2 ? forms[plural === 1 ? 0 : 1]! : message;
   return text.replace(/\{(\w+)\}/g, (_, name: string) => String(named[name]));
+};
+
+/**
+ * A tracked keyword as the server sends it: its `movement` follows its
+ * `change` (both places known) unless the fixture names one (RANKH-148).
+ */
+const tracked = (fields: Partial<TrackedKeywordDto>) => {
+  const position = fields.position ?? null;
+  const change = fields.change ?? null;
+  return {
+    movement:
+      change && position !== null
+        ? { kind: "moved", from: position + change, to: position }
+        : null,
+    ...fields,
+  } as TrackedKeywordDto;
 };
 
 const day = (
@@ -66,6 +92,8 @@ const gap = (date: string, trackedCount: number) =>
     pagesTop3: null,
     pagesTop10: null,
     visibilityScore: null,
+    avgPosition: null,
+    unknownCount: 1,
   });
 
 describe("ISO week numbers", () => {
@@ -99,6 +127,15 @@ describe("ranking distribution per week", () => {
     expect(weeks.map((week) => week.week)).toEqual([45, 46, 47, 48, 49]);
   });
 
+  it("shows the newest complete day in the week of that day", () => {
+    const newest = weeklyDistribution([
+      day("2026-11-10", 20, { top3: 3 }),
+      day("2026-11-12", 18, { top3: 5 }),
+      gap("2026-11-13", 20),
+    ]);
+    expect(newest[0]).toMatchObject({ day: "2026-11-12", measured: 18 });
+  });
+
   it("takes the day with the most keywords, the newest of a tie", () => {
     expect(weeks[0]).toMatchObject({ day: "2026-11-04", measured: 20 });
     expect(weeks[4]).toMatchObject({ day: "2026-11-30", measured: 18 });
@@ -113,7 +150,7 @@ describe("ranking distribution per week", () => {
       expect(week.values).toBeNull();
       expect(week.day).toBeNull();
     }
-    const bars = distributionBars(t, weeks);
+    const bars = distributionBars(t, weeks, 100);
     expect(bars[2]!.text).toBe("KW 47: keine vergleichbare Messung");
     expect(bars[4]!.text).toBe(
       "KW 49, 30.11.: Platz 1–3: 3, 4–10: 5, 11–100: 4",
@@ -130,6 +167,7 @@ describe("ranking distribution per week", () => {
       distributionBars(
         t,
         weeklyDistribution([day("2025-12-23", 5), day("2026-01-06", 5)]),
+        100,
       ).map((bar) => bar.label),
     ).toEqual(["KW 52", "KW 1", "KW 2"]);
   });
@@ -154,6 +192,8 @@ const boardRow = (
   avgPosition: 8,
   coveragePct: 50,
   overlapCount: own ? null : 3,
+  rankedCount: 3,
+  keywordCount: 6,
   compareSites: { compareSitesDays: 0, measuredDays: 0 },
   ...extra,
 });
@@ -168,6 +208,8 @@ const boardOf = (
     competitorCount: domains.length,
     keywordCount: 20,
     lastMeasuredAt: dates.at(-1) ?? null,
+    asOf: null,
+    measurementDepth: 50,
   },
   series: ["own.example", ...domains].map((domain) => ({
     domain,
@@ -183,7 +225,8 @@ const boardOf = (
     ...domains.map((domain) => boardRow(domain, false)),
     boardRow("own.example", true),
   ],
-  matrix: { keywords: [], domains: [], cells: [] },
+  matrix: { keywords: [], domains: [], cells: [], unknown: [] },
+  ownOnDay: [],
   ...extra,
 });
 
@@ -235,7 +278,13 @@ describe("visibility lines", () => {
 
   it("has nothing to draw without a measurement", () => {
     const unmeasured = boardOf(["a.example"], dates, {
-      meta: { competitorCount: 1, keywordCount: 20, lastMeasuredAt: null },
+      meta: {
+        competitorCount: 1,
+        keywordCount: 20,
+        lastMeasuredAt: null,
+        asOf: null,
+        measurementDepth: 50,
+      },
     });
     for (const chart of [
       visibilityLines(unmeasured, window),
@@ -248,75 +297,190 @@ describe("visibility lines", () => {
   });
 });
 
+describe("visibility of the table", () => {
+  it("tells an unknown position from a day without a point", () => {
+    expect(formatVisibility(null, "unbekannt")).toBe("unbekannt");
+    expect(formatVisibility(undefined, "unbekannt")).toBe("—");
+    expect(formatVisibility(12.34, "unbekannt")).toBe("12,3 %");
+  });
+
+  it("keeps an unknown point apart from a missing one in the rows", () => {
+    const board = boardOf(["a.example"], ["2026-11-24", "2026-11-25"]);
+    const rival = board.series.find((line) => !line.own)!;
+    rival.points = [{ ...rival.points[0]!, visibility: null }];
+    const { rows } = visibilityLines(board, {
+      startDate: "2026-11-01",
+      endDate: "2026-11-30",
+    });
+    expect(rows).toEqual([
+      { date: "2026-11-25", values: [2, undefined] },
+      { date: "2026-11-24", values: [1, null] },
+    ]);
+  });
+});
+
+const noDeltas: SerpComparisonDeltas = {
+  rankingCountDelta: null,
+  avgPositionDelta: null,
+  visibilityScoreDelta: null,
+  latestVisibilityDelta: null,
+  latestAvgPositionDelta: null,
+  top1Delta: null,
+  top3Delta: null,
+  top10Delta: null,
+  pagesTop10Delta: null,
+};
+
+const latestDay: SerpLatestDayBreakdown = {
+  measuredOn: "2026-11-30",
+  rankBuckets: {
+    top1: 4,
+    top2to3: 1,
+    top4to10: 5,
+    top11to20: 3,
+    top21to50: 2,
+    top51to100: 1,
+    unranked: 6,
+  },
+  featureCounts: {},
+};
+
 describe("SERP KPI strip", () => {
   const trend = [
     day("2026-11-10", 40, { top1: 1, top3: 3, top10: 6, pagesTop10: 3 }),
-    day("2026-11-28", 20, { top1: 4, top3: 5, top10: 10, pagesTop10: 3 }),
-    gap("2026-11-30", 20),
+    day("2026-11-28", 20, {
+      top1: 4,
+      top3: 5,
+      top10: 10,
+      pagesTop10: 3,
+      avgPosition: 14.1,
+    }),
+    /* Incomplete: every figure stays on the day before. */
+    gap("2026-11-30", 19),
   ];
   const board = boardOf(["a.example"], ["2026-11-28"]);
+  const deltas: SerpComparisonDeltas = {
+    ...noDeltas,
+    /* The period averages are another figure and stay out of the strip. */
+    avgPositionDelta: 5,
+    latestAvgPositionDelta: -2.6,
+    top1Delta: 0,
+    top3Delta: 3,
+    top10Delta: -7,
+    pagesTop10Delta: 2,
+  };
   const strip = (input: Partial<Parameters<typeof serpStrip>[1]> = {}) =>
     serpStrip(t, {
       trendState: "ready",
       trend,
+      latestDay,
+      deltas,
       boardState: "ready",
       board,
       ...input,
     });
 
-  it("shows four counts and the board's visibility", () => {
+  it("shows keywords, visibility, position, top 3 and top 10", () => {
     expect(
-      strip().map((kpi) => [kpi.label, kpi.value, kpi.unit, kpi.change]),
+      strip().map((kpi) => [
+        kpi.label,
+        kpi.value,
+        kpi.unit,
+        kpi.change,
+        kpi.tone,
+      ]),
     ).toEqual([
-      ["Keywords Top 1", "4", undefined, "+3"],
-      ["Keywords Top 3", "5", undefined, "+2"],
-      ["Keywords Top 10", "10", undefined, "+4"],
-      ["Seiten in Top 10", "3", undefined, "±0"],
-      ["Sichtbarkeit", "23,8", "%", "+1,9 Punkte"],
-    ]);
-    expect(strip()[4]).toMatchObject({
-      tone: "better",
-      meter: 23.84,
-    });
-  });
-
-  it("divides the meters by the keywords measured that same day", () => {
-    expect(strip().map((kpi) => kpi.meter ?? null)).toEqual([
-      20,
-      25,
-      50,
-      null,
-      23.84,
+      ["Keywords", "20", undefined, null, "neutral"],
+      ["Sichtbarkeit", "23,8", "%", "+1,9 Punkte", "better"],
+      ["Ø Position", "14,1", undefined, "2,6 besser", "better"],
+      ["Top 3", "5", undefined, "+3", "better"],
+      ["Top 10", "10", undefined, "−7", "worse"],
     ]);
   });
 
-  it("draws a sparkline for pages only, keeping the gap day empty", () => {
-    const withGap = [
-      day("2026-11-10", 40, { pagesTop10: 3 }),
-      gap("2026-11-11", 40),
-      day("2026-11-12", 40, { pagesTop10: 5 }),
+  it("shows no older position when nothing ranks on the complete day", () => {
+    const unranked = [
+      trend[0]!,
+      day("2026-11-28", 20, { avgPosition: null, top3: 0, top10: 0 }),
     ];
-    const kpis = strip({ trend: withGap });
-    expect(kpis[3]!.spark).toEqual([3, null, 5]);
-    expect(kpis.filter((kpi) => kpi.spark).map((kpi) => kpi.key)).toEqual([
-      "pagesTop10",
-    ]);
+    expect(strip({ trend: unranked })[2]).toMatchObject({ value: "—" });
   });
 
-  it("gives visibility no change without a comparison", () => {
+  it("calls the visibility unknown without a complete day", () => {
+    const incomplete = boardOf([], ["2026-11-28"]);
+    incomplete.ranking = [
+      boardRow("own.example", true, {
+        visibility: null,
+        visibilityDelta: null,
+      }),
+    ];
+    const kpi = strip({ board: incomplete })[1]!;
+    expect(kpi).toMatchObject({ value: "unbekannt", change: null });
+    expect(kpi.note).toBeUndefined();
+    expect(kpi.unit).toBeUndefined();
+    expect(kpi.meter).toBeUndefined();
+  });
+
+  it("calls a higher position worse", () => {
+    expect(
+      strip({ deltas: { ...deltas, latestAvgPositionDelta: 1.2 } })[2],
+    ).toMatchObject({ change: "1,2 schlechter", tone: "worse" });
+  });
+
+  it("keeps the values and writes no change without a comparison", () => {
     const uncompared = boardOf([], ["2026-11-28"]);
     uncompared.ranking = [
       boardRow("own.example", true, { visibilityDelta: null }),
     ];
-    const kpi = strip({ board: uncompared })[4]!;
-    expect(kpi.change).toBeNull();
-    expect(kpi.note).toBeUndefined();
-    expect(kpi.value).toBe("23,8");
+    const kpis = strip({ deltas: noDeltas, board: uncompared });
+
+    expect(kpis.map((kpi) => kpi.value)).toEqual([
+      "20",
+      "23,8",
+      "14,1",
+      "5",
+      "10",
+    ]);
+    expect(kpis.map((kpi) => [kpi.change, kpi.tone])).toEqual(
+      Array(5).fill([null, "neutral"]),
+    );
+    expect(kpis.map((kpi) => kpi.note)).toEqual(Array(5).fill(undefined));
+  });
+
+  it("draws meters for the shares and a line for the position", () => {
+    const kpis = strip();
+    expect(kpis.map((kpi) => kpi.meter ?? null)).toEqual([
+      null,
+      23.84,
+      null,
+      25,
+      50,
+    ]);
+    expect(kpis[2]).toMatchObject({
+      spark: expect.arrayContaining([8, 14.1]),
+      sparkInverted: true,
+    });
+    expect(kpis.filter((kpi) => kpi.spark).map((kpi) => kpi.key)).toEqual([
+      "averagePosition",
+    ]);
+  });
+
+  it("explains the visibility behind the info button", () => {
+    expect(strip()[1]).toMatchObject({
+      info: de.serp.overview.visibilityInfo,
+      infoLabel: "Erklärung zu Sichtbarkeit",
+    });
   });
 
   it("shows no visibility of zero for a period without a measurement", () => {
     const unmeasured = boardOf([], [], {
-      meta: { competitorCount: 0, keywordCount: 5, lastMeasuredAt: null },
+      meta: {
+        competitorCount: 0,
+        keywordCount: 5,
+        lastMeasuredAt: null,
+        asOf: null,
+        measurementDepth: 50,
+      },
     });
     unmeasured.ranking = [
       boardRow("own.example", true, { visibility: 0, visibilityDelta: 0 }),
@@ -324,7 +488,7 @@ describe("SERP KPI strip", () => {
     const noOwnRow = boardOf([], ["2026-11-28"], { ranking: [] });
 
     for (const source of [unmeasured, noOwnRow]) {
-      const kpi = strip({ board: source })[4]!;
+      const kpi = strip({ board: source })[1]!;
       expect(kpi).toMatchObject({
         value: "—",
         change: null,
@@ -340,21 +504,43 @@ describe("SERP KPI strip", () => {
       ["loading", "Lädt …"],
       ["failed", "Konnte nicht geladen werden."],
     ] as const) {
-      for (const kpi of strip({
-        trendState: state,
-        trend: [],
-        boardState: state,
-        board: null,
-      })) {
+      const input = { trendState: state, boardState: state, board: null };
+      for (const kpi of [
+        ...strip(input),
+        ...serpDayKpis(t, state, trend, deltas),
+      ]) {
         expect(kpi).toMatchObject({ value: "—", change: null, note });
         expect(kpi.meter).toBeUndefined();
       }
     }
     const empty = strip({ trend: [gap("2026-11-30", 20)] });
-    expect(empty.slice(0, 4).map((kpi) => kpi.note)).toEqual(
-      Array(4).fill("Keine Daten."),
+    /* Every tracked keyword counts, as on the shared page. */
+    expect(empty[0]).toMatchObject({ value: "22", change: null });
+    expect(empty.slice(3).map((kpi) => [kpi.value, kpi.note])).toEqual(
+      Array(2).fill(["—", "Keine Daten."]),
     );
-    expect(empty[4]!.value).toBe("23,8");
+    expect(empty[1]!.value).toBe("23,8");
+  });
+
+  it("leads the second strip with top 1 and the pages in the top 10", () => {
+    const withGap = [
+      day("2026-11-10", 40, { pagesTop10: 3 }),
+      gap("2026-11-11", 40),
+      day("2026-11-12", 40, { top1: 4, pagesTop10: 5 }),
+    ];
+    const rows = serpDayKpis(t, "ready", withGap, deltas);
+
+    expect(
+      rows.map((kpi) => [kpi.label, kpi.value, kpi.change, kpi.tone]),
+    ).toEqual([
+      ["Keywords Top 1", "4", "±0", "neutral"],
+      ["Seiten in Top 10", "5", "+2", "better"],
+    ]);
+    expect(rows[0]!.meter).toBe(10);
+    expect(rows[1]!.spark).toEqual([3, null, 5]);
+    expect(
+      serpDayKpis(t, "ready", withGap, noDeltas).map((kpi) => kpi.change),
+    ).toEqual([null, null]);
   });
 
   it("picks the baseline the change was computed from", () => {
@@ -371,7 +557,7 @@ describe("SERP KPI strip", () => {
 
 describe("winners and losers", () => {
   const keyword = (id: string, extra: Partial<TrackedKeywordDto>) =>
-    ({
+    tracked({
       id,
       keyword: id,
       active: true,
@@ -381,47 +567,211 @@ describe("winners and losers", () => {
       previousPosition: 7,
       rankingUrl: "https://own.example/pfad",
       ...extra,
-    }) as TrackedKeywordDto;
+    });
 
   const { winners, losers } = serpMovers(
     t,
     [
       keyword("up8", { change: 8, position: 6, previousPosition: 14 }),
       keyword("up1", { change: 1 }),
-      keyword("up5", { change: 5, rankingUrl: null }),
+      keyword("up5", { change: 5, previousPosition: 11, rankingUrl: null }),
       keyword("up3", { change: 3 }),
       keyword("up2", { change: 2 }),
       keyword("down4", { change: -4 }),
       keyword("down9", { change: -9 }),
       keyword("same", { change: 0 }),
-      keyword("entered", { change: null, previousPosition: null }),
-      keyword("left", { change: null, position: null }),
-      keyword("no before", { change: 20, previousPosition: null }),
+      /* RANKH-148: entering and leaving a complete list of 30 are movements,
+         at least 25 and 24 places to the first place past it. */
+      keyword("entered", {
+        change: null,
+        previousPosition: null,
+        movement: { kind: "entered", to: 6, depth: 30 },
+      }),
+      keyword("left", {
+        change: null,
+        position: null,
+        rankingUrl: null,
+        movement: { kind: "left", from: 7, depth: 30 },
+      }),
+      /* Without a movement nothing is listed, whatever `change` says. */
+      keyword("no movement", { change: 20, movement: null }),
       keyword("pending", { change: 30, pending: true }),
       keyword("inactive", { change: -30, active: false }),
     ],
     "own.example",
   );
 
-  it("takes the four largest real movements on each side", () => {
-    expect(winners.map((row) => row.id)).toEqual(["up8", "up5", "up3", "up2"]);
-    expect(losers.map((row) => row.id)).toEqual(["down9", "down4"]);
+  /* Before RANKH-148 this test kept "entered" and "left" out: a movement
+     needed two places. Now they lead their lists (RANKH-148). */
+  it("takes the four largest movements on each side, leaving and entering the list included", () => {
+    expect(winners.map((row) => row.id)).toEqual([
+      "entered",
+      "up8",
+      "up5",
+      "up3",
+    ]);
+    expect(losers.map((row) => row.id)).toEqual(["left", "down9", "down4"]);
+  });
+
+  it("writes leaving and entering with the depth and a word, no made-up number", () => {
+    expect(winners[0]).toMatchObject({
+      secondary: "Position 30+ → 6 · /pfad",
+      chip: "neu",
+      tone: "ok",
+    });
+    expect(losers[0]).toMatchObject({
+      secondary: "Position 7 → 30+",
+      chip: "herausgefallen",
+      tone: "bad",
+    });
+  });
+
+  it("orders by the places at least lost: 4 → 30+ before 5 → 25 before 29 → 30+", () => {
+    const lists = serpMovers(
+      t,
+      [
+        keyword("29 out", {
+          change: null,
+          position: null,
+          movement: { kind: "left", from: 29, depth: 30 },
+        }),
+        keyword("5 to 25", { change: -20, position: 25, previousPosition: 5 }),
+        keyword("4 out", {
+          change: null,
+          position: null,
+          movement: { kind: "left", from: 4, depth: 30 },
+        }),
+      ],
+      "own.example",
+    );
+    expect(lists.losers.map((row) => row.id)).toEqual([
+      "4 out",
+      "5 to 25",
+      "29 out",
+    ]);
+  });
+
+  it("names the days of lists that only hold keywords that left or entered (RANKH-144)", () => {
+    const lists = serpMovers(
+      t,
+      [
+        keyword("out", {
+          change: null,
+          position: null,
+          measuredOn: "2026-12-24",
+          movement: { kind: "left", from: 4, depth: 30 },
+        }),
+        keyword("in", {
+          change: null,
+          previousPosition: null,
+          measuredOn: "2026-12-23",
+          movement: { kind: "entered", to: 4, depth: 30 },
+        }),
+      ],
+      "own.example",
+    );
+    expect(lists.losersAsOf).toEqual({ from: "2026-12-24", to: "2026-12-24" });
+    expect(lists.winnersAsOf).toEqual({ from: "2026-12-23", to: "2026-12-23" });
+  });
+
+  it("names per list the days of the rows it lists (RANKH-144)", () => {
+    const movers = serpMovers(
+      t,
+      [
+        keyword("up9", { change: 9, measuredOn: "2026-12-24" }),
+        keyword("up8", { change: 8, measuredOn: "2026-12-21" }),
+        keyword("up7", { change: 7, measuredOn: "2026-12-24" }),
+        keyword("up6", { change: 6, measuredOn: "2026-12-24" }),
+        /* Past the listed rows: its day is not named. */
+        keyword("up1", { change: 1, measuredOn: "2026-11-01" }),
+        keyword("down", { change: -4, measuredOn: "2026-12-23" }),
+      ],
+      "own.example",
+    );
+    expect(movers.winnersAsOf).toEqual({
+      from: "2026-12-21",
+      to: "2026-12-24",
+    });
+    expect(movers.losersAsOf).toEqual({
+      from: "2026-12-23",
+      to: "2026-12-23",
+    });
+    expect(serpMovers(t, [], "own.example").winnersAsOf).toBeNull();
+  });
+
+  it("writes one date, or the span of several", () => {
+    const format = (day: string) => day.split("-").reverse().join(".");
+    expect(asOfLine(t, null, format)).toBe("");
+    expect(asOfLine(t, { from: "2026-12-23", to: "2026-12-23" }, format)).toBe(
+      "Stand 23.12.2026",
+    );
+    expect(asOfLine(t, { from: "2026-12-21", to: "2026-12-24" }, format)).toBe(
+      "Stand 21.12.2026–24.12.2026",
+    );
   });
 
   it("prints positions, the path if there is one, and a toned chip", () => {
-    expect(winners[0]).toMatchObject({
+    expect(winners[1]).toMatchObject({
       secondary: "Position 14 → 6 · /pfad",
       chip: "+8",
       tone: "ok",
     });
-    expect(winners[1]!.secondary).toBe("Position 7 → 6");
-    expect(losers[0]).toMatchObject({ chip: "−9", tone: "bad" });
+    expect(winners[2]!.secondary).toBe("Position 11 → 6");
+    expect(losers[1]).toMatchObject({ chip: "−9", tone: "bad" });
+  });
+});
+
+describe("winners and losers of the shared scenario (RANKH-148)", () => {
+  const keywords = SCENARIO_KEYWORDS.map((entry) =>
+    tracked({
+      id: entry.keyword,
+      keyword: entry.keyword,
+      active: true,
+      pending: false,
+      position: entry.after,
+      previousPosition: entry.before,
+      change:
+        entry.before !== null && entry.after !== null
+          ? entry.before - entry.after
+          : null,
+      movement: scenarioMovement(entry),
+      measuredOn: "2026-12-24",
+      rankingUrl: null,
+    }),
+  );
+
+  it("lists what every other reader lists", () => {
+    const { winners, losers, losersAsOf } = serpMovers(
+      t,
+      keywords,
+      "own.example",
+    );
+    expect(winners.map((row) => row.id)).toEqual(SCENARIO_EXPECTED.winners);
+    expect(losers.map((row) => row.id)).toEqual(SCENARIO_EXPECTED.losers);
+    expect(losers.map((row) => [row.secondary, row.chip])).toEqual([
+      ["Position 4 → 30+", "herausgefallen"],
+      ["Position 5 → 25", "−20"],
+      ["Position 29 → 30+", "herausgefallen"],
+    ]);
+    expect(losersAsOf).toEqual({ from: "2026-12-24", to: "2026-12-24" });
+  });
+
+  it("links to keyword views that hold the same keywords", () => {
+    const view = (key: string) => {
+      const found = keywordView(key, 30)!;
+      return keywords
+        .filter(found.matches)
+        .sort(found.sort!)
+        .map((k) => k.id);
+    };
+    expect(view("losers")).toEqual(SCENARIO_EXPECTED.losers);
+    expect(view("winners")).toEqual(SCENARIO_EXPECTED.winners);
   });
 });
 
 describe("keyword list views", () => {
   const keyword = (id: string, extra: Partial<TrackedKeywordDto>) =>
-    ({
+    tracked({
       id,
       keyword: id,
       active: true,
@@ -430,7 +780,7 @@ describe("keyword list views", () => {
       position: 6,
       previousPosition: 7,
       ...extra,
-    }) as TrackedKeywordDto;
+    });
   const list = [
     keyword("p1", { position: 1 }),
     keyword("p3", { position: 3 }),
@@ -444,7 +794,7 @@ describe("keyword list views", () => {
     keyword("inactiveDown", { change: -30, active: false }),
   ];
   const ids = (key: string) =>
-    list.filter(keywordView(key)!.matches).map((k) => k.id);
+    list.filter(keywordView(key, 100)!.matches).map((k) => k.id);
 
   it("splits the ranked keywords into the three steps of the chart", () => {
     expect(ids("top3")).toEqual(["p1", "p3"]);
@@ -462,6 +812,19 @@ describe("keyword list views", () => {
     const moves = [
       keyword("slipped", { previousPosition: 10, position: 11 }),
       keyword("gone", { previousPosition: 4, position: null }),
+      keyword("cut early", {
+        previousPosition: 4,
+        position: null,
+        positionUnknown: true,
+        checkedDepth: 8,
+      }),
+      /* RANKH-139: unknown, however deep the list was checked. */
+      keyword("cut late", {
+        previousPosition: 4,
+        position: null,
+        positionUnknown: true,
+        checkedDepth: 30,
+      }),
       keyword("stayed", { previousPosition: 4, position: 10 }),
       keyword("outside", { previousPosition: 11, position: 30 }),
       keyword("new", { previousPosition: null, position: 20 }),
@@ -477,12 +840,12 @@ describe("keyword list views", () => {
       }),
     ];
     expect(
-      moves.filter(keywordView("leftTop10")!.matches).map((k) => k.id),
+      moves.filter(keywordView("leftTop10", 100)!.matches).map((k) => k.id),
     ).toEqual(["slipped", "gone"]);
   });
 
   it("counts winners and losers as the overview does, the largest first", () => {
-    const losers = keywordView("losers")!;
+    const losers = keywordView("losers", 100)!;
     expect(
       list
         .filter(losers.matches)
@@ -493,7 +856,7 @@ describe("keyword list views", () => {
   });
 
   it("knows no view for an unknown value", () => {
-    expect(keywordView("bogus")).toBeNull();
+    expect(keywordView("bogus", 100)).toBeNull();
   });
 });
 
@@ -513,14 +876,9 @@ describe("further figures", () => {
     change: key === "moved" ? "3 gestiegen, 1 gefallen" : "—",
     caption: key === "avg" ? "5 von 7" : undefined,
   }));
-  const deltas = {
-    rankingCountDelta: 0,
-    avgPositionDelta: -0.84,
-    visibilityScoreDelta: null,
-    latestVisibilityDelta: null,
-  };
+  const deltas = { ...noDeltas, rankingCountDelta: 0 };
 
-  it("keeps five figures with only the changes that exist", () => {
+  it("keeps four figures with only the changes that exist", () => {
     expect(
       serpExtraKpis(t, cards, deltas).map((kpi) => [
         kpi.key,
@@ -529,10 +887,38 @@ describe("further figures", () => {
       ]),
     ).toEqual([
       ["ranking", "±0", "neutral"],
-      ["avg", "0,8 besser", "better"],
       ["pagesTop3", null, "neutral"],
       ["volatility", null, "neutral"],
       ["moved", "3 gestiegen, 1 gefallen", "neutral"],
+    ]);
+  });
+
+  /* RANKH-147: the card counts every keyword the same; the overview's
+     "Sichtbarkeit" is weighted by search volume. The card stays off the page. */
+  it("never shows the unweighted visibility card", () => {
+    const withVisibility = [
+      ...cards,
+      { key: "visibility", label: "visibility", value: "7", metric: null },
+    ];
+    expect(
+      serpExtraKpis(t, withVisibility, deltas).map((kpi) => kpi.key),
+    ).not.toContain("visibility");
+  });
+
+  it("gives the moved keywords their own as-of line (RANKH-144)", () => {
+    const notes = serpExtraKpis(
+      t,
+      cards,
+      deltas,
+      [],
+      { current: null, previous: null },
+      "Stand 24.12.2026",
+    ).map((kpi) => [kpi.key, kpi.note]);
+    expect(notes).toEqual([
+      ["ranking", undefined],
+      ["pagesTop3", undefined],
+      ["volatility", undefined],
+      ["moved", "Stand 24.12.2026"],
     ]);
   });
 
@@ -579,14 +965,13 @@ describe("further figures", () => {
     expect(moved.spark).toBeUndefined();
     expect(rows.map((kpi) => kpi.key)).toEqual([
       "ranking",
-      "avg",
       "pagesTop3",
       "volatility",
       "moved",
     ]);
   });
 
-  it("draws ranking, position (inverted), pages and the rolling volatility", () => {
+  it("draws ranking, pages and the rolling volatility", () => {
     const trend = [
       day("2026-11-10", 10, { rankingCount: 8, avgPosition: 9.5 }),
       gap("2026-11-11", 10),
@@ -595,11 +980,6 @@ describe("further figures", () => {
     const rows = serpExtraKpis(t, cards, deltas, trend);
     const row = (key: string) => rows.find((kpi) => kpi.key === key)!;
     expect(row("ranking").spark).toEqual([8, null, 9]);
-    expect(row("avg")).toMatchObject({
-      /* The average has no gap of its own: it is a mean of the ranked ones. */
-      spark: [9.5, 8, null],
-      sparkInverted: true,
-    });
     expect(row("pagesTop3").spark).toEqual([2, null, 2]);
     expect(row("pagesTop3").sparkInverted).toBe(false);
     expect(row("volatility")).toMatchObject({
@@ -610,23 +990,24 @@ describe("further figures", () => {
   });
 
   it("writes the tiles' decimals with a comma and leaves the rest", () => {
-    const values = ["12", "18.8", "—", "7", "9"];
+    const values = ["12", "18.8", "—", "7"];
     const rows = serpExtraKpis(
       t,
-      cards.slice(1).map((card, n) => ({ ...card, value: values[n]! })),
+      ["ranking", "pagesTop3", "volatility", "moved"].map((key, n) => ({
+        ...cards.find((card) => card.key === key)!,
+        value: values[n]!,
+      })),
       deltas,
     );
-    expect(rows.map((row) => row.value)).toEqual(["12", "18,8", "—", "7", "9"]);
+    expect(rows.map((row) => row.value)).toEqual(["12", "18,8", "—", "7"]);
   });
 
   it("invents no change and prints no dash for a missing one", () => {
     const rows = serpExtraKpis(t, cards, {
       ...deltas,
       rankingCountDelta: null,
-      avgPositionDelta: null,
     });
     expect(rows.map((row) => row.change)).toEqual([
-      null,
       null,
       null,
       null,

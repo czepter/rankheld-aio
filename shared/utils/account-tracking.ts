@@ -3,6 +3,7 @@ import {
   isSerpFetchFrequency,
   type SerpFetchFrequency,
 } from "./serp-fetch-frequency";
+import type { MeasurementQuota } from "./measurement-quota";
 import type { ProjectCostForecast, UsdRange } from "./serp-cost-estimate";
 
 /**
@@ -40,7 +41,10 @@ export type AccountProjectCost = {
   keywords: number;
   /** Every USD figure here is `null` while amounts are hidden from owners. */
   total: UsdRange | null;
-  forecast: Omit<ProjectCostForecast, "serp" | "volumeUsd" | "total"> & {
+  forecast: Omit<
+    ProjectCostForecast,
+    "serp" | "volumeUsd" | "total" | "quota"
+  > & {
     serp: UsdRange | null;
     volumeUsd: number | null;
     total: UsdRange | null;
@@ -54,14 +58,48 @@ export type AccountProjectCost = {
     /** `null`: no limit, or amounts hidden. */
     limitUsd: number | null;
     limitSource: "own" | "default" | "none";
+    /**
+     * Which limit leaves less room for requests that are not planned rankings:
+     * the project's or the account's cap. `null` without either.
+     */
+    freeLimit: "project" | "account" | null;
     /** Spent share of the limit in percent; `null` without a limit. */
     limitUsedPercent: number | null;
     reached: boolean;
     /** The limit that is reached, the project's own first. */
     reachedScope: SpendScope | null;
+    /** The reached account cap is too small for any task and nothing was used. */
+    accountTooSmall: boolean;
     /** When a reached limit ends by waiting, `YYYY-MM-DD`. */
     endsOn: string | null;
   };
+};
+
+/**
+ * Why the owner's cap stops new orders, and from which UTC day it runs again
+ * (null: waiting does not help). Decided once on the server; the cost page's
+ * header and its notice both read it, so they name the same reason and date.
+ * `tooSmall`: the cap is below the cheapest task, nothing was spent.
+ * `usedUp`: spending reached the cap. `planned`: the planned rankings fill the
+ * rest of it, they go on and pausing keywords frees budget.
+ */
+export type AccountCapReason = {
+  kind: "tooSmall" | "usedUp" | "planned";
+  resumesOn: string | null;
+};
+
+/**
+ * This month against the account's cap. The cap and the spend are always
+ * shown to the owner; planned and free are null while amounts are hidden.
+ */
+export type AccountSpendState = {
+  limitUsd: number;
+  spentUsd: number;
+  /** Expected cost of the planned rankings still to come this month. */
+  plannedUsd: number | null;
+  freeUsd: number | null;
+  /** Null while the cap still takes the smallest task. */
+  reason: AccountCapReason | null;
 };
 
 /** Response of `GET /api/account/tracking-costs`. */
@@ -76,6 +114,10 @@ export type AccountCostOverview = {
   keywords: number;
   /** `budgetUsd` is set and the typical total is above it. */
   overBudget: boolean;
+  /** The signed-in user's weekly measurement quota; `null` = unlimited. */
+  quota: MeasurementQuota | null;
+  /** The signed-in user's monthly spend cap; `null` = unlimited. */
+  accountSpend: AccountSpendState | null;
   /**
    * Sorted by `total.typicalUsd`, highest first; by `monthlyUnits` while
    * amounts are hidden.

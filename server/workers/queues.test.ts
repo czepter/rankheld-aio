@@ -9,10 +9,19 @@ let capturedProcessor:
   | null = null;
 
 const recordWorkerTaskEventMock = vi.fn(async () => true);
+const captureErrorMock = vi.hoisted(() => vi.fn());
+const isJobTargetDeletedMock = vi.hoisted(() => vi.fn(async () => false));
+
+vi.mock("#server/services/observability/job-target", () => ({
+  isJobTargetDeleted: isJobTargetDeletedMock,
+}));
+
+vi.mock("#server/infra/sentry", () => ({ captureError: captureErrorMock }));
 
 const constructedQueues: { name: string; opts: unknown }[] = [];
 
 vi.mock("bullmq", () => ({
+  DelayedError: class DelayedError extends Error {},
   Queue: class {
     name: string;
 
@@ -81,7 +90,7 @@ describe("queue job option policy", () => {
     const { queueJobOptions } = await import("./queues");
     const entries = Object.entries(queueJobOptions);
 
-    expect(entries.length).toBe(37);
+    expect(entries.length).toBe(40);
 
     for (const [key, options] of entries) {
       assertBounded(`${key}.removeOnFail`, options.removeOnFail);
@@ -117,7 +126,7 @@ describe("queue job option policy", () => {
     // Touching the Proxy is what builds the queues (they are lazy).
     void queues.gscBackfill;
 
-    expect(constructedQueues).toHaveLength(37);
+    expect(constructedQueues).toHaveLength(40);
     expect(
       constructedQueues.find((queue) => queue.name === "gsc-backfill")?.opts,
     ).toMatchObject({ defaultJobOptions: queueJobOptions.gscBackfill });
@@ -205,6 +214,55 @@ describe("worker queue audit instrumentation", () => {
         projectGscPropertyId: 2,
         status: "failure",
         errorMessage: "network failed",
+      }),
+    );
+  });
+
+  it("skips a failed job whose target row was deleted, without a retry", async () => {
+    captureErrorMock.mockClear();
+    isJobTargetDeletedMock.mockResolvedValueOnce(true);
+    const { createWorker } = await import("#server/workers/queues");
+    createWorker("t2-derive", async () => {
+      throw new Error("Project 5 not found");
+    });
+
+    await expect(
+      capturedProcessor!({ id: "job-gone", data: { projectId: 5 } }),
+    ).resolves.toEqual({ skipped: "target_deleted" });
+
+    expect(captureErrorMock).not.toHaveBeenCalled();
+    expect(recordWorkerTaskEventMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        eventType: "completed",
+        projectId: null,
+        summary: { skipped: "target_deleted" },
+      }),
+    );
+  });
+
+  it("records a deferred job as neither failed nor reported, and rethrows", async () => {
+    const { createWorker } = await import("./queues");
+    const { DelayedError } = await import("bullmq");
+    const { recordWorkerFailure } = await import("#server/utils/metrics");
+    const processor = vi.fn(async () => {
+      throw new DelayedError();
+    });
+    vi.mocked(recordWorkerFailure).mockClear();
+    captureErrorMock.mockClear();
+
+    createWorker("gsc-backfill", processor, 1);
+
+    await expect(
+      capturedProcessor?.({ id: "deferred-1", data: {} }),
+    ).rejects.toBeInstanceOf(DelayedError);
+
+    expect(recordWorkerFailure).not.toHaveBeenCalled();
+    expect(captureErrorMock).not.toHaveBeenCalled();
+    expect(recordWorkerTaskEventMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        eventType: "completed",
+        status: "success",
+        summary: { deferred: true },
       }),
     );
   });

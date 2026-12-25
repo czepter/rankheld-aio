@@ -7,6 +7,7 @@ import {
 } from "#server/services/cwv/p75-series";
 import { buildOnpageDailySnapshot } from "#server/services/pages/onpage-rollup";
 import { requireProjectAccess } from "#server/services/projects/access";
+import type { Actor } from "#server/services/context";
 import { withDbRetry } from "#server/utils/db-retry";
 import { addDaysIso, subtractDaysIso } from "#server/utils/date-window";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
@@ -139,12 +140,12 @@ const DELTA_PRECISION: Partial<Record<keyof OnpageTrendSummary, number>> = {
  * nobody measured.
  */
 export async function getProjectOnpageTrend(
-  userId: string,
+  actor: Actor,
   projectCuid: string,
   filters: ProjectPerformanceRequestFilters,
 ): Promise<OnpageTrendResult> {
   const project = await requireProjectAccess(
-    userId,
+    actor,
     projectCuid,
     "project.read",
   );

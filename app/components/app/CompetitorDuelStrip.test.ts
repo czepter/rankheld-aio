@@ -25,9 +25,9 @@ describe("CompetitorDuelStrip", () => {
   });
 
   it("shows the head-to-head tally", () => {
-    expect(source).toContain("duel.headToHead.ownWins");
-    expect(source).toContain("duel.headToHead.rivalWins");
-    expect(source).toContain("duel.headToHead.ties");
+    expect(source).toContain("headToHead?.ownWins");
+    expect(source).toContain("headToHead?.rivalWins");
+    expect(source).toContain("headToHead.ties");
   });
 
   it("uses i18n for all copy", () => {

@@ -154,6 +154,13 @@ async function runPageStatusChecks() {
       </CardContent>
     </Card>
 
+    <AdminSettingSwitch
+      setting-key="analytics.connectForEveryone"
+      :label="$t('admin.settings.analyticsForEveryone')"
+    />
+
+    <AdminAiVisibilitySettings />
+
     <AdminSpendSettings />
   </div>
 </template>

@@ -141,6 +141,8 @@ function buildSerpPayload(overrides: { tag?: string } = {}) {
         id: "task-123",
         tag: overrides.tag ?? "run-abc:42",
         cost: 0.006,
+        // one page asked for, so the one result below is a complete list
+        data: { depth: 10 },
         result: [
           {
             keyword: "seo tool",
@@ -568,6 +570,32 @@ describe("importSerpResult measurement diagnostics", () => {
         }),
       }),
     );
+  });
+
+  // RANKH-115: a list that ends early is stored with the depth it reached and
+  // costs nothing more: no retry, no miss recheck.
+  it("stores a short list with its delivered depth and buys no further query", async () => {
+    const { importSerpResult } = await import("../import");
+    mocks.shouldRecheckMiss.mockResolvedValue(true);
+    const ranks = Array.from({ length: 30 }, (_, i) => i + 1);
+
+    await importSerpResult(payloadWith(ranks, 50), "{}");
+
+    expect(mocks.recordMeasuredResult).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ranking: expect.objectContaining({ serpKeywordId: 42 }),
+        measurement: expect.objectContaining({
+          status: "partial",
+          depthRequested: 50,
+          depthFetched: 30,
+          failedPages: [],
+          retryCount: 0,
+        }),
+      }),
+    );
+    expect(mocks.planRetry).not.toHaveBeenCalled();
+    expect(mocks.shouldRecheckMiss).not.toHaveBeenCalled();
+    mocks.shouldRecheckMiss.mockResolvedValue(false);
   });
 
   it("marks the measurement when the poisoned-SERP check restored it from the web", async () => {

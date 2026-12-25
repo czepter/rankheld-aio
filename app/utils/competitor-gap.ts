@@ -7,9 +7,10 @@ import {
 type DuelRow = {
   own: { position: number | null };
   rival: { position: number | null };
+  ownUnknown?: boolean;
+  rivalUnknown?: boolean;
 };
 
-const TOP_TEN = 10;
 /* A bar this short is still visible. */
 const MIN_WIDTH = 6;
 
@@ -47,6 +48,9 @@ export type GapBar = {
  * scale, so the bar fills its half.
  */
 export function gapBar(row: DuelRow, maxDistance: number): GapBar {
+  if (row.ownUnknown || row.rivalUnknown) {
+    return { state: "unknown", side: null, width: 0, places: null };
+  }
   const state = classifyCompetitorCell(row.own.position, row.rival.position);
   const places =
     row.own.position !== null && row.rival.position !== null
@@ -64,15 +68,5 @@ export function gapBar(row: DuelRow, maxDistance: number): GapBar {
     side: state === "behind" ? "left" : "right",
     width: Math.max(MIN_WIDTH, share),
     places,
-  };
-}
-
-/** How many keywords each side holds in the top 10. */
-export function countTop10(rows: readonly DuelRow[]) {
-  const within = (position: number | null) =>
-    position !== null && position <= TOP_TEN;
-  return {
-    own: rows.filter((row) => within(row.own.position)).length,
-    rival: rows.filter((row) => within(row.rival.position)).length,
   };
 }

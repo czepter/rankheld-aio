@@ -1,3 +1,4 @@
+import { instanceSerpDepth } from "#server/infra/serp-depth";
 import {
   isSerpKeywordDevice,
   type SerpKeywordDevice,
@@ -57,13 +58,14 @@ export function resolveUnitInput(opts?: {
 }
 
 /**
- * Depth (organic positions) requested per SERP task. 20 is enough for own-rank
- * tracking; 100 raises the per-SERP cost roughly tenfold. Environment-driven so
+ * The instance depth (organic positions) per SERP task. An account's own value
+ * (RANKH-106) comes first: resolve the depth that applies with
+ * `effectiveSerpDepth` (server/services/serp/depth.ts), never with this alone.
+ * 20 is enough for own-rank tracking; 100 raises the per-SERP cost roughly tenfold. Environment-driven so
  * it can be raised without a deploy — and recorded per measurement
  * (`serp_measurements.depth_requested`) so a change is visible afterwards.
  */
-export const DEFAULT_SERP_DEPTH =
-  Number(process.env.DATAFORSEO_SERP_DEPTH) || 20;
+export const DEFAULT_SERP_DEPTH = instanceSerpDepth();
 
 /** Task-level retries for a partial/failed/empty measurement (spec: 2). */
 export const SERP_MEASUREMENT_MAX_RETRIES = (() => {

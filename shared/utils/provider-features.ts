@@ -50,6 +50,8 @@ export const PROVIDER_FEATURES = {
   backlink_archive: { ttlSeconds: 0, scheduled: true },
   /** The domain watch (RANKH-88): a cron reads the own domain; always asks anew. */
   domain_watch: { ttlSeconds: 0, scheduled: true },
+  /** AI visibility (RANKH-110): weekly queued answers of AI engines. */
+  ai_visibility: { ttlSeconds: 0, scheduled: true },
 } as const satisfies Record<string, ProviderFeatureDefinition>;
 
 export type ProviderFeatureKey = keyof typeof PROVIDER_FEATURES;

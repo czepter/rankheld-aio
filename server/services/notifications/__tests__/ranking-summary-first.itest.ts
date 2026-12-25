@@ -91,6 +91,7 @@ async function seed(withCandidate: boolean) {
       rootUrl: projects.rootUrl,
       ownerEmail: users.email,
       mailsEnabled: projects.mailsEnabled,
+      weeklyReportEnabled: projects.weeklyReportEnabled,
       ownerName: users.name,
       ownerLocale: users.locale,
     })
@@ -135,6 +136,23 @@ describeIntegration("weekly summary: first this week", () => {
     });
   });
 
+  it("links to Maßnahmen in the mail's language (RANKH-149)", async () => {
+    await withCleanDb(async () => {
+      const { context } = await seed(true);
+
+      const de = await sentProps({ ...context, ownerLocale: "de" });
+      const en = await sentProps({ ...context, ownerLocale: "en" });
+
+      const path = `/project/${context.projectCuid}/recommendations`;
+      expect(de.props?.firstThisWeek?.link).toBe(
+        `https://aio.example.com${path}`,
+      );
+      expect(en.props?.firstThisWeek?.link).toBe(
+        `https://aio.example.com/en${path}`,
+      );
+    });
+  });
+
   it("leaves the section out when Maßnahmen has nothing", async () => {
     await withCleanDb(async () => {
       const { context } = await seed(false);
@@ -144,7 +162,7 @@ describeIntegration("weekly summary: first this week", () => {
       expect(result).toEqual({ status: "sent" });
       expect(props?.firstThisWeek).toBeNull();
       await expect(
-        loadFirstThisWeek(context, "https://aio.example.com"),
+        loadFirstThisWeek(context, "https://aio.example.com", "de"),
       ).resolves.toBeNull();
     });
   });

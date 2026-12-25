@@ -3,7 +3,11 @@ import type { RecommendationsResponse } from "~~/shared/types/recommendations";
 import { sectionState } from "~/utils/section-state";
 import { formatDayMonthTime, formatDayMonth } from "~/utils/recommendations";
 
-definePageMeta({ middleware: "auth", layout: "app", title: "Maßnahmen" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "nav.dashboard.recommendations",
+});
 
 const route = useRoute();
 const localePath = useLocalePath();
@@ -25,7 +29,10 @@ const { data, error, status, refresh } = await useAsyncData(
 );
 
 if (error.value?.statusCode === 404) {
-  throw createError({ statusCode: 404, message: "Project not found" });
+  throw createError({
+    statusCode: 404,
+    message: t("overview.projectNotFound"),
+  });
 }
 
 useHead({ title: () => t("recommendations.title") });

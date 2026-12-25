@@ -17,6 +17,8 @@ export async function lockInstance(): Promise<void> {
 
 export type NewReservation = {
   projectId: number | null;
+  /** The account the money counts against; null for work without a project. */
+  ownerId: string | null;
   userId: string | null;
   feature: string;
   class: "scheduled" | "adhoc";
@@ -151,9 +153,12 @@ export async function readCommittedSnapshot(
   projectIds: number[],
   period: { monthStart: string; day: string },
   now: Date,
+  ownerIds: readonly string[] = [],
 ): Promise<{
   /** Charged this month plus open reservations, per project. */
   projectMonth: Map<number, number>;
+  /** Charged this month plus open reservations, per owning account. */
+  accountMonth: Map<string, number>;
   /** Actual provider cost of the day plus open worst-case provider cost. */
   instanceDay: number;
   instanceMonth: number;
@@ -165,9 +170,17 @@ export async function readCommittedSnapshot(
           projectIds.map((id) => sql`${id}`),
           sql`, `,
         );
+  const owners =
+    ownerIds.length === 0
+      ? sql`null`
+      : sql.join(
+          ownerIds.map((id) => sql`${id}`),
+          sql`, `,
+        );
   const nowText = now.toISOString();
   const rows = await db.execute<{
     projects: { project_id: number; usd: string }[];
+    accounts: { owner_id: string; usd: string }[];
     actual_day: string;
     actual_month: string;
     reserved_actual: string;
@@ -193,6 +206,26 @@ export async function readCommittedSnapshot(
           group by project_id
         ) p
       ), '[]'::json) as projects,
+      coalesce((
+        select json_agg(json_build_object('owner_id', a.owner_id, 'usd', a.usd))
+        from (
+          select owner_id, sum(usd) as usd
+          from (
+            select user_id as owner_id, charged_usd as usd
+              from account_spend_daily
+             where user_id in (${owners})
+               and day >= ${period.monthStart}::date
+               and day <= ${period.day}::date
+            union all
+            select owner_id, reserved_usd as usd
+              from spend_reservations
+             where state = 'open'
+               and expires_at > ${nowText}::timestamptz
+               and owner_id in (${owners})
+          ) y
+          group by owner_id
+        ) a
+      ), '[]'::json) as accounts,
       (select coalesce(sum(cost_usd), 0) from provider_actual_daily
         where day = ${period.day}::date) as actual_day,
       (select coalesce(sum(cost_usd), 0) from provider_actual_daily
@@ -210,6 +243,9 @@ export async function readCommittedSnapshot(
         entry.project_id,
         Number(entry.usd),
       ]),
+    ),
+    accountMonth: new Map(
+      (row?.accounts ?? []).map((entry) => [entry.owner_id, Number(entry.usd)]),
     ),
     instanceDay: Number(row?.actual_day ?? 0) + reservedActual,
     instanceMonth: Number(row?.actual_month ?? 0) + reservedActual,

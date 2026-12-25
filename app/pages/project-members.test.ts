@@ -8,6 +8,7 @@ import {
   PROJECTS_DATA_KEY,
   useProjectList,
 } from "../composables/useProjectData";
+import * as memberActions from "../composables/useMemberActions";
 import { germanT } from "../test/locale-t";
 import { loadSfc, vue as sfcVue } from "../test/load-sfc";
 import {
@@ -21,6 +22,8 @@ import {
 } from "../test/mount";
 import { apiError } from "../utils/analytics-ui";
 import * as memberUtils from "../utils/members";
+import * as quotaError from "../utils/quota-error";
+import * as teamUtils from "../utils/teams";
 import type { ProjectRole } from "../../shared/utils/project-capabilities";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -42,6 +45,8 @@ const member = (role: ProjectRole, name: string, self = false) => ({
   role,
   joinedAt: null,
   isSelf: self,
+  directRole: role === "owner" ? null : role,
+  viaTeam: false,
 });
 
 function membersFor(me: ProjectRole) {
@@ -106,6 +111,7 @@ const STUBS: Record<string, unknown> = {
           "aria-checked": String(props.modelValue),
           "aria-label": attrs["aria-label"],
           disabled: props.disabled,
+          "aria-disabled": attrs["aria-disabled"],
           onClick: () => emit("update:modelValue", !props.modelValue),
         }),
   }),
@@ -151,6 +157,8 @@ async function mountMembers(
     call.url === `${BASE}/mails` ? { enabled: true } : {},
   /** The status the member list is refused with. */
   membersStatus?: number,
+  /** What the member list holds instead of the usual three. */
+  memberList?: () => unknown,
 ) {
   const calls: Call[] = [];
   const $fetch = vi.fn(
@@ -164,7 +172,7 @@ async function mountMembers(
       calls.push(call);
       if (call.method === "GET") {
         if (url === `${BASE}/members`) {
-          if (!membersStatus) return membersFor(role!);
+          if (!membersStatus) return memberList?.() ?? membersFor(role!);
           throw Object.assign(new Error("refused"), {
             statusCode: membersStatus,
           });
@@ -240,14 +248,25 @@ async function mountMembers(
     "useRoute",
     "useAsyncData",
     "useRequestHeaders",
+    "useI18n",
+    "useNuxtApp",
   ] as const) {
     vi.stubGlobal(name, globals[name]);
   }
   vi.stubGlobal("$fetch", $fetch);
+  /* The page puts the focus back after a request; tests that care stub their
+     own. */
+  if (!("document" in globalThis)) {
+    vi.stubGlobal("document", { querySelector: () => null });
+    vi.stubGlobal("CSS", { escape: (value: string) => value });
+  }
 
   const shared = {
     "~/utils/analytics-ui": { apiError },
+    "~/utils/quota-error": quotaError,
     "~/utils/members": memberUtils,
+    "~/utils/teams": teamUtils,
+    "~/composables/useMemberActions": memberActions,
     "~/composables/useProjectCapabilities": { useProjectCapabilities },
     "~/composables/useProjectData": { PROJECTS_DATA_KEY, useProjectList },
     vue: { ...sfcVue, vModelText },
@@ -402,6 +421,17 @@ describe("settings/members", () => {
       expect(page.text()).toContain("Niemand sonst bekommt Mails.");
     });
 
+    it("stays focusable while it saves", async () => {
+      const page = await mountMembers("owner", (call) =>
+        call.method === "PUT" ? new Promise(() => {}) : { enabled: true },
+      );
+
+      await page.fire(page.mailSwitch()!, "onClick");
+
+      expect(page.mailSwitch()?.props.disabled).toBeFalsy();
+      expect(page.mailSwitch()?.props["aria-disabled"]).toBe(true);
+    });
+
     it("stays as it was and says so when saving fails", async () => {
       const page = await mountMembers("owner", (call) => {
         if (call.method === "PUT") throw new Error("down");
@@ -413,6 +443,58 @@ describe("settings/members", () => {
       expect(page.toast.error).toHaveBeenCalledWith("Das hat nicht geklappt.");
       expect(page.mailSwitch()?.props["aria-checked"]).toBe("true");
     });
+  });
+
+  describe("focus after a request", () => {
+    /* The browser drops it on the page when the control is disabled or gone. */
+    function lostFocus() {
+      const body = {};
+      const selectors: string[] = [];
+      const focus = vi.fn();
+      vi.stubGlobal("document", {
+        body,
+        activeElement: body,
+        querySelector: (selector: string) => {
+          selectors.push(selector);
+          return { focus };
+        },
+      });
+      vi.stubGlobal("CSS", { escape: (value: string) => value });
+      return { selectors, focus };
+    }
+
+    it("goes back to the role that was changed", async () => {
+      const { selectors, focus } = lostFocus();
+      const page = await mountMembers("owner");
+      const [select] = findAll(
+        page.root,
+        (node) => node.props["onUpdate:modelValue"] !== undefined,
+      );
+
+      await page.fire(select!, "onUpdate:modelValue", "viewer");
+
+      expect(selectors).toEqual(['[data-member-role="m-Ben"]']);
+      expect(focus).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(["sent", "failed"])(
+      "goes back to the resend button (mail %s)",
+      async (mail) => {
+        const { selectors, focus } = lostFocus();
+        const page = await mountMembers("owner", () => ({
+          invitation: { expiresAt: "2026-12-28T12:00:00.000Z" },
+          link: "https://app.test/invite/again",
+          mail,
+        }));
+
+        await page.press("Erneut senden");
+
+        expect(selectors).toEqual([
+          '[data-invitation-resend="jana@example.com"]',
+        ]);
+        expect(focus).toHaveBeenCalledTimes(1);
+      },
+    );
   });
 
   it("removes only after the question, which lists what happens", async () => {
@@ -449,7 +531,7 @@ describe("settings/members", () => {
       "Kosten für bezahlte Abrufe zählen ab jetzt auf Ben.",
     );
     expect(page.text()).toContain(
-      "Deine Verbindungen zu Google, Bing und Analytics werden gelöst.",
+      "Deine Verbindungen zu Datenquellen werden gelöst.",
     );
     await page.press("Eigentum übertragen");
     expect(writes(page.calls)).toEqual([
@@ -531,6 +613,24 @@ describe("settings/members", () => {
     expect(page.toast.error).toHaveBeenCalledWith(
       "Die Property hat inzwischen einen anderen Besitzer.",
     );
+  });
+
+  it("keeps the question open when the new owner's quota is too small", async () => {
+    const page = await mountMembers("owner", (call) => {
+      if (call.url === `${BASE}/transfer`) {
+        throw Object.assign(new Error("conflict"), {
+          statusCode: 409,
+          data: { data: { code: "transfer_quota_exceeded" } },
+        });
+      }
+      return {};
+    });
+    await page.press("Eigentum übertragen…");
+    await page.press("Eigentum übertragen");
+    expect(page.text()).toContain(
+      "Das Messkontingent von Ben reicht für diese Property nicht.",
+    );
+    expect(page.toast.error).not.toHaveBeenCalled();
   });
 
   it("leaves after the question and goes to the dashboard", async () => {
@@ -656,5 +756,127 @@ describe("settings/members", () => {
     expect(page.labels()).toContain(
       status === 404 ? "Zu meinen Properties" : "Erneut versuchen",
     );
+  });
+
+  describe("people from the property's team", () => {
+    const north = { cuid: "n", name: "Nord" };
+    const viaTeam = (name: string, role: ProjectRole, self = false) => ({
+      ...member(role, name, self),
+      cuid: null,
+      directRole: null,
+      viaTeam: true,
+    });
+    const both = (name: string, self = false) => ({
+      ...member("editor", name, self),
+      directRole: "viewer" as const,
+      viaTeam: true,
+    });
+    const list =
+      (me: ProjectRole, team: typeof north | null, ...members: unknown[]) =>
+      () => ({
+        role: me,
+        team,
+        members: [member("owner", "Olivia", me === "owner"), ...members],
+      });
+
+    it("marks them with the team and offers nothing to change", async () => {
+      const page = await mountMembers(
+        "owner",
+        undefined,
+        undefined,
+        list("owner", north, viaTeam("Tea", "viewer")),
+      );
+      expect(page.text()).toContain("über Team Nord");
+      expect(page.text()).toContain("tea@example.com");
+      expect(page.labels()).not.toContain("Tea entfernen…");
+      /* Their row has no menu, and so no disabled way out either. */
+      expect(
+        page.labels().filter((label) => label.startsWith("Property verlassen")),
+      ).toHaveLength(1);
+    });
+
+    it("says 'a team' where the name is not for this reader", async () => {
+      const page = await mountMembers(
+        "viewer",
+        undefined,
+        undefined,
+        list("viewer", null, viaTeam("Tea", "viewer")),
+      );
+      expect(page.text()).toContain("über ein Team");
+      expect(page.text()).not.toContain("über Team ");
+    });
+
+    it("offers no way out to somebody who is there through the team alone", async () => {
+      const page = await mountMembers(
+        "viewer",
+        undefined,
+        undefined,
+        list("viewer", north, viaTeam("Tea", "viewer", true)),
+      );
+      expect(page.labels()).not.toContain("Property verlassen");
+    });
+
+    it("does not promise an end of access when only the invitation goes", async () => {
+      const page = await mountMembers(
+        "owner",
+        () => ({ removed: true }),
+        undefined,
+        list("owner", north, both("Ben")),
+      );
+      expect(page.text()).toContain("Es gilt Bearbeiter.");
+      await page.press("Ben entfernen…");
+      expect(page.text()).toContain("Einladung von Ben zu Shop entfernen?");
+      expect(page.text()).toContain("Ben behält den Zugriff über Team Nord.");
+      expect(page.text()).not.toContain(
+        "Der Zugriff auf diese Property endet.",
+      );
+      await page.press("Einladung entfernen");
+      expect(page.toast.success).toHaveBeenCalledWith(
+        "Ben hat nur noch Zugriff über Team Nord.",
+      );
+    });
+
+    it("stays on the page after leaving the own invitation", async () => {
+      const page = await mountMembers(
+        "editor",
+        () => ({ left: true }),
+        undefined,
+        list("editor", north, both("Ben", true)),
+      );
+      await page.press("Property verlassen");
+      expect(page.text()).toContain("Du behältst den Zugriff über Team Nord.");
+      expect(page.text()).not.toContain(
+        "Dein Zugriff auf diese Property endet.",
+      );
+      await page.press("Einladung beenden");
+      expect(writes(page.calls)).toEqual([
+        { url: `${BASE}/leave`, method: "POST", body: undefined },
+      ]);
+      expect(page.navigateTo).not.toHaveBeenCalled();
+      expect(page.toast.success).toHaveBeenCalledWith(
+        "Deine Einladung ist beendet. Du hast weiter Zugriff über Team Nord.",
+      );
+    });
+
+    it("says before a hand-over that the property leaves the team", async () => {
+      const page = await mountMembers(
+        "owner",
+        undefined,
+        undefined,
+        list("owner", north, member("editor", "Ben")),
+      );
+      await page.press("Eigentum übertragen…");
+      expect(page.text()).toContain("Die Property verlässt das Team Nord.");
+    });
+
+    it("still shows the direct invitation of somebody who is in the team", async () => {
+      const page = await mountMembers(
+        "owner",
+        undefined,
+        undefined,
+        list("owner", north, viaTeam("Jana", "viewer")),
+      );
+      expect(page.text()).toContain("Offen · noch 6 Tage");
+    });
   });
 });

@@ -20,6 +20,12 @@ describe("instance settings registry", () => {
     expect(INSTANCE_SETTINGS["backlinks.enabled"].default).toBe(false);
   });
 
+  it("keeps analytics connecting closed unless an operator opens it", () => {
+    const setting = INSTANCE_SETTINGS["analytics.connectForEveryone"];
+    expect(setting.default).toBe(false);
+    expect(setting.schema.safeParse("yes").success).toBe(false);
+  });
+
   it("recognises only registered keys", () => {
     expect(isInstanceSettingKey("spend.instanceDailyUsd")).toBe(true);
     expect(isInstanceSettingKey("toString")).toBe(false);
@@ -60,5 +66,18 @@ describe("InstanceSettingsPatchSchema", () => {
     expect(parse({ "spend.adhocCeilingPercent": 0 })).toBe(false);
     expect(parse({ "spend.adhocCeilingPercent": 101 })).toBe(false);
     expect(parse({ "spend.adhocCeilingPercent": 100 })).toBe(true);
+  });
+
+  it("takes a tier and a list of AI searches without duplicates", () => {
+    const parse = (value: unknown) =>
+      InstanceSettingsPatchSchema.safeParse(value).success;
+    for (const access of ["off", "admins", "everyone"]) {
+      expect(parse({ "aiVisibility.access": access })).toBe(true);
+    }
+    expect(parse({ "aiVisibility.access": true })).toBe(false);
+    expect(parse({ "aiVisibility.engines": ["gemini"] })).toBe(true);
+    for (const engines of [[], ["gemini", "gemini"], ["bing"]]) {
+      expect(parse({ "aiVisibility.engines": engines })).toBe(false);
+    }
   });
 });

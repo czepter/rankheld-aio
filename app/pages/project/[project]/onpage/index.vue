@@ -9,7 +9,6 @@ import {
   cwvVitals,
   exceedsRollupLookback,
   knowsOnpagePages,
-  NO_PAGES,
   NOT_OK,
   onpageStrip,
   problemSubtitle,
@@ -40,7 +39,11 @@ import {
 import type { AuditRunList } from "~~/shared/types/audit";
 import type { OnpageEventsResponse } from "~~/shared/types/onpage-events";
 
-definePageMeta({ middleware: "auth", layout: "app", title: "OnPage" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "nav.groups.onpage",
+});
 
 const route = useRoute();
 const { t } = useI18n();
@@ -160,11 +163,14 @@ const kpis = computed(() =>
 
 /* ── Pages without status 200 ──────────────────────────────────────────── */
 
-const stack = computed(() => statusStack(onpage.value?.trend ?? []));
+const stack = computed(() => statusStack(onpage.value?.trend ?? [], t));
+const statusSeries = computed(() =>
+  STATUS_SERIES.map((series) => ({ ...series, label: t(series.labelKey) })),
+);
 
 const stackSubtitle = computed(() =>
   exceedsRollupLookback(performanceFilters.value)
-    ? "Höchstens 90 Tage"
+    ? t("onpageOverview.maxDays")
     : undefined,
 );
 
@@ -179,7 +185,7 @@ const cwvMarks = computed(() =>
 );
 
 const vitals = computed(() =>
-  cwvVitals(cwvRows.value, onpage.value?.summary ?? null),
+  cwvVitals(cwvRows.value, onpage.value?.summary ?? null, t),
 );
 
 const percent = (value: number) =>
@@ -187,26 +193,26 @@ const percent = (value: number) =>
 
 /* ── Lists ─────────────────────────────────────────────────────────────── */
 
-const problems = computed(() => problemTypes(technicalPages.value ?? []));
+const problems = computed(() => problemTypes(technicalPages.value ?? [], t));
 
 const problemsNotice = computed(() => {
-  if (pagesState.value !== "ready") return stateText(pagesState.value);
-  if (technicalPages.value!.length === 0) return NO_PAGES;
-  return problems.value.length === 0 ? "Keine Probleme." : null;
+  if (pagesState.value !== "ready") return stateText(pagesState.value, t);
+  if (technicalPages.value!.length === 0) return t("overview.onpage.noPages");
+  return problems.value.length === 0 ? t("onpageOverview.noProblems") : null;
 });
 
 const sitemaps = computed(() =>
   sitemapsState.value === "ready"
-    ? sitemapRows(sitemapsRequest.data.value!.sitemaps, domainName.value)
+    ? sitemapRows(sitemapsRequest.data.value!.sitemaps, domainName.value, t)
     : [],
 );
 
 const sitemapsNotice = computed(() => {
   if (sitemapsState.value === "failed") {
-    return stateText("failed");
+    return stateText("failed", t);
   }
-  if (sitemapsState.value === "loading") return stateText("loading");
-  return sitemaps.value.length === 0 ? "Keine Sitemap gefunden." : null;
+  if (sitemapsState.value === "loading") return stateText("loading", t);
+  return sitemaps.value.length === 0 ? t("onpageOverview.noSitemap") : null;
 });
 
 const eventsState = computed(() =>
@@ -216,10 +222,8 @@ const latestEvents = computed(() =>
   eventsState.value === "ready" ? eventsRequest.data.value!.events : [],
 );
 const eventsNotice = computed(() => {
-  if (eventsState.value !== "ready") return stateText(eventsState.value);
-  return latestEvents.value.length === 0
-    ? "Keine Ereignisse in den letzten 7 Tagen."
-    : null;
+  if (eventsState.value !== "ready") return stateText(eventsState.value, t);
+  return latestEvents.value.length === 0 ? t("onpageOverview.noEvents") : null;
 });
 
 const orphaned = computed(() =>
@@ -268,7 +272,7 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
     <RhPageHeader title="OnPage">
       <template #actions>
         <AppPrototypeDateRangeFilter
-          label="Zeitraum"
+          :label="t('onpageOverview.period')"
           :compare="performanceFilters.compare"
           :date-range="{
             start: performanceFilters.startDate,
@@ -292,29 +296,31 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
     />
 
     <h2 class="mt-10 mb-4 text-[17px] font-medium text-fg-2">
-      Aufschlüsselung
+      {{ t("onpageOverview.breakdown") }}
     </h2>
     <div class="grid grid-cols-1 gap-[22px] xl:grid-cols-2">
       <RhChartCard
-        title="Seiten ohne Status 200"
+        :title="t('onpageOverview.notOkTitle')"
         :subtitle="stackSubtitle"
         :link-to="problemPath(NOT_OK)"
-        link-label="Seiten öffnen"
+        :link-label="t('onpageOverview.openPages')"
         :state="trendState"
-        :empty-text="stack.categories.length === 0 ? 'Keine Daten.' : null"
+        :empty-text="
+          stack.categories.length === 0 ? t('notesPage.noDataSentence') : null
+        "
       >
         <template #chart>
           <RhStackedBarChart
             :categories="stack.categories"
-            :series="STATUS_SERIES"
-            summary="Seiten mit Status 3xx, 4xx und 5xx je Tag"
+            :series="statusSeries"
+            :summary="t('onpageOverview.notOkSummary')"
           />
         </template>
         <template #table>
           <table class="rh-table">
             <thead>
               <tr>
-                <th>Tag</th>
+                <th>{{ t("overview.clicks.day") }}</th>
                 <th class="text-right">3xx</th>
                 <th class="text-right">4xx</th>
                 <th class="text-right">5xx</th>
@@ -341,7 +347,7 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
             data-legend
           >
             <span
-              v-for="(series, index) in STATUS_SERIES"
+              v-for="(series, index) in statusSeries"
               :key="series.key"
               class="inline-flex items-center gap-[7px]"
             >
@@ -353,18 +359,20 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
               {{ series.label }} ·
               {{ stack.latest.values[index]!.toLocaleString("de-DE") }}
             </span>
-            <span>Stand {{ formatShortDay(stack.latest.date) }}</span>
+            <span>{{
+              t("overview.asOf", { date: formatShortDay(stack.latest.date) })
+            }}</span>
           </div>
         </template>
       </RhChartCard>
 
       <RhChartCard
         title="Core Web Vitals"
-        subtitle="Anteil guter Seiten"
+        :subtitle="t('onpageOverview.goodShareSubtitle')"
         :link-to="problemPath(CWV_PROBLEM)"
-        link-label="Seiten öffnen"
+        :link-label="t('onpageOverview.openPages')"
         :state="trendState"
-        :empty-text="cwvLine ? null : 'Keine Daten.'"
+        :empty-text="cwvLine ? null : t('notesPage.noDataSentence')"
       >
         <template #chart>
           <RhLineChart
@@ -374,7 +382,7 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
             :series="[
               {
                 key: 'cwvGood',
-                name: 'CWV gut',
+                name: t('overview.onpage.cwvGood'),
                 color: 'blue',
                 points: cwvLine.points,
               },
@@ -382,19 +390,26 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
             :marks="cwvMarks"
             axis="percent"
             unit=" %"
-            :summary="`Anteil der Seiten mit guten Core Web Vitals vom ${formatShortDay(cwvLine.startDate)} bis ${formatShortDay(cwvLine.endDate)}`"
+            :summary="
+              t('onpageOverview.cwvSummary', {
+                from: formatShortDay(cwvLine.startDate),
+                to: formatShortDay(cwvLine.endDate),
+              })
+            "
           />
         </template>
         <template #table>
           <table class="rh-table">
             <thead>
               <tr>
-                <th>Messwert</th>
-                <th class="text-right">Gut</th>
-                <th class="text-right">Verbesserungswürdig</th>
-                <th class="text-right">Schlecht</th>
+                <th>{{ t("onpageOverview.metric") }}</th>
+                <th class="text-right">{{ t("onpageOverview.good") }}</th>
+                <th class="text-right">
+                  {{ t("onpageOverview.needsImprovement") }}
+                </th>
+                <th class="text-right">{{ t("onpageOverview.poor") }}</th>
                 <th class="text-right">p75</th>
-                <th class="text-right">Ziel</th>
+                <th class="text-right">{{ t("onpageOverview.target") }}</th>
               </tr>
             </thead>
             <tbody>
@@ -411,8 +426,8 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
           <table class="rh-table mt-4">
             <thead>
               <tr>
-                <th>Tag</th>
-                <th class="text-right">CWV gut</th>
+                <th>{{ t("overview.clicks.day") }}</th>
+                <th class="text-right">{{ t("overview.onpage.cwvGood") }}</th>
               </tr>
             </thead>
             <tbody>
@@ -430,10 +445,12 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
             v-if="notesRequest.error.value && trendState === 'ready' && cwvLine"
             class="mt-3 text-[13px] text-fg-2"
           >
-            Die Notizen konnten nicht geladen werden.
+            {{ t("searchConsole.notesFailed") }}
           </p>
           <div class="mt-4 border-t border-line-soft pt-3.5">
-            <h4 class="text-[13px] text-fg-2">Aktueller Stand je Messwert</h4>
+            <h4 class="text-[13px] text-fg-2">
+              {{ t("onpageOverview.currentByMetric") }}
+            </h4>
             <dl class="mt-2 grid grid-cols-3 gap-3">
               <div v-for="vital in vitals" :key="vital.name" class="min-w-0">
                 <dt class="text-[13px] text-fg-2">{{ vital.name }}</dt>
@@ -446,17 +463,21 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
                   v-if="trendState === 'ready' && !cwvLine && vital.measured"
                   class="text-[12.5px] text-fg-2"
                 >
-                  {{ vital.good }} gut,
-                  {{ vital.needsImprovement }} verbesserungswürdig,
-                  {{ vital.poor }} schlecht
+                  {{
+                    t("onpageOverview.counts", {
+                      good: vital.good,
+                      needsImprovement: vital.needsImprovement,
+                      poor: vital.poor,
+                    })
+                  }}
                 </dd>
               </div>
             </dl>
             <p v-if="cwvState !== 'ready'" class="mt-2 text-[13px] text-fg-2">
-              Anteile: {{ stateText(cwvState) }}
+              {{ t("onpageOverview.shares") }}: {{ stateText(cwvState, t) }}
             </p>
             <p v-if="trendState !== 'ready'" class="mt-1 text-[13px] text-fg-2">
-              p75: {{ stateText(trendState) }}
+              p75: {{ stateText(trendState, t) }}
             </p>
           </div>
         </template>
@@ -466,15 +487,15 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
     <div class="mt-10 grid grid-cols-1 gap-x-14 gap-y-10 xl:grid-cols-2">
       <div class="min-w-0">
         <RhRowList
-          title="Probleme nach Art"
+          :title="t('onpageOverview.problemsByType')"
           stacked="always"
           :subtitle="
             technicalPages && problems.length > 0
-              ? problemSubtitle(technicalPages)
+              ? problemSubtitle(technicalPages, t)
               : undefined
           "
           :link-to="problemPath(ANY_PROBLEM)"
-          link-label="Seiten öffnen"
+          :link-label="t('onpageOverview.openPages')"
         >
           <p v-if="problemsNotice" class="py-3.5 text-sm text-fg-2">
             {{ problemsNotice }}
@@ -516,11 +537,11 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
           stacked="narrow"
           :subtitle="
             sitemapsState === 'ready'
-              ? sitemapSubtitle(sitemapsRequest.data.value!.sitemaps.length)
+              ? sitemapSubtitle(sitemapsRequest.data.value!.sitemaps.length, t)
               : undefined
           "
           :link-to="sitemapsPath"
-          link-label="Sitemaps öffnen"
+          :link-label="t('onpageOverview.openSitemaps')"
         >
           <p v-if="sitemapsNotice" class="py-3.5 text-sm text-fg-2">
             {{ sitemapsNotice }}
@@ -546,22 +567,31 @@ const sitemapPath = (sitemap: { cuid: string; path: string }) =>
           class="mt-2 text-[13px] leading-relaxed text-fg-2"
         >
           <NuxtLink :to="problemPath(SITEMAP_NOT_OK)" class="rh-link">
-            {{ orphaned.toLocaleString("de-DE") }} Seiten in der Sitemap ohne
-            HTTP 2xx.
+            {{
+              t("onpageOverview.orphaned", {
+                n: orphaned.toLocaleString("de-DE"),
+              })
+            }}
           </NuxtLink>
         </p>
       </div>
     </div>
     <div class="mt-10">
       <RhRowList
-        title="Letzte Ereignisse"
+        :title="t('onpageOverview.latestEvents')"
         :subtitle="
           eventsState === 'ready' && eventsRequest.data.value!.counts.total > 0
-            ? `${latestEvents.length} von ${eventsRequest.data.value!.counts.total.toLocaleString('de-DE')} in 7 Tagen`
+            ? t('onpageOverview.eventsShown', {
+                shown: latestEvents.length,
+                total:
+                  eventsRequest.data.value!.counts.total.toLocaleString(
+                    'de-DE',
+                  ),
+              })
             : undefined
         "
         :link-to="eventsPath"
-        link-label="Alle Ereignisse"
+        :link-label="t('onpageOverview.allEvents')"
       >
         <p v-if="eventsNotice" class="py-3.5 text-sm text-fg-2">
           {{ eventsNotice }}

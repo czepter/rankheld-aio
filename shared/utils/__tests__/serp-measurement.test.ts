@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   classifyMeasurement,
+  isShortList,
   inferFailedPages,
   isTaskInFlight,
   isValidObservation,
@@ -75,6 +76,38 @@ describe("classifyMeasurement", () => {
       classifyMeasurement({ depthRequested: 20, failedPages: [2, 2, 9, 0] })
         .failedPages,
     ).toEqual([2]);
+  });
+});
+
+describe("a list that ends before the requested depth", () => {
+  const short = classifyMeasurement({
+    depthRequested: 50,
+    failedPages: [],
+    deliveredDepth: 30,
+  });
+
+  it("is partial at the delivered depth, without failed pages", () => {
+    expect(short).toMatchObject({
+      status: "partial",
+      depthFetched: 30,
+      pagesOk: 3,
+      failedPages: [],
+    });
+    expect(isShortList(short)).toBe(true);
+  });
+
+  it("is not confused with a list that has a hole", () => {
+    const holed = classifyMeasurement({
+      depthRequested: 50,
+      failedPages: [2],
+      deliveredDepth: 30,
+    });
+    expect(holed).toMatchObject({
+      status: "partial",
+      depthFetched: 10,
+      pagesOk: 2,
+    });
+    expect(isShortList(holed)).toBe(false);
   });
 });
 

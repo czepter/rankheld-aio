@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { z } from "zod";
 
+import { authErrorKey, type AuthErrorLike } from "~/utils/auth-error";
+import { emailField } from "~/utils/auth-schemas";
+
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "Email settings",
+  title: "account.email.pageTitle",
 });
 
 z.config({ jitless: true });
@@ -14,7 +17,7 @@ const localePath = useLocalePath();
 const { $toast } = useNuxtApp();
 const { t } = useI18n();
 
-const emailSchema = toTypedSchema(z.object({ email: z.string().email() }));
+const emailSchema = toTypedSchema(z.object({ email: emailField(t) }));
 const emailForm = useForm({ validationSchema: emailSchema });
 const emailLoading = ref(false);
 
@@ -25,7 +28,7 @@ const submitEmail = emailForm.handleSubmit(async (values) => {
       changeEmail?: (args: {
         newEmail: string;
         callbackURL: string;
-      }) => Promise<{ error?: { message?: string } }>;
+      }) => Promise<{ error?: AuthErrorLike }>;
     }
   ).changeEmail?.({
     newEmail: values.email,
@@ -35,7 +38,7 @@ const submitEmail = emailForm.handleSubmit(async (values) => {
 
   if (res?.error) {
     $toast.error(t("account.emailChangeFailed"), {
-      description: res.error.message ?? t("auth.errors.generic"),
+      description: t(authErrorKey(res.error, "changeEmail")),
     });
     return;
   }
@@ -46,7 +49,7 @@ const submitEmail = emailForm.handleSubmit(async (values) => {
 </script>
 
 <template>
-  <AppAccountSettingsShell title="Email">
+  <AppAccountSettingsShell :title="$t('account.nav.email')">
     <Card>
       <CardHeader>
         <CardTitle>{{ $t("account.email.heading") }}</CardTitle>
@@ -64,9 +67,16 @@ const submitEmail = emailForm.handleSubmit(async (values) => {
                   type="email"
                   autocomplete="email"
                   :aria-invalid="!!errors.length"
+                  :aria-describedby="
+                    errors.length ? 'account-new-email-error' : undefined
+                  "
                   v-bind="field"
                 />
-                <FieldError v-if="errors.length" :errors />
+                <FieldError
+                  v-if="errors.length"
+                  id="account-new-email-error"
+                  :errors
+                />
               </Field>
             </VeeField>
           </FieldGroup>

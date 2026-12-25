@@ -24,7 +24,9 @@ import * as bulkChange from "../../utils/bulk-change";
 import * as detailFormat from "~~/shared/utils/detail-format";
 import * as draft from "../../utils/keyword-tracking-draft";
 import * as money from "~~/shared/utils/money";
+import * as quotaError from "../../utils/quota-error";
 import * as insights from "../../utils/serp-snapshot-insights";
+import * as unknownRank from "../../utils/unknown-rank";
 import * as estimateUtils from "../../../shared/utils/serp-cost-estimate";
 import * as frequency from "../../../shared/utils/serp-fetch-frequency";
 
@@ -57,6 +59,7 @@ async function render(
   fetch: ReturnType<typeof fetching>,
   extra: Record<string, unknown> = {},
   stubs: Record<string, unknown> = {},
+  nuxt: Record<string, unknown> = {},
 ) {
   const globals = {
     ref: sfcVue.ref,
@@ -90,17 +93,22 @@ async function render(
         "~/utils/bulk-change": bulkChange,
         "~~/shared/utils/detail-format": detailFormat,
         "~/utils/keyword-tracking-draft": draft,
+        "~/utils/quota-error": quotaError,
         "~~/shared/utils/money": money,
         "~/utils/serp-snapshot-insights": insights,
+        "~/utils/unknown-rank": unknownRank,
         "~~/shared/utils/serp-cost-estimate": estimateUtils,
         "~~/shared/utils/serp-fetch-frequency": frequency,
         ...extra,
       },
-      globals: { ...globals, useProjectSpend },
+      globals: { ...globals, useProjectSpend, ...nuxt },
       render: true,
     });
   const component = await load(path);
   const shared = {
+    AppMeasurementQuotaLine: await load(
+      "app/components/app/MeasurementQuotaLine.vue",
+    ),
     AppPaidActionConfirm: await load(
       "app/components/app/PaidActionConfirm.vue",
     ),
@@ -281,6 +289,7 @@ describe("the tracking drawer", () => {
   const open = (
     fetch: ReturnType<typeof fetching>,
     change: Record<string, unknown>,
+    nuxt: Record<string, unknown> = {},
   ) => {
     const onChanged = vi.fn();
     return render(
@@ -317,6 +326,7 @@ describe("the tracking drawer", () => {
               ),
         },
       },
+      nuxt,
     ).then((page) => ({ ...page, onChanged }));
   };
   const save = germanT("serp.detail.tracking.save");
@@ -351,5 +361,53 @@ describe("the tracking drawer", () => {
         { method: "PATCH", body: { active: false } },
       ],
     ]);
+  });
+
+  it("shows the sentence when the server refuses for the quota", async () => {
+    const fetch = fetching(1.2);
+    const answer = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (url, options) => {
+      if (url.endsWith("serp-cost-estimate")) return answer(url, options);
+      throw {
+        statusCode: 409,
+        data: {
+          data: {
+            code: "measurement_quota_exceeded",
+            requested: 7,
+            free: 0,
+          },
+        },
+      };
+    });
+    const drawer = await open(fetch, { active: false });
+
+    await drawer.press("Ändern");
+    await drawer.press(save);
+
+    expect(drawer.text()).toContain(
+      "Das Kontingent reicht nicht: 7 Messungen pro Woche nötig, 0 frei.",
+    );
+    expect(drawer.onChanged).not.toHaveBeenCalled();
+  });
+
+  it("shows the resulting quota use once the draft changes it", async () => {
+    const drawer = await open(
+      fetching(1.2),
+      { fetchFrequency: "high" },
+      {
+        useSerpCostEstimate: () => ({
+          estimate: sfcVue.ref({
+            matched: 1,
+            byFrequencyAll: null,
+            quota: { after: 49, limit: 70 },
+          }),
+        }),
+      },
+    );
+
+    expect(drawer.text()).not.toContain("Messungen pro Woche");
+    await drawer.press("Ändern");
+
+    expect(drawer.text()).toContain("49 von 70 Messungen pro Woche verplant");
   });
 });

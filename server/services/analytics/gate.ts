@@ -42,12 +42,18 @@ export function gateOfSource(
   return "ok";
 }
 
-export async function getAnalyticsGate(
-  projectId: number,
-): Promise<AnalyticsGateState> {
+/** Also hands out the source, for a caller that needs its access state. */
+export async function getAnalyticsGate(projectId: number): Promise<
+  AnalyticsGateState & {
+    source: Awaited<
+      ReturnType<typeof analyticsSourceRepo.findByProjectIdWithConnection>
+    >;
+  }
+> {
   const source =
     await analyticsSourceRepo.findByProjectIdWithConnection(projectId);
   return {
+    source,
     configured: source
       ? isSourceConfigured(source.provider)
       : isAnySourceConfigured(),

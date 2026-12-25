@@ -153,7 +153,7 @@ describe("SerpSnapshotList", () => {
     expect(footer).toContain("serp.detail.snapshot.ownNotRanking");
     expect(footer).toContain("serp.compareSites.inBlock");
     expect(footer).toMatch(
-      /ownOnlyInBlock\s*\? \$t\("serp\.compareSites\.inBlock"\)\s*: \$t\("serp\.detail\.snapshot\.ownNotRanking"\)/,
+      /ownOnlyInBlock\s*\? \$t\("serp\.compareSites\.inBlock"\)\s*: positionUnknown\s*\? unknownRankText\(t, checkedDepth \?\? null\)\s*: \$t\("serp\.detail\.snapshot\.ownNotRanking"\)/,
     );
     // No number: a block spot must not read as a rank here.
     expect(footer).not.toMatch(/rank:|\.rank\b/);

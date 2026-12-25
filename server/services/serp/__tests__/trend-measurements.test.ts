@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("#server/db", () => ({ db: {} }));
 
 import { withStoredOwn } from "#server/test/own-position-rows";
-import { buildSerpTrend, lastComparableValue } from "../trend";
+import { buildSerpTrend, latestDayDeltas } from "../trend";
 
 const DOMAIN = "example.com";
 const hit = (rank: number) => [
@@ -21,11 +21,13 @@ const measurement = (
   date: string,
   status: string,
   depthFetched: number | null = 20,
-) => ({ serpKeywordId, date, status, depthFetched });
+  depthRequested: number | null = status === "partial" ? 30 : depthFetched,
+) => ({ serpKeywordId, date, status, depthRequested, depthFetched });
 
 describe("buildSerpTrend", () => {
   it("counts ok measurements and reports the reached depth", () => {
     const trend = buildSerpTrend({
+      measurementDepth: 50,
       rows: [ranking(1, "2026-10-01", hit(3)), ranking(2, "2026-10-01", miss)],
       measurements: [
         measurement(1, "2026-10-01", "ok", 20),
@@ -46,6 +48,7 @@ describe("buildSerpTrend", () => {
 
   it("draws a gap instead of a phantom drop when a partial miss is unknown", () => {
     const trend = buildSerpTrend({
+      measurementDepth: 50,
       rows: [
         ranking(1, "2026-10-01", hit(3)),
         ranking(2, "2026-10-01", hit(25)),
@@ -75,6 +78,7 @@ describe("buildSerpTrend", () => {
 
   it("keeps a partial measurement that found the domain as a valid observation", () => {
     const trend = buildSerpTrend({
+      measurementDepth: 50,
       rows: [ranking(1, "2026-10-01", hit(4))],
       measurements: [measurement(1, "2026-10-01", "partial", 20)],
     });
@@ -87,6 +91,7 @@ describe("buildSerpTrend", () => {
 
   it("creates a gap day from a failed row that has no stored SERP", () => {
     const trend = buildSerpTrend({
+      measurementDepth: 50,
       rows: [],
       measurements: [measurement(1, "2026-10-03", "failed", 0)],
     });
@@ -105,6 +110,7 @@ describe("buildSerpTrend", () => {
 
   it("still draws pre-diagnostics history (no measurement row)", () => {
     const trend = buildSerpTrend({
+      measurementDepth: 50,
       rows: [ranking(1, "2026-08-01", hit(7)), ranking(2, "2026-08-01", miss)],
       measurements: [],
     });
@@ -119,6 +125,7 @@ describe("buildSerpTrend", () => {
 
   it("returns days in date order", () => {
     const trend = buildSerpTrend({
+      measurementDepth: 50,
       rows: [
         ranking(1, "2026-10-02", hit(1)),
         ranking(1, "2026-10-01", hit(1)),
@@ -129,26 +136,29 @@ describe("buildSerpTrend", () => {
   });
 });
 
-describe("lastComparableValue", () => {
-  type Point = Parameters<typeof lastComparableValue>[0][0];
+describe("latestDayDeltas", () => {
+  const window = (date: string, rank: number) =>
+    buildSerpTrend({
+      measurementDepth: 50,
+      rows: [ranking(1, date, hit(rank))],
+      measurements: [measurement(1, date, "ok")],
+    });
 
-  it("skips trailing gap days", () => {
-    const point = (rankingCount: number | null) => ({ rankingCount }) as Point;
+  it("compares the newest day of two windows, figure by figure", () => {
     expect(
-      lastComparableValue([point(40), point(38), point(null)], "rankingCount"),
-    ).toBe(38);
-    expect(lastComparableValue([point(null)], "rankingCount")).toBeNull();
-    expect(lastComparableValue([], "rankingCount")).toBeNull();
+      latestDayDeltas(window("2026-10-02", 1), window("2026-09-02", 15)),
+    ).toMatchObject({
+      latestAvgPositionDelta: -14,
+      top1Delta: 1,
+      top3Delta: 1,
+      top10Delta: 1,
+      pagesTop10Delta: 1,
+      rankingCountDelta: 0,
+    });
   });
 
-  it("reads the latest visibility the chart draws", () => {
-    const point = (visibilityScore: number | null) =>
-      ({ visibilityScore }) as Point;
-    expect(
-      lastComparableValue(
-        [point(1.2), point(0.3), point(null)],
-        "visibilityScore",
-      ),
-    ).toBe(0.3);
+  it("states no change without a day to compare with", () => {
+    const deltas = latestDayDeltas(window("2026-10-02", 1), []);
+    expect(Object.values(deltas)).toEqual(Array(7).fill(null));
   });
 });

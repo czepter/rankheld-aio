@@ -2,7 +2,9 @@ import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { serpOwnPositions, serpRankings } from "#server/db/schema.postgres";
+import { viewerSerpDepth } from "#server/repositories/account-quota.repo";
 import { visibleTo } from "#server/repositories/serp-day-withheld.repo";
+import { rankWithinDepth } from "~~/shared/utils/serp-depth";
 
 /** `db` or a `db.transaction(...)` handle — anything queryable. */
 type Executor = Omit<typeof db, "$client">;
@@ -136,12 +138,16 @@ const ownKey = (serpKeywordId: number, date: string) =>
  * table is a compressed hypertable, and the planner joined it with a merge
  * join over an input that was not sorted ("mergejoin input data is out of
  * order"). A single-table query cannot take that plan.
+ *
+ * For a project, cut to its depth (RANKH-106): a position below it reads as not
+ * ranking.
  */
 async function loadOwn(
   serpKeywordIds: number[],
   domain: string,
   from: string,
-  to?: string,
+  to: string | undefined,
+  visibleToProject: number | undefined,
 ): Promise<OwnByUnitDay> {
   const rows = await db
     .select({
@@ -170,7 +176,66 @@ async function loadOwn(
       duplicateUrls: row.duplicateUrls ?? [],
     });
   }
+  if (visibleToProject !== undefined && rows.length > 0) {
+    await cutOwn(byUnitDay, rows, await viewerSerpDepth(visibleToProject));
+  }
   return byUnitDay;
+}
+
+/** Cuts stored own positions, in place, to what `depth` positions show. */
+async function cutOwn(
+  byUnitDay: OwnByUnitDay,
+  rows: readonly { serpKeywordId: number; date: string }[],
+  depth: number,
+): Promise<void> {
+  const withDuplicates: { serpKeywordId: number; date: string }[] = [];
+  for (const row of rows) {
+    const key = ownKey(row.serpKeywordId, row.date);
+    const own = byUnitDay.get(key)!;
+    if (own.rank === null) continue;
+    if (rankWithinDepth(own.rank, depth) === null) {
+      byUnitDay.set(key, {
+        rank: null,
+        url: null,
+        title: null,
+        duplicateUrls: [],
+      });
+    } else if (own.duplicateUrls.length > 0) {
+      withDuplicates.push(row);
+    }
+  }
+  if (withDuplicates.length === 0) return;
+
+  // The stored URLs carry no rank. Only for days stored deeper than `depth`,
+  // the items say which of them are still within it.
+  const values = sql.join(
+    withDuplicates.map(
+      (row) => sql`(${row.serpKeywordId}::int, ${row.date}::date)`,
+    ),
+    sql`, `,
+  );
+  const deeper = await db.execute<{
+    serp_keyword_id: number;
+    date: string;
+    urls: string[] | null;
+  }>(sql`
+    SELECT r.serp_keyword_id, r.date::text AS date,
+      array_agg(e->>'url') FILTER (WHERE (e->>'rank')::int <= ${depth}) AS urls
+    FROM serp_rankings r, jsonb_array_elements(r.items) e
+    WHERE (r.serp_keyword_id, r.date) IN (${values})
+    GROUP BY r.serp_keyword_id, r.date
+    HAVING max((e->>'rank')::int) > ${depth}
+  `);
+  for (const day of deeper) {
+    const key = ownKey(Number(day.serp_keyword_id), day.date);
+    const own = byUnitDay.get(key)!;
+    const within = new Set(day.urls ?? []);
+    const urls = own.duplicateUrls.filter((url) => within.has(url));
+    byUnitDay.set(key, {
+      ...own,
+      duplicateUrls: urls.length > 1 ? urls : [],
+    });
+  }
 }
 
 function attachOwn<Row extends { serpKeywordId: number; date: string }>(
@@ -185,6 +250,10 @@ export type RankingSummaryRow = {
   date: string;
   features: string[];
   fetchedAt: Date;
+  /** Organic results stored for the day; says how far the list reached. */
+  resultCount: number;
+  /** Total results reported for the query; says whether there are more. */
+  seResultsCount: number | null;
 };
 
 /**
@@ -207,6 +276,8 @@ export async function listSummariesSince(
         date: serpRankings.date,
         features: serpRankings.features,
         fetchedAt: serpRankings.fetchedAt,
+        resultCount: serpRankings.resultCount,
+        seResultsCount: serpRankings.seResultsCount,
       })
       .from(serpRankings)
       .where(
@@ -221,12 +292,17 @@ export async function listSummariesSince(
         ),
       )
       .orderBy(desc(serpRankings.date)),
-    loadOwn(serpKeywordIds, domain, sinceDate),
+    loadOwn(serpKeywordIds, domain, sinceDate, undefined, visibleToProject),
   ]);
   return rows.map((row) => attachOwn(row, own));
 }
 
-export type RangeRow = { serpKeywordId: number; date: string };
+export type RangeRow = {
+  serpKeywordId: number;
+  date: string;
+  resultCount: number;
+  seResultsCount: number | null;
+};
 
 /**
  * Measured days in `[startDate, endDate]` of a fixed set of units, oldest
@@ -246,6 +322,8 @@ export async function listRange(
       .select({
         serpKeywordId: serpRankings.serpKeywordId,
         date: serpRankings.date,
+        resultCount: serpRankings.resultCount,
+        seResultsCount: serpRankings.seResultsCount,
       })
       .from(serpRankings)
       .where(
@@ -261,7 +339,7 @@ export async function listRange(
         ),
       )
       .orderBy(serpRankings.date),
-    loadOwn(serpKeywordIds, domain, startDate, endDate),
+    loadOwn(serpKeywordIds, domain, startDate, endDate, visibleToProject),
   ]);
   return rows.map((row) => attachOwn(row, own));
 }
@@ -281,6 +359,8 @@ export async function listRangeWithFeatures(
         serpKeywordId: serpRankings.serpKeywordId,
         date: serpRankings.date,
         features: serpRankings.features,
+        resultCount: serpRankings.resultCount,
+        seResultsCount: serpRankings.seResultsCount,
       })
       .from(serpRankings)
       .where(
@@ -296,7 +376,7 @@ export async function listRangeWithFeatures(
         ),
       )
       .orderBy(serpRankings.date),
-    loadOwn(serpKeywordIds, domain, startDate, endDate),
+    loadOwn(serpKeywordIds, domain, startDate, endDate, visibleToProject),
   ]);
   return rows.map((row) => attachOwn(row, own));
 }
@@ -314,7 +394,7 @@ export async function listLatestDay(
   visibleToProject?: number,
 ): Promise<{
   measuredOn: string | null;
-  rows: WithOwn<{ serpKeywordId: number; date: string; features: string[] }>[];
+  rows: WithOwn<RangeRow & { features: string[] }>[];
 }> {
   if (serpKeywordIds.length === 0) return { measuredOn: null, rows: [] };
 
@@ -343,6 +423,8 @@ export async function listLatestDay(
         serpKeywordId: serpRankings.serpKeywordId,
         date: serpRankings.date,
         features: serpRankings.features,
+        resultCount: serpRankings.resultCount,
+        seResultsCount: serpRankings.seResultsCount,
       })
       .from(serpRankings)
       .where(
@@ -356,7 +438,7 @@ export async function listLatestDay(
           eq(serpRankings.date, latest.date),
         ),
       ),
-    loadOwn(serpKeywordIds, domain, latest.date, latest.date),
+    loadOwn(serpKeywordIds, domain, latest.date, latest.date, visibleToProject),
   ]);
   return {
     measuredOn: latest.date,
@@ -414,6 +496,34 @@ export async function latestRankingDate(
     .orderBy(desc(serpRankings.date))
     .limit(1);
   return row?.date ?? null;
+}
+
+/**
+ * When the newest stored ranking of any of the units visible to the project was
+ * fetched, however long ago; null when there is none. Ordered and limited as
+ * `latestRankingDate`.
+ */
+export async function latestFetchedAt(
+  serpKeywordIds: number[],
+  visibleToProject?: number,
+): Promise<Date | null> {
+  if (serpKeywordIds.length === 0) return null;
+  const [row] = await db
+    .select({ fetchedAt: serpRankings.fetchedAt })
+    .from(serpRankings)
+    .where(
+      and(
+        visibleTo(
+          visibleToProject,
+          serpRankings.serpKeywordId,
+          serpRankings.date,
+        ),
+        inArray(serpRankings.serpKeywordId, serpKeywordIds),
+      ),
+    )
+    .orderBy(desc(serpRankings.date), desc(serpRankings.fetchedAt))
+    .limit(1);
+  return row?.fetchedAt ?? null;
 }
 
 /**

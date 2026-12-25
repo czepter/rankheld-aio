@@ -16,8 +16,13 @@ const REACHED: ProjectSpend = {
   limitEndsOn: "2027-01-01",
   monthSpentUsd: 15,
   monthLimitUsd: 15,
+  monthFreeUsd: 0,
+  freeLimit: "project",
+  limitSource: "own",
   adhocCeilingPercent: 90,
   features: [],
+  accountFreeUsedUp: null,
+  accountTooSmall: false,
   skips: [
     {
       feature: "rank_tracking",
@@ -65,10 +70,51 @@ describe("SerpPausedNotice", () => {
     const { text } = await open({
       ...REACHED,
       scope: "instance_day",
+      accountFreeUsedUp: null,
       skips: [],
     });
 
     expect(text).toContain(germanT("cost.paused.now"));
     expect(text).toContain(germanT("cost.paused.day"));
+  });
+
+  it("names the account's monthly budget, with and without a date", async () => {
+    const account = { ...REACHED, scope: "account_month" as const, skips: [] };
+    const dated = await open(account);
+    const undated = await open({ ...account, limitEndsOn: null });
+
+    expect(dated.text).toContain(germanT("cost.paused.account"));
+    expect(dated.text).toContain("01.01.2027");
+    expect(undated.text).toContain(germanT("cost.paused.account"));
+  });
+
+  /* RANKH-133: a reached cap that waiting does not end is stopped by its size.
+     Pausing keywords frees nothing there, so the notice does not advise it. */
+  it("does not advise to pause keywords for a reached cap that never ends by waiting", async () => {
+    const { text } = await open({
+      ...REACHED,
+      scope: "account_month",
+      limitEndsOn: null,
+      accountTooSmall: false,
+      skips: [],
+    });
+
+    expect(text).toContain(germanT("cost.paused.account"));
+    expect(text).not.toContain(germanT("cost.limit.accountHelp"));
+    expect(text).not.toMatch(/Pausiere/);
+  });
+
+  it("calls a cap that nothing fits under too small, not used up", async () => {
+    const { text } = await open({
+      ...REACHED,
+      scope: "account_month",
+      limitEndsOn: null,
+      accountTooSmall: true,
+      skips: [],
+    });
+
+    expect(text).toContain("Das Ausgabenlimit reicht nicht.");
+    expect(text).not.toContain(germanT("cost.paused.account"));
+    expect(text).not.toContain(germanT("cost.limit.accountHelp"));
   });
 });

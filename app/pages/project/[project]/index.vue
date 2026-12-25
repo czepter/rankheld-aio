@@ -16,7 +16,13 @@ import {
   cardSource,
   performanceCardKpis,
 } from "~/utils/search-performance-overview";
-import { presentMover, splitMovers } from "~/utils/overview-movers";
+import {
+  presentMover,
+  serpMoversAsOf,
+  splitMovers,
+} from "~/utils/overview-movers";
+import { asOfLine } from "~/utils/as-of-line";
+import { formatLongDay } from "~/utils/ai-visibility";
 import { noteKindLabel } from "~/utils/note-kind";
 import { clicksAfter, type NoteTimeline } from "~/utils/notes-timeline";
 import {
@@ -38,6 +44,15 @@ definePageMeta({
 const route = useRoute();
 const localePath = useLocalePath();
 const { t } = useI18n();
+/* The helpers' signature: named values and, for a plural, the count. */
+const translate = (
+  key: string,
+  named: Record<string, unknown> = {},
+  plural?: number,
+) =>
+  plural === undefined
+    ? t(key, named as Record<string, string>)
+    : t(key, named as Record<string, string>, plural);
 const projectId = route.params.project as string;
 const projectBase = `/project/${projectId}`;
 const gscStatus = computed(() =>
@@ -51,11 +66,17 @@ const project = computed(
 );
 
 if (!project.value) {
-  throw createError({ statusCode: 404, message: "Project not found" });
+  throw createError({
+    statusCode: 404,
+    message: t("overview.projectNotFound"),
+  });
 }
 
 useHead({
-  title: () => project.value?.name ?? project.value?.domain ?? "Projekt",
+  title: () =>
+    project.value?.name ??
+    project.value?.domain ??
+    t("overview.projectFallback"),
 });
 
 /* ── Data ──────────────────────────────────────────────────────────────── */
@@ -165,21 +186,21 @@ const searchConsoleCard = computed(() => {
   const mixed = cardData.value;
   if (mixed) {
     return mixed.trend.length === 0
-      ? { kpis: [], empty: "Keine Daten." }
+      ? { kpis: [], empty: t("searchConsole.noData") }
       : {
           kpis: performanceCardKpis(t, mixed, windows.gsc),
           empty: null,
         };
   }
   if (!freshness.value.gscConnected) {
-    return { kpis: [], empty: "Search Console nicht verbunden." };
+    return { kpis: [], empty: t("searchConsole.notConnected") };
   }
   const data = searchConsole.data.value;
-  if (!data) return { kpis: [], empty: OVERVIEW_LOAD_ERROR };
+  if (!data) return { kpis: [], empty: t(OVERVIEW_LOAD_ERROR) };
   if (data.trend.length === 0) {
     return {
       kpis: [],
-      empty: "Keine Daten.",
+      empty: t("searchConsole.noData"),
     };
   }
   return {
@@ -189,7 +210,7 @@ const searchConsoleCard = computed(() => {
 });
 
 const serpCard = computed(() =>
-  serpCardState(serpStatus.value, serpTrend.value.trend),
+  serpCardState(translate, serpStatus.value, serpTrend.value.trend),
 );
 
 const onpageCard = computed(() =>
@@ -208,7 +229,7 @@ const effects = computed(
   () =>
     new Map(
       (timeline.data.value?.annotations ?? []).map((note) => {
-        const { value, tone } = clicksAfter(note.clicksWindow);
+        const { value, tone } = clicksAfter(note.clicksWindow, translate);
         return [note.id, { value, tone }] as const;
       }),
     ),
@@ -216,6 +237,7 @@ const effects = computed(
 
 const noteRows = computed(() =>
   latestNotes(
+    translate,
     notes.data.value.annotations,
     marks.value,
     windows.gsc,
@@ -228,32 +250,48 @@ const noteRows = computed(() =>
 const moverLists = computed(() => {
   const split = splitMovers(movers.data.value.movers);
   const present = (rows: MoverRow[]) =>
-    rows.map((row) => presentMover(row, project.value?.domain));
+    rows.map((row) => presentMover(row, translate, project.value?.domain));
+
+  /* Only the SERP rows know their day; the line names it for them alone. */
+  const serpAsOf = (rows: MoverRow[]) => {
+    const asOf = asOfLine(
+      (key, named) => t(key, named),
+      serpMoversAsOf(rows),
+      /* Written as the SERP overview writes its days (RANKH-146). */
+      (day) => formatLongDay(day, "de-DE"),
+    );
+    return asOf ? t("serp.overview.movers.serpAsOf", { asOf }) : "";
+  };
 
   return [
     {
       key: "winners",
-      title: "Top-Gewinner",
+      title: t("overview.movers.winners"),
       rows: present(split.winners),
+      serpAsOf: serpAsOf(split.winners),
     },
     {
       key: "losers",
-      title: "Top-Verlierer",
+      title: t("overview.movers.losers"),
       rows: present(split.losers),
+      serpAsOf: serpAsOf(split.losers),
     },
   ];
 });
 
-/* The movers compare the last 7 days with the 7 before, counted from today. */
-const MOVERS_BASIS = `${formatDayRange(
-  shiftIsoDay(windows.movers.endDate, -6),
-  windows.movers.endDate,
-)}, alle Quellen`;
+/* The movers compare the last 7 days with the 7 before, counted from today.
+   The days keep their German format (RANKH-146). */
+const MOVERS_BASIS = t("overview.movers.basis", {
+  range: formatDayRange(
+    shiftIsoDay(windows.movers.endDate, -6),
+    windows.movers.endDate,
+  ),
+});
 </script>
 
 <template>
   <div class="px-[34px] pt-[30px] pb-14">
-    <RhPageHeader title="Übersicht">
+    <RhPageHeader :title="t('overview.title')">
       <template #actions>
         <RhButton
           variant="secondary"
@@ -261,10 +299,13 @@ const MOVERS_BASIS = `${formatDayRange(
         >
           {{ t("recommendations.title") }}
         </RhButton>
-        <AppCapabilityGate capability="project.write" label="Notiz">
+        <AppCapabilityGate
+          capability="project.write"
+          :label="t('detail.notes.add')"
+        >
           <RhButton variant="secondary" :to="newNotePath">
             <Icon name="lucide:plus" class="size-4" aria-hidden="true" />
-            Notiz
+            {{ t("detail.notes.add") }}
           </RhButton>
         </AppCapabilityGate>
       </template>
@@ -273,13 +314,14 @@ const MOVERS_BASIS = `${formatDayRange(
     <div class="mt-[30px] space-y-[22px]">
       <RhCard v-if="gscStatus" class="text-sm text-fg-2">
         <span v-if="gscStatus === 'missing-refresh-token'">
-          Google hat keinen Refresh Token geliefert. Bitte starte die Verbindung
-          erneut.
+          {{ t("overview.gscStatus.missingRefreshToken") }}
         </span>
         <span v-else-if="gscStatus === 'connected'">
-          Property verbunden. Der Sync läuft.
+          {{ t("overview.gscStatus.connected") }}
         </span>
-        <span v-else> GSC-Status: {{ gscStatus }} </span>
+        <span v-else>
+          {{ t("overview.gscStatus.other", { status: gscStatus }) }}
+        </span>
       </RhCard>
 
       <AppProjectSetupChecklist
@@ -289,15 +331,15 @@ const MOVERS_BASIS = `${formatDayRange(
 
       <div class="grid grid-cols-1 gap-[22px] xl:grid-cols-3">
         <RhCard
-          title="Search Performance"
-          :subtitle="comparedPeriods(windows.gsc)"
+          :title="t('nav.groups.searchConsole')"
+          :subtitle="comparedPeriods(translate, windows.gsc)"
         >
           <template #actions>
             <NuxtLink
               :to="performancePath('/search-console')"
               class="rh-link text-[13.5px]"
             >
-              Öffnen
+              {{ t("overview.open") }}
             </NuxtLink>
           </template>
           <RhKpiGrid v-if="searchConsoleCard.kpis.length > 0">
@@ -327,19 +369,22 @@ const MOVERS_BASIS = `${formatDayRange(
                 :to="localePath(`${projectBase}/settings/search-console`)"
                 class="rh-link"
               >
-                Verbinden
+                {{ t("searchConsole.connect") }}
               </NuxtLink>
             </AppCapabilityGate>
           </p>
         </RhCard>
 
-        <RhCard title="SERP Tracking" :subtitle="serpCard.subtitle">
+        <RhCard
+          :title="t('nav.groups.serpTracking')"
+          :subtitle="serpCard.subtitle"
+        >
           <template #actions>
             <NuxtLink
               :to="performancePath('/serp-tracking', windows.serp)"
               class="rh-link text-[13.5px]"
             >
-              Öffnen
+              {{ t("overview.open") }}
             </NuxtLink>
           </template>
           <RhKpiGrid v-if="serpCard.kpis.length > 0">
@@ -365,18 +410,18 @@ const MOVERS_BASIS = `${formatDayRange(
               :to="localePath(`${projectBase}/serp-tracking/keywords`)"
               class="rh-link"
             >
-              Keywords öffnen
+              {{ t("serp.overview.movers.link") }}
             </NuxtLink>
           </p>
         </RhCard>
 
-        <RhCard title="OnPage" :subtitle="onpageCard.subtitle">
+        <RhCard :title="t('nav.groups.onpage')" :subtitle="onpageCard.subtitle">
           <template #actions>
             <NuxtLink
               :to="performancePath('/onpage', windows.onpage)"
               class="rh-link text-[13.5px]"
             >
-              Öffnen
+              {{ t("overview.open") }}
             </NuxtLink>
           </template>
           <RhKpiGrid v-if="onpageCard.kpis.length > 0">
@@ -404,7 +449,7 @@ const MOVERS_BASIS = `${formatDayRange(
     </div>
 
     <h2 class="mt-10 mb-4 text-[17px] font-medium text-fg-2">
-      Aufschlüsselung
+      {{ t("serp.overview.breakdown") }}
     </h2>
     <div class="grid grid-cols-1 gap-[22px] xl:grid-cols-2">
       <AppOverviewClicksCard
@@ -429,7 +474,13 @@ const MOVERS_BASIS = `${formatDayRange(
 
     <div class="mt-10 grid grid-cols-1 gap-x-14 gap-y-10 xl:grid-cols-2">
       <div v-for="list in moverLists" :key="list.key" class="min-w-0">
-        <RhRowList :title="list.title" :subtitle="MOVERS_BASIS">
+        <RhRowList
+          :title="list.title"
+          :subtitle="
+            list.serpAsOf ? `${MOVERS_BASIS} · ${list.serpAsOf}` : MOVERS_BASIS
+          "
+          :stacked="list.serpAsOf ? 'always' : 'narrow'"
+        >
           <RhRow
             v-for="row in list.rows"
             :key="row.key"
@@ -446,12 +497,13 @@ const MOVERS_BASIS = `${formatDayRange(
             :secondary="row.secondary"
             :value="row.value"
             :tone="row.tone"
+            wrap-secondary
           />
           <p v-if="list.rows.length === 0" class="py-3.5 text-sm text-fg-2">
             {{
               movers.error.value
-                ? "Konnte nicht geladen werden."
-                : "Keine Bewegungen."
+                ? t(OVERVIEW_LOAD_ERROR)
+                : t("overview.movers.none")
             }}
           </p>
         </RhRowList>
@@ -460,9 +512,9 @@ const MOVERS_BASIS = `${formatDayRange(
 
     <RhRowList
       class="mt-10"
-      title="Letzte Notizen"
+      :title="t('overview.notes.title')"
       :link-to="notesPath"
-      link-label="Notizen öffnen"
+      :link-label="t('overview.notes.open')"
     >
       <RhRow
         v-for="row in noteRows"
@@ -475,19 +527,21 @@ const MOVERS_BASIS = `${formatDayRange(
       >
         <template #chip>
           <RhChip class="max-w-[40%] shrink-0 overflow-hidden">
-            <span class="sr-only">Typ: </span>
-            <span class="truncate">{{ noteKindLabel(row.kind) }}</span>
+            <span class="sr-only">{{ t("overview.notes.kind") }}</span>
+            <span class="truncate">{{ noteKindLabel(row.kind, t) }}</span>
           </RhChip>
         </template>
       </RhRow>
       <p v-if="noteRows.length === 0" class="py-3.5 text-sm text-fg-2">
         <template v-if="notes.error.value">
-          Konnte nicht geladen werden.
+          {{ t(OVERVIEW_LOAD_ERROR) }}
         </template>
         <template v-else>
-          Noch keine Notizen.
+          {{ t("overview.notes.none") }}
           <AppCapabilityGate capability="project.write">
-            <NuxtLink :to="newNotePath" class="rh-link">Notiz anlegen</NuxtLink>
+            <NuxtLink :to="newNotePath" class="rh-link">
+              {{ t("overview.notes.create") }}
+            </NuxtLink>
           </AppCapabilityGate>
         </template>
       </p>

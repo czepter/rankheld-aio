@@ -1,5 +1,5 @@
 /* Competitor discovery: its states, the paid body and what stays free. */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   cleanupPages,
@@ -7,6 +7,7 @@ import {
   refusal,
   type Call,
 } from "../test/domain-page";
+import { accountLimitText } from "../utils/account-limit";
 
 const row = (domain: string, status: string, shared: number) => ({
   domain,
@@ -82,6 +83,27 @@ describe("competitor discovery", () => {
     expect(page.text()).toContain("Keywords, eins pro Zeile");
     expect(page.text()).toContain("0 von 100");
     expect(page.byAttribute("data-competitor-table")).toHaveLength(0);
+  });
+
+  it("names the account budget as the reason it is blocked", async () => {
+    vi.stubGlobal("accountLimitText", accountLimitText);
+    const rest = routes();
+    const page = await mountPage("competitors", (call) =>
+      call.url.endsWith("/spend")
+        ? {
+            state: "ok",
+            scope: null,
+            monthSpentUsd: 1,
+            monthLimitUsd: 15,
+            adhocCeilingPercent: 90,
+            accountFreeUsedUp: { resumesOn: "2027-01-01" },
+          }
+        : rest(call),
+    );
+
+    expect(page.text()).toContain("Das Monatsbudget des Kontos ist verplant.");
+    expect(page.text()).toContain("wieder ab 01.01.2027.");
+    expect(page.text()).not.toContain("Das Monatslimit ist erreicht.");
   });
 
   it("asks for the price first and then buys with that ceiling", async () => {

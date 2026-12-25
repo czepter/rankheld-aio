@@ -9,11 +9,17 @@ const mocks = vi.hoisted(() => ({
 const inRange = (from: string, to: string) =>
   mocks.rows.filter((row) => row.date >= from && row.date <= to);
 
+vi.mock("#server/repositories/account-quota.repo", () => ({
+  findSerpDepthByProjectIds: async () => new Map(),
+}));
 vi.mock("#server/db", () => ({ db: {} }));
 vi.mock("#server/repositories/tracked-keyword.repo", () => ({
   listActiveSerpKeywordIdsByProject: vi.fn(async () =>
     mocks.units.map((unit) => ({ serpKeywordId: unit.id })),
   ),
+}));
+vi.mock("#server/repositories/serp-keyword-frequency-change.repo", () => ({
+  listSince: vi.fn(async () => []),
 }));
 vi.mock("#server/repositories/serp-keyword.repo", () => ({
   findByIds: vi.fn(async () => mocks.units),

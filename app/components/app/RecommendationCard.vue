@@ -12,6 +12,7 @@ import {
   stepParams,
   stepVariant,
 } from "~/utils/recommendations";
+import { unknownRankText } from "~/utils/unknown-rank";
 
 /*
  * One page: a button header with the summary, the four sources that know
@@ -303,7 +304,9 @@ const chipTone = {
                   </template>
                 </template>
                 <template v-else>{{
-                  t("recommendations.serp.notFound")
+                  signals.serp.rankUnknown
+                    ? unknownRankText(t, signals.serp.checkedDepth ?? null)
+                    : t("recommendations.serp.notFound")
                 }}</template>
               </span>
             </div>

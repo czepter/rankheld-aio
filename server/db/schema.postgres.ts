@@ -7,6 +7,7 @@ import {
   integer,
   bigint,
   bigserial,
+  foreignKey,
   smallint,
   jsonb,
   uniqueIndex,
@@ -25,6 +26,12 @@ import {
 import { relations, sql } from "drizzle-orm";
 import { createId } from "@paralleldrive/cuid2";
 import { idColumns, timestamps } from "./helpers";
+import type {
+  ShareLocale,
+  SharePeriodDays,
+  ShareView,
+  ShareArea,
+} from "../../shared/types/share";
 import type {
   AnalyticsProviderId,
   AnalyticsTokenProviderId,
@@ -156,6 +163,33 @@ export const verification = pgTable("verification", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
 });
 
+/** Progress of deleting an account (RANKH-109); outlives the user row. */
+export const accountDeletions = pgTable("account_deletions", {
+  userId: text("user_id").primaryKey(),
+  email: text("email"),
+  name: text("name"),
+  requestedBy: text("requested_by"),
+  status: text("status", {
+    enum: ["pending", "running", "failed", "done"],
+  }).notNull(),
+  step: text("step"),
+  projectsTotal: integer("projects_total"),
+  projectsDeleted: integer("projects_deleted").notNull().default(0),
+  googleRevokeFailed: integer("google_revoke_failed").notNull().default(0),
+  googleRevoked: integer("google_revoked").notNull().default(0),
+  orphanUnitIds: jsonb("orphan_unit_ids").$type<number[]>(),
+  lastError: text("last_error"),
+  attempts: integer("attempts").notNull().default(0),
+  requestedAt: timestamp("requested_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+});
+
 export const workerTaskEvents = pgTable(
   "worker_task_events",
   {
@@ -219,6 +253,27 @@ export const workerTaskEvents = pgTable(
 );
 
 // Projects
+/**
+ * A named group of people (ADR-013). A team does not own anything: it is a
+ * second source of roles for the properties put into it (`projects.team_id`).
+ * `userId` is the owner of the team, who has no row in `team_members`. Deleted
+ * with the owner's account, see migration 0107.
+ */
+export const teams = pgTable(
+  "teams",
+  {
+    ...idColumns("teams"),
+    name: text("name").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    ...timestamps,
+  },
+  (table) => ({
+    userIdx: index("teams_user_idx").on(table.userId),
+  }),
+);
+
 export const projects = pgTable(
   "projects",
   {
@@ -226,6 +281,13 @@ export const projects = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id),
+    /**
+     * The team whose members also reach this project (ADR-013), at most one.
+     * Null for a project in no team, and again after a change of owner.
+     */
+    teamId: bigint("team_id", { mode: "number" }).references(() => teams.id, {
+      onDelete: "set null",
+    }),
     name: text("name").notNull(),
     rootUrl: text("root_url").notNull(),
     /**
@@ -251,6 +313,13 @@ export const projects = pgTable(
      * choice belongs to the property and resets when it changes hands.
      */
     mailsEnabled: boolean("mails_enabled").notNull().default(true),
+    /**
+     * The weekly ranking report only (RANKH-150); alerts and the other mails
+     * follow `mailsEnabled`. Belongs to the owner and resets on a hand-over.
+     */
+    weeklyReportEnabled: boolean("weekly_report_enabled")
+      .notNull()
+      .default(true),
     // The own-domain backlink archive (RANKH-54): off | weekly | daily. Paid and
     // scheduled, so it starts only when the user switches it on.
     backlinkArchiveInterval: text("backlink_archive_interval")
@@ -275,6 +344,7 @@ export const projects = pgTable(
     // listByUserAfterId, lets the planner satisfy `WHERE user_id = ? AND id
     // > ?  ORDER BY id` directly from the index.
     userIdIdx: index("projects_user_id_idx").on(table.userId, table.id),
+    teamIdIdx: index("projects_team_idx").on(table.teamId),
   }),
 );
 
@@ -350,6 +420,139 @@ export const projectInvitations = pgTable(
     ),
     roleCheck: check(
       "project_invitations_role_check",
+      sql`${table.role} IN ('editor', 'viewer')`,
+    ),
+  }),
+);
+
+/**
+ * A public, revocable link to one page view of a project, or to areas of it.
+ * Only the SHA-256 of the token is stored. The target column that is set follows
+ * `view`, `areas` is set for the view `project` alone;
+ * `expiresAt` null means the link does not expire.
+ */
+export const projectShareLinks = pgTable(
+  "project_share_links",
+  {
+    ...idColumns("project_share_links"),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    view: text("view").$type<ShareView>().notNull(),
+    areas: text("areas").array().$type<ShareArea[]>(),
+    trackedKeywordId: bigint("tracked_keyword_id", {
+      mode: "number",
+    }).references(() => trackedKeywords.id, { onDelete: "cascade" }),
+    trackedKeywordGroupId: bigint("tracked_keyword_group_id", {
+      mode: "number",
+    }).references(() => trackedKeywordGroups.id, { onDelete: "cascade" }),
+    periodDays: integer("period_days").$type<SharePeriodDays>().notNull(),
+    locale: text("locale").$type<ShareLocale>().notNull(),
+    tokenSha256: text("token_sha256").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    lastAccessedAt: timestamp("last_accessed_at", { withTimezone: true }),
+    /** Null once the creating person's account is gone. */
+    createdBy: text("created_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    tokenUnique: uniqueIndex("project_share_links_token_sha256_unique").on(
+      table.tokenSha256,
+    ),
+    projectIdx: index("project_share_links_project_idx").on(
+      table.projectId,
+      table.createdAt,
+    ),
+    viewCheck: check(
+      "project_share_links_view_check",
+      sql`${table.view} IN ('serp_keyword', 'serp_group', 'serp_overview', 'project')`,
+    ),
+    targetCheck: check(
+      "project_share_links_target_check",
+      sql`(${table.trackedKeywordId} IS NOT NULL) = (${table.view} = 'serp_keyword') AND (${table.trackedKeywordGroupId} IS NOT NULL) = (${table.view} = 'serp_group')`,
+    ),
+    areasCheck: check(
+      "project_share_links_areas_check",
+      sql`(${table.areas} IS NOT NULL) = (${table.view} = 'project') AND (${table.areas} IS NULL OR (cardinality(${table.areas}) > 0 AND ${table.areas} <@ ARRAY['search_performance', 'serp_tracking', 'onpage']::text[]))`,
+    ),
+    periodCheck: check(
+      "project_share_links_period_check",
+      sql`${table.periodDays} IN (28, 90, 365)`,
+    ),
+    localeCheck: check(
+      "project_share_links_locale_check",
+      sql`${table.locale} IN ('de', 'en')`,
+    ),
+  }),
+);
+
+/**
+ * People in a team besides its owner (ADR-013). Same two roles as
+ * `project_members`; they apply to every property in the team.
+ */
+export const teamMembers = pgTable(
+  "team_members",
+  {
+    ...idColumns("team_members"),
+    teamId: bigint("team_id", { mode: "number" })
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: text("role").$type<"editor" | "viewer">().notNull(),
+    /** Null once the inviting person's account is gone. */
+    invitedBy: text("invited_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    teamUserUnique: uniqueIndex("team_members_team_user_unique").on(
+      table.teamId,
+      table.userId,
+    ),
+    userIdx: index("team_members_user_idx").on(table.userId),
+    roleCheck: check(
+      "team_members_role_check",
+      sql`${table.role} IN ('editor', 'viewer')`,
+    ),
+  }),
+);
+
+/** An invitation to a team, built and ruled like `projectInvitations`. */
+export const teamInvitations = pgTable(
+  "team_invitations",
+  {
+    ...idColumns("team_invitations"),
+    teamId: bigint("team_id", { mode: "number" })
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    role: text("role").$type<"editor" | "viewer">().notNull(),
+    tokenSha256: text("token_sha256").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    /** Null once the inviting person's account is gone. */
+    invitedBy: text("invited_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    tokenUnique: uniqueIndex("team_invitations_token_sha256_unique").on(
+      table.tokenSha256,
+    ),
+    teamIdx: index("team_invitations_team_idx").on(
+      table.teamId,
+      table.createdAt,
+    ),
+    roleCheck: check(
+      "team_invitations_role_check",
       sql`${table.role} IN ('editor', 'viewer')`,
     ),
   }),
@@ -2052,6 +2255,33 @@ export const serpTaskLog = pgTable(
   }),
 );
 
+// One row per switch of a unit's resolved cadence, so past days are judged by
+// the cadence they had and not by the current one.
+export const serpKeywordFrequencyChanges = pgTable(
+  "serp_keyword_frequency_changes",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    serpKeywordId: integer("serp_keyword_id").notNull(),
+    previousFrequency: text("previous_frequency").notNull(),
+    fetchFrequency: text("fetch_frequency").notNull(),
+    changedAt: timestamp("changed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    // Named by hand: the generated name exceeds Postgres' 63 characters.
+    serpKeywordFk: foreignKey({
+      name: "serp_keyword_frequency_changes_unit_fk",
+      columns: [table.serpKeywordId],
+      foreignColumns: [serpKeywords.id],
+    }).onDelete("cascade"),
+    unitIdx: index("serp_keyword_frequency_changes_unit_idx").on(
+      table.serpKeywordId,
+      table.changedAt,
+    ),
+  }),
+);
+
 // Project-scoped keyword the user chose to track; references the technical unit.
 export const trackedKeywords = pgTable(
   "tracked_keywords",
@@ -3182,6 +3412,28 @@ export const providerCostDaily = pgTable(
   }),
 );
 
+/**
+ * What each account was charged per UTC day, by the owner a project had when
+ * the request started. No foreign key: see `spendReservations.ownerId`.
+ */
+export const accountSpendDaily = pgTable(
+  "account_spend_daily",
+  {
+    day: date("day").notNull(),
+    userId: text("user_id").notNull(),
+    chargedUsd: numeric("charged_usd", {
+      precision: 14,
+      scale: 8,
+      mode: "number",
+    })
+      .notNull()
+      .default(0),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.day, table.userId] }),
+  }),
+);
+
 /** The actual provider cost per day, scope, provider and feature (UTC days). */
 export const providerActualDaily = pgTable(
   "provider_actual_daily",
@@ -3298,11 +3550,16 @@ export const spendReservations = pgTable(
   {
     id: bigserial("id", { mode: "number" }).primaryKey(),
     projectId: integer("project_id").references(() => projects.id, {
-      onDelete: "cascade",
+      onDelete: "set null",
     }),
     userId: text("user_id").references(() => user.id, {
       onDelete: "set null",
     }),
+    /**
+     * The project's owner when the request started. No foreign key: the money
+     * stays counted for that account whatever happens to the project.
+     */
+    ownerId: text("owner_id"),
     feature: text("feature").notNull(),
     class: text("class").$type<"scheduled" | "adhoc">().notNull(),
     reservedUsd: numeric("reserved_usd", {
@@ -3342,6 +3599,9 @@ export const spendReservations = pgTable(
   (table) => ({
     openProjectIdx: index("spend_reservations_open_project_idx")
       .on(table.projectId)
+      .where(sql`${table.state} = 'open'`),
+    openOwnerIdx: index("spend_reservations_open_owner_idx")
+      .on(table.ownerId)
       .where(sql`${table.state} = 'open'`),
     openExpiresIdx: index("spend_reservations_open_expires_idx")
       .on(table.expiresAt)
@@ -4053,6 +4313,172 @@ export const domainWatches = pgTable("domain_watches", {
   ...timestamps,
 });
 
+/* ── KI-Sichtbarkeit (RANKH-110, ADR-015) ─────────────────────────────── */
+
+export const aiVisibilitySettings = pgTable("ai_visibility_settings", {
+  projectId: integer("project_id")
+    .primaryKey()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  enabled: boolean("enabled").notNull().default(false),
+  locationCode: integer("location_code").notNull(),
+  languageCode: text("language_code").notNull(),
+  brandName: text("brand_name").notNull(),
+  brandVariants: text("brand_variants").array().notNull().default([]),
+  costConfirmedAt: timestamp("cost_confirmed_at", { withTimezone: true }),
+  /** The user who confirmed the cost. No foreign key: the fact outlives the account. */
+  costConfirmedBy: text("cost_confirmed_by"),
+  /**
+   * The AI searches that confirmation named. Only these are asked, and paid,
+   * however many the instance switches on later (RANKH-129).
+   */
+  costConfirmedEngines: text("cost_confirmed_engines")
+    .array()
+    .notNull()
+    .default([]),
+  ...timestamps,
+});
+
+export const aiVisibilityQuestions = pgTable(
+  "ai_visibility_questions",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    cuid: text("cuid")
+      .notNull()
+      .unique("ai_visibility_questions_cuid_unique")
+      .$defaultFn(() => createId()),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    state: text("state")
+      .$type<"active" | "paused">()
+      .notNull()
+      .default("active"),
+    ...timestamps,
+  },
+  (table) => ({
+    projectIdx: index("ai_visibility_questions_project_idx").on(
+      table.projectId,
+    ),
+  }),
+);
+
+/** The text of a question over time; the newest version is the current one. */
+export const aiVisibilityQuestionVersions = pgTable(
+  "ai_visibility_question_versions",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    questionId: bigint("question_id", { mode: "number" })
+      .notNull()
+      .references(() => aiVisibilityQuestions.id, { onDelete: "cascade" }),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    questionIdx: index("ai_visibility_question_versions_question_idx").on(
+      table.questionId,
+    ),
+    projectIdx: index("ai_visibility_question_versions_project_idx").on(
+      table.projectId,
+    ),
+  }),
+);
+
+/** At most one run per project and UTC ISO week: the idempotency key of the paid work. */
+export const aiVisibilityRuns = pgTable(
+  "ai_visibility_runs",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    cuid: text("cuid")
+      .notNull()
+      .unique("ai_visibility_runs_cuid_unique")
+      .$defaultFn(() => createId()),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    /** Monday of the week, `YYYY-MM-DD`. */
+    periodStart: date("period_start").notNull(),
+    trigger: text("trigger").$type<"weekly" | "initial">().notNull(),
+    state: text("state")
+      .$type<"running" | "done" | "skipped">()
+      .notNull()
+      .default("running"),
+    skipReason: text("skip_reason"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (table) => ({
+    projectPeriodUnique: uniqueIndex(
+      "ai_visibility_runs_project_period_unique",
+    ).on(table.projectId, table.periodStart),
+    runningIdx: index("ai_visibility_runs_running_idx")
+      .on(table.createdAt)
+      .where(sql`${table.state} = 'running'`),
+  }),
+);
+
+export const aiVisibilityResults = pgTable(
+  "ai_visibility_results",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    runId: bigint("run_id", { mode: "number" })
+      .notNull()
+      .references(() => aiVisibilityRuns.id, { onDelete: "cascade" }),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    questionVersionId: bigint("question_version_id", { mode: "number" })
+      .notNull()
+      .references(() => aiVisibilityQuestionVersions.id, {
+        onDelete: "cascade",
+      }),
+    engine: text("engine").notNull(),
+    state: text("state")
+      .$type<"pending" | "done" | "no_answer" | "failed">()
+      .notNull()
+      .default("pending"),
+    /** Null unless the state is `done`: no answer or a failure is never "not mentioned". */
+    mentioned: boolean("mentioned"),
+    linked: boolean("linked"),
+    /** Plain text, sanitized. Foreign content: never rendered as HTML. */
+    answerText: text("answer_text"),
+    sources:
+      jsonb("sources").$type<
+        { url: string; title: string; domain: string }[]
+      >(),
+    failureCode: text("failure_code"),
+    providerTaskId: text("provider_task_id"),
+    /** Echoed by the provider; names this row when the post answer was lost. */
+    tag: text("tag").notNull(),
+    postedAt: timestamp("posted_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    checkedAt: timestamp("checked_at", { withTimezone: true }),
+    costUsd: numeric("cost_usd", { precision: 14, scale: 8, mode: "number" }),
+  },
+  (table) => ({
+    runVersionEngineUnique: uniqueIndex(
+      "ai_visibility_results_run_version_engine_unique",
+    ).on(table.runId, table.questionVersionId, table.engine),
+    providerTaskUnique: uniqueIndex(
+      "ai_visibility_results_provider_task_unique",
+    ).on(table.providerTaskId),
+    projectIdx: index("ai_visibility_results_project_idx").on(table.projectId),
+    versionIdx: index("ai_visibility_results_version_idx").on(
+      table.questionVersionId,
+    ),
+    pendingIdx: index("ai_visibility_results_pending_idx")
+      .on(table.postedAt)
+      .where(sql`${table.state} = 'pending'`),
+  }),
+);
+
 /** What the owner ticked off by hand about the start page (RANKH-90). */
 export const projectChecklists = pgTable("project_checklists", {
   projectId: integer("project_id")
@@ -4494,6 +4920,93 @@ export const bingUrlSubmissions = pgTable(
     projectCreatedIdx: index("bing_url_submissions_project_created_idx").on(
       table.projectId,
       table.createdAt.desc(),
+    ),
+  }),
+);
+
+/**
+ * What one account may use across all projects it owns. No row, or a null
+ * value, means unlimited.
+ */
+export const accountQuotas = pgTable(
+  "account_quotas",
+  {
+    userId: text("user_id")
+      .primaryKey()
+      .references(() => user.id, { onDelete: "cascade" }),
+    weeklyMeasurements: integer("weekly_measurements"),
+    monthlySpendUsd: numeric("monthly_spend_usd", {
+      precision: 12,
+      scale: 2,
+      mode: "number",
+    }),
+    /** Organic positions per rank check (RANKH-106); null: the instance value. */
+    serpDepth: integer("serp_depth"),
+    updatedBy: text("updated_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    weeklyMeasurementsCheck: check(
+      "account_quotas_weekly_measurements_check",
+      sql`${table.weeklyMeasurements} >= 0`,
+    ),
+    serpDepthCheck: check(
+      "account_quotas_serp_depth_check",
+      sql`${table.serpDepth} BETWEEN 10 AND 100 AND ${table.serpDepth} % 10 = 0`,
+    ),
+  }),
+);
+
+/**
+ * An invitation to create an account (ADR-014). `claimedAt` is the lease of a
+ * running sign-up and the fence against one that took too long.
+ */
+export const accountInvitations = pgTable(
+  "account_invitations",
+  {
+    ...idColumns("account_invitations"),
+    tokenSha256: text("token_sha256")
+      .notNull()
+      .unique("account_invitations_token_sha256_unique"),
+    note: text("note").notNull(),
+    weeklyMeasurements: integer("weekly_measurements").notNull().default(70),
+    monthlySpendUsd: numeric("monthly_spend_usd", {
+      precision: 12,
+      scale: 2,
+      mode: "number",
+    })
+      .notNull()
+      .default(1),
+    /** Copied to the account on sign-up; null (older invitations): the instance value. */
+    serpDepth: integer("serp_depth"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    claimedAt: timestamp("claimed_at", { withTimezone: true }),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    usedBy: text("used_by").references(() => user.id, { onDelete: "set null" }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdBy: text("created_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    weeklyMeasurementsCheck: check(
+      "account_invitations_weekly_measurements_check",
+      sql`${table.weeklyMeasurements} >= 0`,
+    ),
+    monthlySpendCheck: check(
+      "account_invitations_monthly_spend_usd_check",
+      sql`${table.monthlySpendUsd} >= 0`,
+    ),
+    serpDepthCheck: check(
+      "account_invitations_serp_depth_check",
+      sql`${table.serpDepth} BETWEEN 10 AND 100 AND ${table.serpDepth} % 10 = 0`,
     ),
   }),
 );

@@ -20,7 +20,7 @@ import {
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "Backlinks",
+  title: "nav.searchConsole.backlinks",
 });
 
 /* Inbound links as Bing counts them: the project's own pages by link count,
@@ -37,7 +37,10 @@ const project = computed(
   () => projects.value.find((item) => item.id === projectId) ?? null,
 );
 if (!project.value) {
-  throw createError({ statusCode: 404, message: "Project not found" });
+  throw createError({
+    statusCode: 404,
+    message: t("overview.projectNotFound"),
+  });
 }
 useHead({ title: () => `Backlinks – ${project.value?.name ?? ""}` });
 

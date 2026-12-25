@@ -22,6 +22,7 @@ import type {
   AnalyticsProviderId,
   AnalyticsTokenProviderId,
 } from "~~/shared/utils/analytics-sources";
+import type { OAuthLocale } from "~~/shared/utils/oauth-locale";
 
 import { backfillWindows, todayInZone } from "./sync";
 import {
@@ -37,6 +38,12 @@ import {
   isSourceConfigured,
   providerOfTokenConnection,
 } from "./access";
+import {
+  analyticsAccessOfSource,
+  analyticsConnectDisabled,
+  assertMayConnectAnalytics,
+  mayConnectAnalytics,
+} from "./connect-access";
 import { analyticsError, throwTokenSourceError } from "./errors";
 import { gateOfSource } from "./gate";
 import { createGoogleProvider } from "./providers/google";
@@ -87,9 +94,10 @@ function notConfigured(): ServiceError {
 export async function startGaOauth(
   userId: string,
   projectCuid: string,
-  options: { returnTo?: "settings-integrations" } = {},
+  options: { returnTo?: "settings-integrations"; locale?: OAuthLocale } = {},
 ): Promise<string> {
   await requireProjectAccess(userId, projectCuid, "google.connect");
+  await assertMayConnectAnalytics(userId, { projectCuid });
   if (!isGoogleOAuthConfigured()) throw notConfigured();
 
   // Consents nobody finished must not keep refresh tokens around.
@@ -120,6 +128,9 @@ export async function completeGaOauth(
     projectCuid,
     "google.connect",
   );
+
+  // A state issued while connecting was allowed connects nothing afterwards.
+  await assertMayConnectAnalytics(userId, { projectCuid: project.cuid });
 
   const oauthClient = await getGaOAuthClient();
   const { tokens } = await oauthClient.getToken(code);
@@ -312,6 +323,28 @@ async function resolveConnection(
   };
 }
 
+/**
+ * "Erneut abrufen": the bound, working source again over the same connection.
+ * Allowed without the right to connect, because nothing new is connected.
+ */
+async function isRefetchOfBoundSource(
+  projectId: number,
+  input: ConnectAnalyticsSourceInput,
+): Promise<boolean> {
+  if (!input.reconnect) return false;
+  const row =
+    await analyticsSourceRepo.findByProjectIdWithConnection(projectId);
+  if (!row || row.disconnectedAt || gateOfSource(row) !== "ok") return false;
+  return (
+    (input.provider ?? "google") === row.provider &&
+    (input.siteId ?? input.propertyId) === row.siteId &&
+    (input.connectionId ?? input.gaConnectionId) ===
+      (row.gaConnectionId ?? row.tokenConnectionId) &&
+    // Another zone would replace the stored days.
+    (!input.timeZone || input.timeZone === row.timeZone)
+  );
+}
+
 /** Binds one site of one source to the project and queues the backfill. */
 export async function connectAnalyticsSource(
   userId: string,
@@ -323,6 +356,12 @@ export async function connectAnalyticsSource(
     projectCuid,
     "google.connect",
   );
+  if (
+    !(await mayConnectAnalytics(userId)) &&
+    !(await isRefetchOfBoundSource(project.id, input))
+  ) {
+    throw analyticsConnectDisabled();
+  }
   const provider = input.provider ?? "google";
   const connectionId = input.connectionId ?? input.gaConnectionId;
   const siteId = input.siteId ?? input.propertyId;
@@ -595,9 +634,14 @@ export async function getAnalyticsConnectionStatus(
   const row = await analyticsSourceRepo.findByProjectIdWithConnection(
     project.id,
   );
+  const access = await analyticsAccessOfSource(
+    await mayConnectAnalytics(userId),
+    row,
+  );
 
   if (!row) {
     return {
+      access,
       configured: isAnySourceConfigured(),
       status: "missing" as const,
       property: null,
@@ -616,6 +660,7 @@ export async function getAnalyticsConnectionStatus(
   const connection = row.gaConnection ?? row.tokenConnection;
 
   return {
+    access,
     configured: isSourceConfigured(row.provider),
     status: gateOfSource(row),
     ...sourceFields(row.provider),

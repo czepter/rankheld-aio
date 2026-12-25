@@ -10,7 +10,11 @@ import { projectSitemapPath } from "~~/shared/utils/project-sitemap-paths";
 // Vue's ESLint template parser reads a bare `|` in a template as a filter.
 type ChipTone = "ok" | "warn" | "bad" | "neutral";
 
-definePageMeta({ middleware: "auth", layout: "app", title: "Sitemaps" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "nav.onpage.sitemaps",
+});
 
 const route = useRoute();
 const { t } = useI18n();

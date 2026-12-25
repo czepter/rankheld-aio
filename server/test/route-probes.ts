@@ -127,13 +127,55 @@ const date = "2026-07-01";
 const files = { format: "csv", locale: "de" } as const;
 
 export const ROUTE_PROBES: Record<string, RouteProbe> = {
+  "GET /api/projects/:cuid/ai-visibility/cost-preview": {
+    query: { activeQuestions: "3" },
+  },
+  "PUT /api/projects/:cuid/ai-visibility/settings": {
+    body: {
+      enabled: false,
+      locationCode: 2276,
+      languageCode: "de",
+      brandName: "Probe",
+      brandVariants: [],
+    },
+  },
+  "POST /api/projects/:cuid/ai-visibility/confirm": {
+    body: { engines: ["chatgpt"] },
+  },
+  "POST /api/projects/:cuid/ai-visibility/questions": {
+    body: { text: "Probe question" },
+  },
+  "PATCH /api/projects/:cuid/ai-visibility/questions/:questionCuid": {
+    body: { text: "Probe question" },
+  },
+  "POST /api/teams": { body: { name: "Probe" } },
+  "PATCH /api/teams/:teamCuid": { body: { name: "Probe" } },
+  "PATCH /api/teams/:teamCuid/members/:memberCuid": {
+    body: { role: "viewer" },
+  },
+  "POST /api/teams/:teamCuid/invitations": {
+    body: { email: "probe@example.com", role: "viewer" },
+  },
+  "POST /api/teams/:teamCuid/properties": { body: { projectCuids: ["x"] } },
+  "POST /api/teams/:teamCuid/properties/remove": {
+    body: { projectCuids: ["x"] },
+  },
   "PATCH /api/projects/:cuid/members/:memberCuid": { body: { role: "viewer" } },
   "PUT /api/projects/:cuid/mails": { body: { enabled: false } },
+  "PUT /api/projects/:cuid/weekly-report": { body: { enabled: false } },
   "POST /api/projects/:cuid/transfer": {
     body: { memberCuid: "missing-member" },
   },
   "POST /api/projects/:cuid/invitations": {
     body: { email: "invitee@example.com", role: "viewer" },
+  },
+  "POST /api/projects/:cuid/share-links": {
+    body: {
+      view: "serp_overview",
+      periodDays: 28,
+      expiresInDays: null,
+      locale: "de",
+    },
   },
   "POST /api/projects/:cuid/annotations": { body: { date, note: "x" } },
   "PUT /api/projects/:cuid/annotations/:annotationCuid": {

@@ -1,3 +1,4 @@
+import type { Actor } from "#server/services/context";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as keywordQueryRepo from "#server/repositories/keyword-query.repo";
 import * as queryInsightsRepo from "#server/repositories/query-insights.repo";
@@ -75,7 +76,7 @@ const zeroFill = (rows: QueryPositionBucketRow[]) => {
  * opportunity list, excludes exactly the long tail the card exists to find.
  */
 export async function getProjectQueryInsights(
-  userId: string,
+  userId: Actor,
   projectCuid: string,
   filters: ProjectPerformanceRequestFilters,
 ): Promise<QueryInsightsResult> {

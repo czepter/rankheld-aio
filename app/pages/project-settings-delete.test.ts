@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { germanT } from "../test/locale-t";
+
 const source = () =>
   readFileSync(
     resolve(import.meta.dirname, "project/[project]/settings/project.vue"),
@@ -12,7 +14,8 @@ describe("project settings delete section", () => {
   it("renders a guarded project deletion flow", () => {
     const page = source();
 
-    expect(page).toContain("Projekt löschen");
+    expect(page).toContain("projectSettings.delete");
+    expect(germanT("projectSettings.delete")).toBe("Projekt löschen");
     expect(page).toContain("deleteDialogOpen");
     expect(page).toContain("deleteConfirmation");
     expect(page).toContain("canDeleteProject");
@@ -26,8 +29,9 @@ describe("project settings delete section", () => {
 
     expect(page).toContain("deleteConfirmationTarget");
     expect(page).toContain("matchesDeleteConfirmation");
-    expect(page).toContain("zur Bestätigung");
-    expect(page).toContain("Endgültig löschen");
+    expect(page).toContain("projectSettings.confirmType");
+    expect(page).toContain("projectSettings.deleteConfirm");
+    expect(germanT("projectSettings.deleteConfirm")).toBe("Endgültig löschen");
     expect(page).not.toContain('id="delete-project-copy"');
   });
 

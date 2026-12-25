@@ -645,6 +645,12 @@ const canEditTargetPage = computed(
             @created="notes.refresh()"
           />
         </AppCapabilityGate>
+        <AppShareButton
+          v-if="isTrackedRoute && detail && page.trackedId.value"
+          :project-id="projectId"
+          view="serp_keyword"
+          :target-id="page.trackedId.value"
+        />
       </template>
     </RhDetailHeader>
 
@@ -748,6 +754,8 @@ const canEditTargetPage = computed(
               :ai-overview-days="detail.aiOverview"
               :own-profile-urls="ownProfileUrls"
               :business-name="googleBusinessName"
+              :position-unknown="detail.positionUnknown"
+              :checked-depth="detail.checkedDepth"
               @track-competitor="onTrackCompetitor"
             />
             <AppDetailState

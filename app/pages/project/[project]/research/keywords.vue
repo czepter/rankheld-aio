@@ -32,7 +32,11 @@ import {
 } from "~~/shared/types/keyword-research";
 import type { ShownAmounts } from "~~/shared/utils/cost-estimate";
 
-definePageMeta({ middleware: "auth", layout: "app", title: "Keywords" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "nav.research.keywords",
+});
 
 type Estimate = ShownAmounts<KeywordResearchEstimate>;
 type Missing = {

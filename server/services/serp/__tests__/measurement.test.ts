@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
         id: number;
         fetchFrequency: string;
         lastRowDate: string | null;
+        measuredNextDay?: boolean;
       }[],
   ),
   markRetrieved: vi.fn(),
@@ -57,6 +58,7 @@ vi.mock("#server/infra/logger", () => ({
 import {
   classifyParsedPayload,
   fillMissingMeasurements,
+  isMissedOn,
   isUnitDueOn,
   planRetry,
   recordAbandonedTasks,
@@ -107,6 +109,35 @@ describe("classifyParsedPayload", () => {
     expect(result.errorMessage).toContain("[2]");
   });
 
+  // RANKH-115: on 2026-12-16/17 lists asked for 50 ended at position 30 and
+  // were stored as ok with depth 50, so a page on 31-50 read as "not found".
+  it("stores the delivered depth of a list that ends before the requested depth", () => {
+    const result = classifyParsedPayload({
+      items: items(range(1, 30)),
+      depthRequested: 50,
+    });
+    expect(result.classification).toMatchObject({
+      status: "partial",
+      depthRequested: 50,
+      depthFetched: 30,
+      pagesRequested: 5,
+      pagesOk: 3,
+      failedPages: [],
+    });
+  });
+
+  it("counts a list whose last page is short as delivered to the depth", () => {
+    // Google shows fewer than ten organic results on many pages.
+    const result = classifyParsedPayload({
+      items: items(range(1, 46)),
+      depthRequested: 50,
+    });
+    expect(result.classification).toMatchObject({
+      status: "ok",
+      depthFetched: 50,
+    });
+  });
+
   it("falls back to the configured depth when the payload does not echo one", () => {
     const result = classifyParsedPayload({
       items: items(range(1, 20)),
@@ -123,6 +154,60 @@ describe("isUnitDueOn", () => {
     expect(isUnitDueOn("medium", "2026-09-30", "2026-10-07")).toBe(true);
     expect(isUnitDueOn("low", "2026-09-30", "2026-10-07")).toBe(false);
     expect(isUnitDueOn("low", null, "2026-10-07")).toBe(true);
+  });
+});
+
+describe("isMissedOn", () => {
+  const weekly = (measuredNextDay: boolean | null) => ({
+    fetchFrequency: "medium",
+    lastRowDate: "2026-09-29",
+    measuredNextDay,
+  });
+
+  it("forgives a weekly run that came the day after", () => {
+    expect(isMissedOn(weekly(true), "2026-10-06")).toBe(false);
+  });
+
+  it("waits for the day after before it judges a due weekly unit", () => {
+    expect(isMissedOn(weekly(null), "2026-10-06")).toBe(false);
+    expect(isMissedOn(weekly(false), "2026-10-06")).toBe(true);
+  });
+
+  it("flags a weekly unit more than a day late at once", () => {
+    expect(isMissedOn(weekly(null), "2026-10-07")).toBe(true);
+  });
+
+  it("gives a monthly unit the same day", () => {
+    const monthly = (measuredNextDay: boolean | null) => ({
+      fetchFrequency: "low",
+      lastRowDate: "2026-09-06",
+      measuredNextDay,
+    });
+    expect(isMissedOn(monthly(true), "2026-10-06")).toBe(false);
+    expect(isMissedOn(monthly(false), "2026-10-06")).toBe(true);
+  });
+
+  it("forgives nothing to a daily unit or one never measured", () => {
+    expect(
+      isMissedOn(
+        {
+          fetchFrequency: "high",
+          lastRowDate: "2026-10-05",
+          measuredNextDay: true,
+        },
+        "2026-10-06",
+      ),
+    ).toBe(true);
+    expect(
+      isMissedOn(
+        { fetchFrequency: "medium", lastRowDate: null, measuredNextDay: true },
+        "2026-10-06",
+      ),
+    ).toBe(true);
+  });
+
+  it("is no miss on a day that was not due", () => {
+    expect(isMissedOn(weekly(false), "2026-10-05")).toBe(false);
   });
 });
 
@@ -171,6 +256,22 @@ describe("fillMissingMeasurements", () => {
     const result = await fillMissingMeasurements(now);
     expect(result.inserted).toBe(0);
     expect(mocks.insertIgnoringDuplicates).not.toHaveBeenCalled();
+  });
+
+  it("judges a weekly unit due on the newest closed day only the day after", async () => {
+    const due = { id: 7, fetchFrequency: "medium" };
+    mocks.listActiveUnitsLackingRowOn.mockImplementation(
+      async (date: string) =>
+        date === "2026-10-06"
+          ? [{ ...due, lastRowDate: "2026-09-29", measuredNextDay: false }]
+          : date === "2026-10-05"
+            ? [{ ...due, lastRowDate: "2026-09-28", measuredNextDay: true }]
+            : date === "2026-10-04"
+              ? [{ ...due, lastRowDate: "2026-09-27", measuredNextDay: false }]
+              : [],
+    );
+    const result = await fillMissingMeasurements(now);
+    expect(result).toEqual({ dates: ["2026-10-04"], inserted: 1 });
   });
 
   it("leaves the current window open: nothing is closed within the grace period", async () => {

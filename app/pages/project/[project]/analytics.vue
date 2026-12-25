@@ -11,7 +11,11 @@ import {
   trafficWords,
 } from "~/utils/analytics-ui";
 
-definePageMeta({ middleware: "auth", layout: "app", title: "Analytics" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "nav.dashboard.analytics",
+});
 
 const route = useRoute();
 const localePath = useLocalePath();
@@ -31,6 +35,13 @@ const { data, error, pending, refresh } = await useAsyncData(
     }),
   { watch: [days] },
 );
+
+/* Nothing to do and nothing to read: the page does not exist for this user. */
+const hidden = computed(() => data.value?.access.visible === false);
+const canConnect = computed(() => data.value?.access.canConnect ?? false);
+if (hidden.value) {
+  await navigateTo(localePath(`/project/${projectId}`), { replace: true });
+}
 
 const summary = computed(() => (data.value?.provider ? data.value : null));
 const filled = computed(() => (summary.value?.hasData ? summary.value : null));
@@ -258,7 +269,7 @@ const pickedLabel = computed(
 </script>
 
 <template>
-  <div class="px-4 pt-[30px] pb-14 sm:px-[34px]">
+  <div v-if="!hidden" class="px-4 pt-[30px] pb-14 sm:px-[34px]">
     <RhPageHeader title="Analytics" :description="subtitle">
       <template v-if="summary" #actions>
         <RhSegmented
@@ -290,6 +301,7 @@ const pickedLabel = computed(
           {{ t("analyticsUi.card.notConnected") }}
         </p>
         <AppCapabilityGate
+          v-if="canConnect"
           capability="google.connect"
           :label="t('analyticsUi.common.connect')"
           class="mt-3"
@@ -307,7 +319,7 @@ const pickedLabel = computed(
           <p class="text-sm text-amber">
             {{ t("analyticsUi.connected.expired") }}.
           </p>
-          <AppCapabilityGate capability="google.connect">
+          <AppCapabilityGate v-if="canConnect" capability="google.connect">
             <NuxtLink :to="settingsPath" class="rh-link text-sm">
               {{ t("analyticsUi.connected.reconnect") }}
             </NuxtLink>
@@ -370,6 +382,7 @@ const pickedLabel = computed(
                     :rows="pickedReport?.rows ?? []"
                     :currency="filled.currency"
                     :error="pickedError"
+                    :can-connect="canConnect"
                   />
                 </div>
               </section>

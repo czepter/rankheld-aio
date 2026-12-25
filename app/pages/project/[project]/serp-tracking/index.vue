@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { CompetitorBoard } from "~~/server/services/serp/competitor-board";
-import type { SerpRankBuckets } from "~~/shared/types/serp-rankings";
 import type { SerpBlockOverview } from "~~/shared/types/serp-blocks";
 import { SERP_BLOCKS, type SerpBlock } from "~~/shared/utils/serp-blocks";
 import { toIsoDay } from "~/utils/iso-day";
@@ -13,9 +12,12 @@ import { displayDomain } from "~/utils/prototype-format";
 import { formatShortDay, RH_SERIES_COLOR } from "~/utils/rh-chart";
 import { combineStates, sectionState } from "~/utils/section-state";
 import {
-  DISTRIBUTION_SERIES,
   distributionBars,
+  distributionSeries,
+  distributionStepLabel,
   formatVisibility,
+  rankBucketRows,
+  serpDayKpis,
   serpExtraKpis,
   serpFeatureRows,
   serpMovers,
@@ -24,6 +26,7 @@ import {
   weeklyDistribution,
   type Translate,
 } from "~/utils/serp-section";
+import { asOfLine } from "~/utils/as-of-line";
 import type {
   ProjectPerformanceFilterQuery,
   ProjectPerformanceFilters,
@@ -35,7 +38,11 @@ import {
   projectPerformanceFiltersToQuery,
 } from "~/utils/project-performance-filters";
 
-definePageMeta({ middleware: "auth", layout: "app", title: "SERP Tracking" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "nav.groups.serpTracking",
+});
 
 const route = useRoute();
 const router = useRouter();
@@ -165,6 +172,9 @@ const kpis = computed(() =>
   serpStrip(translate, {
     trendState: trendState.value,
     trend: trend.value,
+    /* Without a complete day its empty buckets would count 0 keywords. */
+    latestDay: latestDay.value?.measuredOn ? latestDay.value : null,
+    deltas: trendRequest.data.value.deltas,
     boardState: boardState.value,
     board: board.value,
   }),
@@ -172,8 +182,18 @@ const kpis = computed(() =>
 
 /* ── Ranking distribution ──────────────────────────────────────────────── */
 
+/** The depth the project measures at: no label names a position past it. */
+const depth = computed(() => trendRequest.data.value.measurementDepth);
+const steps = computed(() =>
+  distributionSeries(depth.value).map((series) => ({
+    ...series,
+    label: distributionStepLabel(translate, series.key, depth.value),
+  })),
+);
 const weeks = computed(() => weeklyDistribution(trend.value));
-const bars = computed(() => distributionBars(translate, weeks.value));
+const bars = computed(() =>
+  distributionBars(translate, weeks.value, depth.value),
+);
 /** The legend counts the newest bar that is drawn, and names its day. */
 const newestBar = computed(() => weeks.value.findLast((week) => week.values));
 const weekRows = computed(() => [...weeks.value].reverse());
@@ -181,15 +201,11 @@ const weekRows = computed(() => [...weeks.value].reverse());
 const countText = (value: number | null | undefined) =>
   value?.toLocaleString("de-DE") ?? "—";
 
-const BUCKET_KEYS: Array<keyof SerpRankBuckets> = [
-  "top1",
-  "top2to3",
-  "top4to10",
-  "top11to20",
-  "top21to50",
-  "top51to100",
-  "unranked",
-];
+const bucketRows = computed(() =>
+  latestDay.value?.measuredOn
+    ? rankBucketRows(translate, latestDay.value.rankBuckets, depth.value)
+    : [],
+);
 
 const longDay = new Intl.DateTimeFormat("de-DE", {
   day: "2-digit",
@@ -198,12 +214,13 @@ const longDay = new Intl.DateTimeFormat("de-DE", {
   timeZone: "UTC",
 });
 
+const formatLongDay = (day: string) =>
+  longDay.format(new Date(`${day}T00:00:00Z`));
+
 const rankBucketsTitle = computed(() =>
   latestDay.value?.measuredOn
     ? t("serp.overview.rankBucketsAsOf", {
-        date: longDay.format(
-          new Date(`${latestDay.value.measuredOn}T00:00:00Z`),
-        ),
+        date: formatLongDay(latestDay.value.measuredOn),
       })
     : "",
 );
@@ -232,6 +249,7 @@ const moverLists = computed(() =>
       key,
       title: t(`serp.overview.movers.${key}`),
       rows,
+      asOf: asOfLine(t, movers.value[`${key}AsOf`], formatLongDay),
       notice:
         rankingsState.value !== "ready"
           ? stateText(rankingsState.value)
@@ -252,8 +270,15 @@ const extrasState = computed(() =>
   combineStates(rankingsState.value, trendState.value),
 );
 
-const extras = computed(() =>
-  extrasState.value === "ready"
+/* Top 1 and the pages need the trend alone, so they keep their state. */
+const extras = computed(() => [
+  ...serpDayKpis(
+    translate,
+    trendState.value,
+    trend.value,
+    trendRequest.data.value.deltas,
+  ),
+  ...(extrasState.value === "ready"
     ? serpExtraKpis(
         translate,
         summaryCards.value,
@@ -263,9 +288,10 @@ const extras = computed(() =>
           current: trendRequest.data.value.summary.volatility,
           previous: trendRequest.data.value.comparisonSummary.volatility,
         },
+        asOfLine(t, rankingsRequest.data.value.summary.movedOn, formatLongDay),
       )
-    : [],
-);
+    : []),
+]);
 
 const features = computed(() =>
   latestDay.value
@@ -345,6 +371,7 @@ const moverPath = (id: string) =>
           :project-id="projectId"
           @tracked="onKeywordsTracked"
         />
+        <AppShareButton :project-id="projectId" view="serp_overview" />
       </template>
     </RhPageHeader>
 
@@ -355,15 +382,20 @@ const moverPath = (id: string) =>
       :title="t('serp.rankings.emptyStateTitle')"
       :description="t('serp.rankings.empty')"
     />
+    <!-- The quota counts every project of the owner, so it shows here too. -->
+    <AppProjectQuotaLine
+      v-if="nothingTracked"
+      class="mt-4 text-[13px]"
+      :project-id="projectId"
+    />
 
     <template v-else>
-      <RhKpiStrip class="mt-[30px]" :kpis="kpis" />
-      <RhKpiStrip
-        v-if="extras.length > 0"
-        class="mt-[14px]"
-        :kpis="extras"
-        compact
-      />
+      <!-- The day the tiles speak for. -->
+      <p v-if="rankBucketsTitle" class="mt-[30px] mb-2 text-[13px] text-fg-2">
+        {{ rankBucketsTitle }}
+      </p>
+      <RhKpiStrip :class="rankBucketsTitle ? '' : 'mt-[30px]'" :kpis="kpis" />
+      <RhKpiStrip class="mt-[14px]" :kpis="extras" :columns="6" compact />
 
       <h2 class="mt-10 mb-4 text-[17px] font-medium text-fg-2">
         {{ t("serp.overview.breakdown") }}
@@ -391,7 +423,7 @@ const moverPath = (id: string) =>
           <template #chart>
             <RhStackedBarChart
               :categories="bars"
-              :series="DISTRIBUTION_SERIES"
+              :series="steps"
               :summary="t('serp.overview.distribution.summary')"
             />
           </template>
@@ -405,11 +437,11 @@ const moverPath = (id: string) =>
                     {{ t("serp.overview.distribution.columns.measured") }}
                   </th>
                   <th
-                    v-for="series in DISTRIBUTION_SERIES"
+                    v-for="series in steps"
                     :key="series.key"
                     class="text-right"
                   >
-                    {{ t(`serp.overview.distribution.steps.${series.key}`) }}
+                    {{ series.label }}
                   </th>
                 </tr>
               </thead>
@@ -423,7 +455,7 @@ const moverPath = (id: string) =>
                   <td>{{ week.day ? formatShortDay(week.day) : "—" }}</td>
                   <td class="text-right">{{ countText(week.measured) }}</td>
                   <td
-                    v-for="(series, index) in DISTRIBUTION_SERIES"
+                    v-for="(series, index) in steps"
                     :key="series.key"
                     class="text-right"
                   >
@@ -451,12 +483,12 @@ const moverPath = (id: string) =>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="bucket in BUCKET_KEYS" :key="bucket">
+                <tr v-for="bucket in bucketRows" :key="bucket.key">
                   <td class="!whitespace-normal">
-                    {{ t(`serp.overview.buckets.${bucket}`) }}
+                    {{ bucket.label }}
                   </td>
                   <td class="text-right">
-                    {{ countText(latestDay.rankBuckets[bucket]) }}
+                    {{ countText(bucket.count) }}
                   </td>
                 </tr>
               </tbody>
@@ -470,7 +502,7 @@ const moverPath = (id: string) =>
                 data-legend
               >
                 <NuxtLink
-                  v-for="(series, index) in DISTRIBUTION_SERIES"
+                  v-for="(series, index) in steps"
                   :key="series.key"
                   :to="viewPath(series.key)"
                   class="inline-flex items-center gap-[7px] text-fg-2 no-underline hover:underline"
@@ -482,7 +514,7 @@ const moverPath = (id: string) =>
                   />
                   {{
                     t("serp.overview.distribution.legend", {
-                      step: t(`serp.overview.distribution.steps.${series.key}`),
+                      step: series.label,
                       count: countText(newestBar.values![index]),
                     })
                   }}
@@ -566,7 +598,12 @@ const moverPath = (id: string) =>
                     :key="index"
                     class="text-right"
                   >
-                    {{ formatVisibility(value) }}
+                    {{
+                      formatVisibility(
+                        value,
+                        t("serp.keywordsPage.rank.unknown"),
+                      )
+                    }}
                   </td>
                 </tr>
               </tbody>
@@ -593,7 +630,8 @@ const moverPath = (id: string) =>
           v-for="list in moverLists"
           :key="list.key"
           :title="list.title"
-          stacked="narrow"
+          :subtitle="list.asOf"
+          :stacked="list.asOf ? 'always' : 'narrow'"
           :link-to="viewPath(list.key)"
           :link-label="t('serp.overview.movers.link')"
         >

@@ -17,6 +17,7 @@ import { db } from "#server/db";
 import { serpRankings } from "#server/db/schema.postgres";
 import * as serpOwnPositionRepo from "#server/repositories/serp-own-position.repo";
 import { visibleTo } from "#server/repositories/serp-day-withheld.repo";
+import { cutToViewer } from "#server/repositories/serp-viewer";
 import { subtractDaysIso } from "#server/utils/date-window";
 
 export type SerpRankingRow = typeof serpRankings.$inferSelect;
@@ -219,19 +220,20 @@ export async function findLatestBySerpKeywordId(
     .orderBy(desc(serpRankings.date))
     .limit(1);
 
-  return rows[0];
+  return (await cutToViewer(visibleToProject, rows))[0];
 }
 
 /**
- * Most recent measured day strictly before `date`, within the 90-day
- * lookback (an unbounded `date <` scan touches every chunk). Consumed by the
- * SERP import's miss recheck.
+ * The newest `limit` measured days strictly before `date`, newest first, within
+ * the 90-day lookback (an unbounded `date <` scan touches every chunk).
+ * Consumed by the SERP import's miss recheck.
  */
-export async function findLatestBefore(
+export async function listRecentBefore(
   serpKeywordId: number,
   date: string,
-): Promise<SerpRankingRow | undefined> {
-  const rows = await db
+  limit: number,
+): Promise<SerpRankingRow[]> {
+  return db
     .select()
     .from(serpRankings)
     .where(
@@ -245,9 +247,7 @@ export async function findLatestBefore(
       ),
     )
     .orderBy(desc(serpRankings.date))
-    .limit(1);
-
-  return rows[0];
+    .limit(limit);
 }
 
 /** Most recent `limit` measured days for a technical unit, newest first. Consumed by `getTrackedKeywordDetail`. */
@@ -256,7 +256,7 @@ export async function listRecentBySerpKeywordId(
   limit: number,
   visibleToProject?: number,
 ): Promise<SerpRankingRow[]> {
-  return db
+  const rows = await db
     .select()
     .from(serpRankings)
     .where(
@@ -271,6 +271,7 @@ export async function listRecentBySerpKeywordId(
     )
     .orderBy(desc(serpRankings.date))
     .limit(limit);
+  return cutToViewer(visibleToProject, rows);
 }
 
 /** Measured days for a technical unit on/after `sinceDate`, oldest first. Consumed by `getTrackedKeywordHistory`. */
@@ -279,7 +280,7 @@ export async function listBySerpKeywordIdSinceDate(
   sinceDate: string,
   visibleToProject?: number,
 ): Promise<SerpRankingRow[]> {
-  return db
+  const rows = await db
     .select()
     .from(serpRankings)
     .where(
@@ -294,6 +295,7 @@ export async function listBySerpKeywordIdSinceDate(
       ),
     )
     .orderBy(serpRankings.date);
+  return cutToViewer(visibleToProject, rows);
 }
 
 /**
@@ -307,7 +309,7 @@ export async function listBySerpKeywordIdInRange(
   endDate: string,
   visibleToProject?: number,
 ): Promise<SerpRankingRow[]> {
-  return db
+  const rows = await db
     .select()
     .from(serpRankings)
     .where(
@@ -323,6 +325,7 @@ export async function listBySerpKeywordIdInRange(
       ),
     )
     .orderBy(serpRankings.date);
+  return cutToViewer(visibleToProject, rows);
 }
 
 /**
@@ -352,7 +355,7 @@ export async function listBySerpKeywordIds(
   visibleToProject?: number,
 ): Promise<SerpRankingRow[]> {
   if (serpKeywordIds.length === 0) return [];
-  return db
+  const rows = await db
     .select()
     .from(serpRankings)
     .where(
@@ -367,6 +370,7 @@ export async function listBySerpKeywordIds(
       ),
     )
     .orderBy(desc(serpRankings.date));
+  return cutToViewer(visibleToProject, rows);
 }
 
 export type DateItemsRow = { date: string; items: unknown };
@@ -383,7 +387,7 @@ export async function listDateItemsBySerpKeywordIdsSinceDate(
   visibleToProject?: number,
 ): Promise<DateItemsRow[]> {
   if (serpKeywordIds.length === 0) return [];
-  return db
+  const rows = await db
     .select({ date: serpRankings.date, items: serpRankings.items })
     .from(serpRankings)
     .where(
@@ -398,12 +402,15 @@ export async function listDateItemsBySerpKeywordIdsSinceDate(
       ),
     )
     .orderBy(serpRankings.date);
+  return cutToViewer(visibleToProject, rows);
 }
 
 export type DateItemsWithKeywordRow = {
   serpKeywordId: number;
   date: string;
   items: unknown;
+  /** Says whether a short list was the end of the results (RANKH-115). */
+  seResultsCount: number | null;
 };
 
 /**
@@ -420,11 +427,12 @@ export async function listDateItemsBySerpKeywordIdsInRange(
   visibleToProject?: number,
 ): Promise<DateItemsWithKeywordRow[]> {
   if (serpKeywordIds.length === 0) return [];
-  return db
+  const rows = await db
     .select({
       serpKeywordId: serpRankings.serpKeywordId,
       date: serpRankings.date,
       items: serpRankings.items,
+      seResultsCount: serpRankings.seResultsCount,
     })
     .from(serpRankings)
     .where(
@@ -440,6 +448,7 @@ export async function listDateItemsBySerpKeywordIdsInRange(
       ),
     )
     .orderBy(serpRankings.date);
+  return cutToViewer(visibleToProject, rows);
 }
 
 /**
@@ -453,11 +462,12 @@ export async function listDateItemsAndFeaturesBySerpKeywordIdsInRange(
   visibleToProject?: number,
 ): Promise<(DateItemsWithKeywordRow & { features: string[] })[]> {
   if (serpKeywordIds.length === 0) return [];
-  return db
+  const rows = await db
     .select({
       serpKeywordId: serpRankings.serpKeywordId,
       date: serpRankings.date,
       items: serpRankings.items,
+      seResultsCount: serpRankings.seResultsCount,
       features: serpRankings.features,
     })
     .from(serpRankings)
@@ -474,6 +484,7 @@ export async function listDateItemsAndFeaturesBySerpKeywordIdsInRange(
       ),
     )
     .orderBy(serpRankings.date);
+  return cutToViewer(visibleToProject, rows);
 }
 
 export type DateItemsFeatureItemsRow = DateItemsWithKeywordRow & {
@@ -492,11 +503,12 @@ export async function listDateItemsAndFeatureItemsBySerpKeywordIdsInRange(
   visibleToProject?: number,
 ): Promise<DateItemsFeatureItemsRow[]> {
   if (serpKeywordIds.length === 0) return [];
-  return db
+  const rows = await db
     .select({
       serpKeywordId: serpRankings.serpKeywordId,
       date: serpRankings.date,
       items: serpRankings.items,
+      seResultsCount: serpRankings.seResultsCount,
       featureItems: serpRankings.featureItems,
     })
     .from(serpRankings)
@@ -513,6 +525,7 @@ export async function listDateItemsAndFeatureItemsBySerpKeywordIdsInRange(
       ),
     )
     .orderBy(serpRankings.date);
+  return cutToViewer(visibleToProject, rows);
 }
 
 /**
@@ -523,6 +536,7 @@ export async function listDateBlocksBySerpKeywordIdsInRange(
   serpKeywordIds: number[],
   startDate: string,
   endDate: string,
+  visibleToProject?: number,
 ) {
   if (serpKeywordIds.length === 0) return [];
   return db
@@ -535,6 +549,11 @@ export async function listDateBlocksBySerpKeywordIdsInRange(
     .from(serpRankings)
     .where(
       and(
+        visibleTo(
+          visibleToProject,
+          serpRankings.serpKeywordId,
+          serpRankings.date,
+        ),
         inArray(serpRankings.serpKeywordId, serpKeywordIds),
         gte(serpRankings.date, startDate),
         lte(serpRankings.date, endDate),
@@ -640,7 +659,10 @@ export async function listLatestDayBySerpKeywordIds(
       ),
     );
 
-  return { measuredOn: latest.date, rows };
+  return {
+    measuredOn: latest.date,
+    rows: await cutToViewer(visibleToProject, rows),
+  };
 }
 
 export type RawStorageKeyRow = {
@@ -738,13 +760,15 @@ const UNIT_DATE_CHUNK = 200;
 /**
  * The stored items of exactly these (unit, day) rows. For the few days a
  * reader needs more than the own position of (competitors) or cannot find it
- * for yet (not computed). Visibility is the caller's business: it names days it
- * already saw. Returns `[]` without querying for no pairs.
+ * for yet (not computed). Withheld days are the caller's business: it names days
+ * it already saw. The depth cut is not: a project read passes its project.
+ * Returns `[]` without querying for no pairs.
  */
 export async function listItemsByUnitDates(
   pairs: readonly UnitDate[],
-): Promise<{ serpKeywordId: number; date: string; items: unknown }[]> {
-  const found: { serpKeywordId: number; date: string; items: unknown }[] = [];
+  visibleToProject?: number,
+): Promise<DateItemsWithKeywordRow[]> {
+  const found: DateItemsWithKeywordRow[] = [];
   for (let start = 0; start < pairs.length; start += UNIT_DATE_CHUNK) {
     const values = sql.join(
       pairs
@@ -757,6 +781,7 @@ export async function listItemsByUnitDates(
         serpKeywordId: serpRankings.serpKeywordId,
         date: serpRankings.date,
         items: serpRankings.items,
+        seResultsCount: serpRankings.seResultsCount,
       })
       .from(serpRankings)
       .where(
@@ -764,5 +789,5 @@ export async function listItemsByUnitDates(
       );
     found.push(...rows);
   }
-  return found;
+  return cutToViewer(visibleToProject, found);
 }

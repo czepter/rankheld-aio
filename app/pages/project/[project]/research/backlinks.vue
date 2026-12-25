@@ -40,7 +40,11 @@ import { scopeHasHistory } from "~~/shared/utils/backlink-figures";
 import { BACKLINK_PAGES_SCOPES } from "~~/shared/utils/backlink-table-limits";
 import type { ResearchScope } from "~~/shared/utils/research-target";
 
-definePageMeta({ middleware: "auth", layout: "app", title: "Backlinks" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "nav.research.backlinks",
+});
 
 const route = useRoute();
 const router = useRouter();
@@ -93,7 +97,10 @@ const onFailure = (code: string) => {
   gate.value = gateOf(code) ?? gate.value;
 };
 const { data: spend } = useProjectSpend(projectId);
-const limitReached = computed(() => spend.value?.state === "reached");
+/* The owner's cap can stop paid loads while the project itself is not. */
+const limitReached = computed(
+  () => spend.value?.state === "reached" || !!spend.value?.accountFreeUsedUp,
+);
 const blocked = computed(() => !!gate.value || limitReached.value);
 
 const overview = useBacklinkOverview({ projectId, onFailure });
@@ -425,9 +432,28 @@ const notice = computed(() => {
           : "research.backlinks.gate.ask",
       ),
       link: admin ? t(`research.backlinks.gate.${gate.value}.link`) : null,
+      help: false,
     };
   }
   if (!limitReached.value) return null;
+  const now = spend.value!;
+  const reached = now.state === "reached";
+  if (!reached || now.scope === "account_month") {
+    return {
+      ...accountLimitText(
+        {
+          reached,
+          resumesOn: reached
+            ? now.limitEndsOn
+            : now.accountFreeUsedUp!.resumesOn,
+          tooSmall: reached && now.accountTooSmall,
+        },
+        t,
+        locale.value,
+      ),
+      link: t("research.backlinks.gate.limit.link"),
+    };
+  }
   const spent = formatUsd(spend.value?.monthSpentUsd, locale.value);
   const limit = formatUsd(spend.value?.monthLimitUsd, locale.value);
   return {
@@ -437,6 +463,7 @@ const notice = computed(() => {
         ? t("research.backlinks.gate.limit.spent", { spent, limit })
         : t("research.backlinks.gate.limit.blocked"),
     link: t("research.backlinks.gate.limit.link"),
+    help: false,
   };
 });
 
@@ -461,7 +488,12 @@ const tabLabels = computed(() =>
         />
         <div>
           <h2 class="text-[15px] font-medium text-fg">{{ notice.title }}</h2>
-          <p class="mt-1 text-sm text-fg-2">{{ notice.text }}</p>
+          <p v-if="notice.text" class="mt-1 text-sm text-fg-2">
+            {{ notice.text }}
+          </p>
+          <div v-if="notice.help" class="mt-2">
+            <AppAiVisibilityLimitHelp />
+          </div>
           <NuxtLink
             v-if="notice.link"
             :to="gateLink"

@@ -1,6 +1,6 @@
 services:
   timescaledb:
-    image: "timescale/timescaledb:latest-pg18"
+    image: "timescale/timescaledb:2.32.3-pg18"
     restart: unless-stopped
     environment:
       - POSTGRES_USER=app
@@ -82,6 +82,8 @@ services:
       - BING_CLIENT_SECRET=${BING_CLIENT_SECRET:-}
       - BETTER_AUTH_SECRET=${SERVICE_BASE64_BETTER_AUTH}
       - BETTER_AUTH_URL=${BETTER_AUTH_URL:?BETTER_AUTH_URL is required (set to public canonical URL, e.g. https://aio.rankheld.de — no port)}
+      - NUXT_PUBLIC_LEGAL_IMPRINT_URL=${NUXT_PUBLIC_LEGAL_IMPRINT_URL:-}
+      - NUXT_PUBLIC_LEGAL_PRIVACY_URL=${NUXT_PUBLIC_LEGAL_PRIVACY_URL:-}
       - OG_IMAGE_SECRET=${SERVICE_BASE64_OGIMAGE}
       - NUXT_SMTP_HOST=${NUXT_SMTP_HOST:?NUXT_SMTP_HOST is required}
       - NUXT_SMTP_PORT=${NUXT_SMTP_PORT:?NUXT_SMTP_PORT is required}
@@ -133,6 +135,12 @@ services:
       - DATAFORSEO_BASE_URL=${DATAFORSEO_BASE_URL:-https://api.dataforseo.com}
       - DATAFORSEO_POSTBACK_SECRET=${DATAFORSEO_POSTBACK_SECRET:?DATAFORSEO_POSTBACK_SECRET is required}
       - DATAFORSEO_SERP_DEPTH=${DATAFORSEO_SERP_DEPTH:-20}
+      - NUXT_SMTP_HOST=${NUXT_SMTP_HOST:?NUXT_SMTP_HOST is required}
+      - NUXT_SMTP_PORT=${NUXT_SMTP_PORT:?NUXT_SMTP_PORT is required}
+      - NUXT_SMTP_USER=${NUXT_SMTP_USER:?NUXT_SMTP_USER is required}
+      - NUXT_SMTP_PASS=${NUXT_SMTP_PASS:?NUXT_SMTP_PASS is required}
+      - NUXT_SMTP_SECURE=${NUXT_SMTP_SECURE:?NUXT_SMTP_SECURE is required}
+      - NUXT_MAIL_FROM=${NUXT_MAIL_FROM:?NUXT_MAIL_FROM is required}
     healthcheck:
       test:
         - CMD-SHELL

@@ -63,7 +63,7 @@ import type { ResearchSearchSummary } from "~~/shared/types/research-history";
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "Domain-Recherche",
+  title: "research.domain.title",
 });
 
 type Estimate = Quote & { cached?: boolean };
@@ -653,6 +653,15 @@ async function exportFile(format: "csv" | "tsv") {
 const limitReached = computed(
   () => searching.blocked && searching.blocked.kind !== "ownOrders",
 );
+const limitNotice = computed(() =>
+  searching.blocked?.kind === "accountMonth"
+    ? accountLimitText(searching.blocked, t, locale.value)
+    : {
+        title: t("research.shared.limit.title"),
+        text: t("research.shared.limit.text"),
+        help: false,
+      },
+);
 const noData = computed(() => overview.value && !overview.value.hasData);
 const searchButton = computed(() =>
   preview.value === "free"
@@ -821,9 +830,10 @@ const GHOST =
       <ResearchNotice
         v-if="limitReached"
         tone="bad"
-        :title="t('research.shared.limit.title')"
-        :text="t('research.shared.limit.text')"
+        :title="limitNotice.title"
+        :text="limitNotice.text"
       >
+        <AppAiVisibilityLimitHelp v-if="limitNotice.help" />
         <NuxtLink :to="link('/settings/costs')" :class="TEXT_LINK">
           {{ t("research.shared.limit.action") }}
         </NuxtLink>

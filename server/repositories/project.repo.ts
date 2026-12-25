@@ -1,27 +1,43 @@
 import { and, eq, gt, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
-import { projectMembers, projects, user } from "#server/db/schema.postgres";
+import {
+  projectMembers,
+  projects,
+  teamMembers,
+  user,
+} from "#server/db/schema.postgres";
 
-import type { ProjectRole } from "~~/shared/utils/project-capabilities";
+import type {
+  MemberRole,
+  ProjectRole,
+} from "~~/shared/utils/project-capabilities";
 
 export type ProjectRow = typeof projects.$inferSelect;
 
 /** A project row with the role the asking person holds in it. */
 export type ProjectWithRole = ProjectRow & { role: ProjectRole };
 
+/** `db`, or the transaction a caller is in. */
+type Executor = Pick<typeof db, "select">;
+
 /**
- * One query for the whole access decision: the project by cuid, left-joined to
- * the asking person's membership. A row comes back only when the person owns
- * the project or is a member of it; anyone else gets `null`, the same as for a
- * cuid that does not exist. Read on every request, never cached.
+ * The one definition of how a person reaches a project (ADR-013), used by the
+ * single lookup, both lists and the cleanup after access ends, so they cannot
+ * drift apart: the owner; otherwise the higher of the person's role in
+ * `project_members` and in `team_members` of the project's team; otherwise not
+ * at all. Both joins match at most one row, so a project appears once.
+ *
+ * Always combine with `reachableBy` in `where`, and turn rows into a role with
+ * `effectiveRole`.
  */
-export async function findAccessByCuid(
-  projectCuid: string,
-  userId: string,
-): Promise<{ project: ProjectRow; role: ProjectRole } | null> {
-  const rows = await db
-    .select({ project: projects, memberRole: projectMembers.role })
+function selectAccess(userId: string, executor: Executor = db) {
+  return executor
+    .select({
+      project: projects,
+      memberRole: projectMembers.role,
+      teamRole: teamMembers.role,
+    })
     .from(projects)
     .leftJoin(
       projectMembers,
@@ -30,19 +46,77 @@ export async function findAccessByCuid(
         eq(projectMembers.userId, userId),
       ),
     )
+    .leftJoin(
+      teamMembers,
+      and(
+        eq(teamMembers.teamId, projects.teamId),
+        eq(teamMembers.userId, userId),
+      ),
+    );
+}
+
+function reachableBy(userId: string) {
+  return or(
+    eq(projects.userId, userId),
+    isNotNull(projectMembers.id),
+    isNotNull(teamMembers.id),
+  );
+}
+
+function effectiveRole(
+  row: {
+    project: ProjectRow;
+    memberRole: MemberRole | null;
+    teamRole: MemberRole | null;
+  },
+  userId: string,
+): ProjectRole {
+  if (row.project.userId === userId) return "owner";
+  if (row.memberRole === "editor" || row.teamRole === "editor") {
+    return "editor";
+  }
+  // `reachableBy` guarantees one of the two is set here.
+  return (row.memberRole ?? row.teamRole)!;
+}
+
+/**
+ * Whether a person still reaches a project, or any project at all when
+ * `projectId` is left out. For the cleanup after a source of access was taken
+ * away, inside that transaction.
+ */
+export async function hasAccess(
+  executor: Executor,
+  userId: string,
+  projectId?: number,
+): Promise<boolean> {
+  const rows = await selectAccess(userId, executor)
     .where(
       and(
-        eq(projects.cuid, projectCuid),
-        or(eq(projects.userId, userId), isNotNull(projectMembers.id)),
+        reachableBy(userId),
+        projectId === undefined ? undefined : eq(projects.id, projectId),
       ),
     )
     .limit(1);
+  return rows.length > 0;
+}
+
+/**
+ * One query for the whole access decision: the project by cuid together with
+ * the asking person's memberships. A row comes back only when the person owns
+ * the project or reaches it as a project or team member; anyone else gets
+ * `null`, the same as for a cuid that does not exist. Read on every request,
+ * never cached.
+ */
+export async function findAccessByCuid(
+  projectCuid: string,
+  userId: string,
+): Promise<{ project: ProjectRow; role: ProjectRole } | null> {
+  const rows = await selectAccess(userId)
+    .where(and(eq(projects.cuid, projectCuid), reachableBy(userId)))
+    .limit(1);
   const row = rows[0];
   if (!row) return null;
-  return {
-    project: row.project,
-    role: row.project.userId === userId ? "owner" : row.memberRole!,
-  };
+  return { project: row.project, role: effectiveRole(row, userId) };
 }
 
 /**
@@ -62,26 +136,16 @@ export async function listOwnedByUser(userId: string): Promise<ProjectRow[]> {
 }
 
 /**
- * Every project a person can open: the ones they own and the ones they are a
- * member of, each with the role they hold.
+ * Every project a person can open: the ones they own and the ones they reach
+ * as a project or team member, each once, with the role they hold.
  */
 export async function listForMember(
   userId: string,
 ): Promise<ProjectWithRole[]> {
-  const rows = await db
-    .select({ project: projects, memberRole: projectMembers.role })
-    .from(projects)
-    .leftJoin(
-      projectMembers,
-      and(
-        eq(projectMembers.projectId, projects.id),
-        eq(projectMembers.userId, userId),
-      ),
-    )
-    .where(or(eq(projects.userId, userId), isNotNull(projectMembers.id)));
+  const rows = await selectAccess(userId).where(reachableBy(userId));
   return rows.map((row) => ({
     ...row.project,
-    role: row.project.userId === userId ? "owner" : row.memberRole!,
+    role: effectiveRole(row, userId),
   }));
 }
 
@@ -98,27 +162,18 @@ export async function listForMemberAfterId(
   onlyCuids?: readonly string[] | null,
 ): Promise<ProjectWithRole[]> {
   const where = and(
-    or(eq(projects.userId, userId), isNotNull(projectMembers.id)),
+    reachableBy(userId),
     afterId === null ? undefined : gt(projects.id, afterId),
     onlyCuids ? inArray(projects.cuid, [...onlyCuids]) : undefined,
   );
 
-  const rows = await db
-    .select({ project: projects, memberRole: projectMembers.role })
-    .from(projects)
-    .leftJoin(
-      projectMembers,
-      and(
-        eq(projectMembers.projectId, projects.id),
-        eq(projectMembers.userId, userId),
-      ),
-    )
+  const rows = await selectAccess(userId)
     .where(where)
     .orderBy(projects.id)
     .limit(limit);
   return rows.map((row) => ({
     ...row.project,
-    role: row.project.userId === userId ? "owner" : row.memberRole!,
+    role: effectiveRole(row, userId),
   }));
 }
 
@@ -250,6 +305,8 @@ export type ProjectNotificationContextRow = {
   ownerLocale: "de" | "en" | null;
   /** The owner has not switched this project's mails off. */
   mailsEnabled: boolean;
+  /** The owner has not switched this project's weekly report off. */
+  weeklyReportEnabled: boolean;
 };
 
 /**
@@ -273,6 +330,7 @@ export async function listNotificationContexts(): Promise<
       ownerName: user.name,
       ownerLocale: user.locale,
       mailsEnabled: projects.mailsEnabled,
+      weeklyReportEnabled: projects.weeklyReportEnabled,
     })
     .from(projects)
     .innerJoin(user, eq(projects.userId, user.id))
@@ -446,6 +504,19 @@ export async function setMailsEnabled(
   const rows = await db
     .update(projects)
     .set({ mailsEnabled })
+    .where(eq(projects.id, projectId))
+    .returning({ id: projects.id });
+  return rows.length > 0;
+}
+
+/** Switches a project's weekly report on or off. False when the project is gone. */
+export async function setWeeklyReportEnabled(
+  projectId: number,
+  weeklyReportEnabled: boolean,
+): Promise<boolean> {
+  const rows = await db
+    .update(projects)
+    .set({ weeklyReportEnabled })
     .where(eq(projects.id, projectId))
     .returning({ id: projects.id });
   return rows.length > 0;

@@ -26,7 +26,10 @@ import { shouldRecheckMiss } from "#server/services/serp/miss-recheck";
 import { ownPositionRowsForRanking } from "#server/services/serp/own-positions";
 import { isRankheldSerpTag } from "~~/shared/utils/serp-task-tag";
 import { isSerpPreviewTag } from "~~/shared/utils/serp-preview";
-import { summarizeSerpFeatures } from "~~/shared/utils/serp-measurement";
+import {
+  isShortList,
+  summarizeSerpFeatures,
+} from "~~/shared/utils/serp-measurement";
 import { componentLogger } from "#server/infra/logger";
 import { getSerpRawStorage } from "#server/infra/serp-raw-storage";
 
@@ -307,12 +310,19 @@ export async function importSerpResult(
   // Retry count = retries already scheduled for this unit and day; a
   // non-ok outcome may schedule the next one. An ok crawl that lost a
   // tracked rank gets exactly one recheck — only the night's first sample
-  // (no retry yet) qualifies, so the recheck's own answer stands.
+  // (no retry yet) qualifies, so the recheck's own answer stands. A list that
+  // only ended early buys nothing: no retry and no recheck (RANKH-115).
   const previousRetries = existing?.retryCount ?? 0;
   const retryCount =
-    classification.status !== "ok" ||
-    (previousRetries === 0 &&
-      (await shouldRecheckMiss(serpKeywordId, date, parsed.items)))
+    !isShortList(classification) &&
+    (classification.status !== "ok" ||
+      (previousRetries === 0 &&
+        (await shouldRecheckMiss(
+          serpKeywordId,
+          date,
+          parsed.items,
+          classification.depthRequested,
+        ))))
       ? await planRetry(serpKeywordId, previousRetries)
       : previousRetries;
 
@@ -349,21 +359,30 @@ export async function importSerpResult(
   const reportedCost =
     parsed.cost !== null && parsed.cost > 0 ? parsed.cost : null;
 
-  if (ranking) {
-    await serpMeasurementRepo.recordMeasuredResult({
-      ranking,
-      ownPositions: await ownPositionRowsForRanking(ranking),
-      measurement,
-      providerTaskId: parsed.providerTaskId,
-      measuredAt: finishedAt,
-      costUsd: reportedCost,
-    });
-  } else {
-    await serpMeasurementRepo.recordFailedResult({
-      measurement,
-      providerTaskId: parsed.providerTaskId,
-      costUsd: reportedCost,
-    });
+  try {
+    if (ranking) {
+      await serpMeasurementRepo.recordMeasuredResult({
+        ranking,
+        ownPositions: await ownPositionRowsForRanking(ranking),
+        measurement,
+        providerTaskId: parsed.providerTaskId,
+        measuredAt: finishedAt,
+        costUsd: reportedCost,
+      });
+    } else {
+      await serpMeasurementRepo.recordFailedResult({
+        measurement,
+        providerTaskId: parsed.providerTaskId,
+        costUsd: reportedCost,
+      });
+    }
+  } catch (error) {
+    // A unit can be deleted while its task is in flight (account deletion):
+    // the raw copy written above would be left behind.
+    if (rawStored && !(await serpKeywordRepo.findById(serpKeywordId))) {
+      await getSerpRawStorage().removeItem(rawStorageKey);
+    }
+    throw error;
   }
 
   // A result that reports another cost than the post answer: the ledger's

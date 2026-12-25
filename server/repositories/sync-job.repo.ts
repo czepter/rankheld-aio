@@ -74,8 +74,10 @@ export async function updateLatestByPropertyAndKind(
 }
 
 export type LatestKindStatusRow = {
+  id: number;
   kind: string;
   status: string;
+  payload: unknown;
 };
 
 /**
@@ -93,9 +95,12 @@ export type LatestKindStatusRow = {
  */
 export async function insertJobs(
   values: (typeof syncJobs.$inferInsert)[],
-): Promise<void> {
-  if (values.length === 0) return;
-  await db.insert(syncJobs).values(values).execute();
+): Promise<{ id: number; kind: string }[]> {
+  if (values.length === 0) return [];
+  return db
+    .insert(syncJobs)
+    .values(values)
+    .returning({ id: syncJobs.id, kind: syncJobs.kind });
 }
 
 export type SyncJobRow = typeof syncJobs.$inferSelect;
@@ -149,8 +154,10 @@ export async function latestRowsByPropertyAndKinds(
 
   return db
     .select({
+      id: syncJobs.id,
       kind: syncJobs.kind,
       status: syncJobs.status,
+      payload: syncJobs.payload,
     })
     .from(syncJobs)
     .where(
@@ -161,4 +168,39 @@ export async function latestRowsByPropertyAndKinds(
     )
     .orderBy(desc(syncJobs.id))
     .execute();
+}
+
+export async function findById(id: number): Promise<SyncJobRow | null> {
+  const rows = await db
+    .select()
+    .from(syncJobs)
+    .where(eq(syncJobs.id, id))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+/**
+ * Changes one row from its current state: the row stays locked between read
+ * and write, so two writers cannot lose each other's change. Returns the row as
+ * it was, or null when it does not exist.
+ */
+export async function updateByIdLocked(
+  id: number,
+  reduce: (row: SyncJobRow) => Partial<typeof syncJobs.$inferInsert>,
+): Promise<{ before: SyncJobRow; after: SyncJobRow } | null> {
+  return db.transaction(async (tx) => {
+    const [before] = await tx
+      .select()
+      .from(syncJobs)
+      .where(eq(syncJobs.id, id))
+      .for("update");
+    if (!before) return null;
+
+    const [after] = await tx
+      .update(syncJobs)
+      .set(reduce(before))
+      .where(eq(syncJobs.id, id))
+      .returning();
+    return { before, after: after! };
+  });
 }

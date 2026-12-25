@@ -10,9 +10,38 @@ const INVITATION_PATH = new RegExp(
   "gi",
 );
 
+/*
+ * A share link's token is a credential too: `/s/<token>`, `/en/s/<token>` and
+ * `/api/share/<token>`. `/s/` alone is too common a segment to blank whatever
+ * follows, so there only a segment of token length (43 characters) counts.
+ * A rewritten link may carry `-` and `_` percent-encoded.
+ */
+const TOKEN_CHAR = String.raw`(?:[\w-]|%(?:25)*(?:2D|5F))`;
+const SHARE_API_PATH = new RegExp(
+  `(${SLASH}api${SLASH}share${SLASH})${TOKEN_CHAR}+`,
+  "gi",
+);
+const SHARE_PAGE_PATH = new RegExp(
+  `(${SLASH}s${SLASH})${TOKEN_CHAR}{32,}`,
+  "gi",
+);
+
+/*
+ * An account invitation sits in the fragment (`/register#invite=<token>`),
+ * which never reaches a server. This covers a link somebody rewrote.
+ */
+const INVITE_PARAM = new RegExp(
+  `(invite(?:=|%(?:25)*3D))${TOKEN_CHAR}{43,}`,
+  "gi",
+);
+
 /** Takes a path, a URL or any text that holds one. */
 export function redactPath(text: string): string {
-  return text.replace(INVITATION_PATH, "$1[token]");
+  return text
+    .replace(INVITATION_PATH, "$1[token]")
+    .replace(SHARE_API_PATH, "$1[token]")
+    .replace(SHARE_PAGE_PATH, "$1[token]")
+    .replace(INVITE_PARAM, "$1[token]");
 }
 
 const MAX_DEPTH = 4;
@@ -46,6 +75,18 @@ export function redactError(error: unknown, depth = 0): unknown {
   for (const key of Reflect.ownKeys(error)) {
     const descriptor = Object.getOwnPropertyDescriptor(error, key);
     if (!descriptor) continue;
+    // V8 (Node 21+) installs `stack` as an accessor that reads from the
+    // object it was created on; copied over, it returns undefined. Read it
+    // here and keep the string.
+    if (descriptor.get && key === "stack") {
+      Object.defineProperty(copy, key, {
+        value: redactValue(Reflect.get(error, key), 1),
+        writable: true,
+        configurable: true,
+        enumerable: descriptor.enumerable,
+      });
+      continue;
+    }
     if ("value" in descriptor) {
       descriptor.value =
         key === "cause" && depth < MAX_DEPTH

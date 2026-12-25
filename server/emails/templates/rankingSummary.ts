@@ -1,4 +1,12 @@
 import { emailStrings, fmt, type EmailLocale } from "../i18n";
+import {
+  movementEnds,
+  movementPlaces,
+  pastDepth,
+  type RankMovement,
+} from "#shared/utils/rank-movement";
+import { formatPointDelta } from "#shared/utils/rh-delta";
+import { percentSign } from "#shared/utils/locale-tag";
 import { layout } from "./layout";
 import { SERIF } from "./theme";
 import {
@@ -18,6 +26,7 @@ import {
   spacer,
   statCells,
   type Direction,
+  type TableColumn,
 } from "./ranking-parts";
 
 export type SummaryKeywordRow = {
@@ -27,17 +36,28 @@ export type SummaryKeywordRow = {
   previousPosition: number | null;
   /** positive = moved up (towards 1). null when either side is unranked. */
   change: number | null;
+  /**
+   * The week's movement by the app's rule, with leaving or entering the list
+   * (RANKH-148); null or missing without one. Winners and losers carry every
+   * movement, the top rankings only leaving or entering the list.
+   */
+  movement?: RankMovement | null;
   searchVolume: number | null;
 };
 
 export type SummarySerp = {
+  /** The reported week's newest complete day, which `top10` speaks for. */
+  asOf?: string | null;
+  /** False when one of the two weeks has no complete day: no movement. */
+  comparable?: boolean;
   trackedCount: number;
   visibility: number | null;
   visibilityDelta: number | null;
   avgPosition: number | null;
   /** current - previous; NEGATIVE is an improvement (see SerpComparisonDeltas). */
   avgPositionDelta: number | null;
-  top10: number;
+  /** Null without a complete day in the reported week. */
+  top10: number | null;
   top10Delta: number | null;
   topRankings: SummaryKeywordRow[];
   winners: SummaryKeywordRow[];
@@ -123,6 +143,8 @@ export type RankingSummaryProps = {
   periodStart: string;
   periodEnd: string;
   link: string;
+  /** Where the owner switches this report off. */
+  reportSettingsLink: string;
   serp: SummarySerp;
   /** null when the project has no Search Console data at all. */
   gsc: SummaryGsc | null;
@@ -183,26 +205,120 @@ function countDeltaLabel(
   };
 }
 
-function keywordRows(
-  locale: EmailLocale,
-  rows: readonly SummaryKeywordRow[],
-): string[][] {
-  return rows.map((row) => [
-    esc(row.keyword),
-    change(
-      row.change === null ? dash : signed(locale, row.change),
-      row.change === null
-        ? null
-        : row.change > 0
-          ? "up"
-          : row.change < 0
-            ? "down"
-            : null,
-    ),
-    figure(row.position === null ? dash : num(locale, row.position)),
-    dim(row.searchVolume === null ? dash : num(locale, row.searchVolume)),
-  ]);
+/** "4 → 30+": the old and the new place, with "30+" past the depth. */
+const ends = ({ from, to }: { from: string; to: string }) => `${from} → ${to}`;
+
+/**
+ * The two places a row can show (RANKH-148): those of its movement, else both
+ * weeks' positions; null when one of them is missing.
+ */
+function placesOf(row: SummaryKeywordRow): { from: string; to: string } | null {
+  if (row.movement) return movementEnds(row.movement);
+  if (row.position === null || row.previousPosition === null) return null;
+  return { from: String(row.previousPosition), to: String(row.position) };
 }
+
+const directionOf = (row: SummaryKeywordRow): Direction => {
+  const places = row.movement ? movementPlaces(row.movement) : row.change;
+  return places === null || places === 0 ? null : places > 0 ? "up" : "down";
+};
+
+const volumeCell = (locale: EmailLocale, row: SummaryKeywordRow) =>
+  dim(row.searchVolume === null ? dash : num(locale, row.searchVolume));
+
+/** The plain difference, "—" without one. */
+const signedChange = (locale: EmailLocale, row: SummaryKeywordRow) =>
+  change(
+    row.change === null ? dash : signed(locale, row.change),
+    directionOf(row),
+  );
+
+/**
+ * Gains and losses. When every row has both places, "Änderung" names them
+ * ("4 → 30+", "5 → 25") and the position column goes; otherwise a keyword
+ * that left or entered the list still names its places, the others keep the
+ * difference and the position.
+ */
+function moverTable(
+  locale: EmailLocale,
+  t: (typeof emailStrings)["de"]["rankingSummary"],
+  rows: readonly SummaryKeywordRow[],
+): string {
+  const everyRowHasPlaces = rows.every((row) => placesOf(row) !== null);
+  if (everyRowHasPlaces) {
+    return dataTable({
+      cols: [
+        { label: t.colKeyword },
+        { label: t.colChange, width: CHANGE_WIDTH },
+        { label: t.colVolume, width: VOLUME_WIDTH, mobile: false },
+      ],
+      rows: rows.map((row) => [
+        esc(row.keyword),
+        change(ends(placesOf(row)!), directionOf(row)),
+        volumeCell(locale, row),
+      ]),
+    });
+  }
+  return dataTable({
+    cols: fourColumns(t),
+    rows: rows.map((row) =>
+      row.movement && row.movement.kind !== "moved"
+        ? [
+            esc(row.keyword),
+            change(ends(movementEnds(row.movement)), directionOf(row)),
+            figure(
+              row.movement.kind === "entered"
+                ? num(locale, row.movement.to)
+                : pastDepth(row.movement.depth),
+            ),
+            volumeCell(locale, row),
+          ]
+        : [
+            esc(row.keyword),
+            signedChange(locale, row),
+            figure(row.position === null ? dash : num(locale, row.position)),
+            volumeCell(locale, row),
+          ],
+    ),
+  });
+}
+
+/**
+ * The top rankings: the difference and the position, and "30+ → 4" for a
+ * keyword that entered the list; a first measurement or an unknown place stays
+ * "—".
+ */
+function topRankingsTable(
+  locale: EmailLocale,
+  t: (typeof emailStrings)["de"]["rankingSummary"],
+  rows: readonly SummaryKeywordRow[],
+): string {
+  return dataTable({
+    cols: fourColumns(t),
+    rows: rows.map((row) => [
+      esc(row.keyword),
+      row.movement && row.movement.kind !== "moved"
+        ? change(ends(movementEnds(row.movement)), directionOf(row))
+        : signedChange(locale, row),
+      figure(row.position === null ? dash : num(locale, row.position)),
+      volumeCell(locale, row),
+    ]),
+  });
+}
+
+/** Wide enough for "100+ → 99" in the mono figures. */
+const CHANGE_WIDTH = 74;
+const POSITION_WIDTH = 54;
+const VOLUME_WIDTH = 58;
+
+const fourColumns = (
+  t: (typeof emailStrings)["de"]["rankingSummary"],
+): TableColumn[] => [
+  { label: t.colKeyword },
+  { label: t.colChange, width: CHANGE_WIDTH },
+  { label: t.colPosition, width: POSITION_WIDTH },
+  { label: t.colVolume, width: VOLUME_WIDTH, mobile: false },
+];
 
 function firstThisWeekBlock(
   locale: EmailLocale,
@@ -253,6 +369,20 @@ ${rows.join("\n")}
 ${spacer(18)}`;
 }
 
+/**
+ * A change of the visibility as the app writes it: "−3 Punkte", "+0,4 Punkte"
+ * (`formatPointDelta`), since the visibility is a percentage.
+ */
+function pointDelta(locale: EmailLocale, delta: number | null): string {
+  const t = emailStrings[locale].rankingSummary;
+  return formatPointDelta(
+    (_key, named, plural) =>
+      fmt(plural === 1 ? t.pointOne : t.points, named as { value: string }),
+    delta,
+    locale,
+  );
+}
+
 /** The subject line carries the week's one number, so the inbox is readable unopened. */
 export function rankingSummarySubject(
   props: RankingSummaryProps,
@@ -260,11 +390,13 @@ export function rankingSummarySubject(
 ): string {
   const t = emailStrings[locale].rankingSummary;
   const headline =
-    props.serp.quiet || props.serp.visibilityDelta === null
-      ? t.headlineQuiet
-      : fmt(t.headlineVisibility, {
-          delta: signed(locale, props.serp.visibilityDelta, 1),
-        });
+    props.serp.comparable === false && props.serp.visibilityDelta === null
+      ? t.headlineUnknown
+      : props.serp.quiet || props.serp.visibilityDelta === null
+        ? t.headlineQuiet
+        : fmt(t.headlineVisibility, {
+            delta: pointDelta(locale, props.serp.visibilityDelta),
+          });
   return fmt(t.subject, { projectName: props.projectName, headline });
 }
 
@@ -290,11 +422,10 @@ export function rankingSummary(
       {
         label: t.statVisibility,
         value:
-          serp.visibility === null ? dash : num(locale, serp.visibility, 1),
-        delta:
-          serp.visibilityDelta === null
+          serp.visibility === null
             ? dash
-            : signed(locale, serp.visibilityDelta, 1),
+            : `${num(locale, serp.visibility, 1)}${percentSign(locale)}`,
+        delta: pointDelta(locale, serp.visibilityDelta),
         dir: visibility.dir,
       },
       {
@@ -306,7 +437,7 @@ export function rankingSummary(
       },
       {
         label: t.statTop10,
-        value: num(locale, serp.top10),
+        value: serp.top10 === null ? dash : num(locale, serp.top10),
         delta: top10.text,
         dir: top10.dir,
       },
@@ -314,17 +445,13 @@ export function rankingSummary(
     3,
   );
 
-  const keywordColumns = [
-    { label: t.colKeyword },
-    { label: t.colChange, width: 74 },
-    { label: t.colPosition, width: 54 },
-    { label: t.colVolume, width: 58 },
-  ];
-
   // Top rankings always run, movement blocks only when there is movement.
   // A quiet week is still worth opening for where the project stands.
-  const movement = serp.quiet
-    ? `
+  const movement =
+    serp.comparable === false
+      ? ""
+      : serp.quiet
+        ? `
         <mj-text padding-bottom="0">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${COLORS.inset};border:1px solid ${COLORS.hairSoft};border-radius:8px">
             <tr>
@@ -335,11 +462,11 @@ export function rankingSummary(
             </tr>
           </table>
         </mj-text>`
-    : `${sectionHead(t.winners, t.vsLastWeek)}
-${dataTable({ cols: keywordColumns, rows: keywordRows(locale, serp.winners) })}
+        : `${sectionHead(t.winners, t.vsLastWeek)}
+${moverTable(locale, t, serp.winners)}
 ${spacer()}
 ${sectionHead(t.losers, t.vsLastWeek)}
-${dataTable({ cols: keywordColumns, rows: keywordRows(locale, serp.losers) })}
+${moverTable(locale, t, serp.losers)}
 ${spacer()}
 ${sectionHead(t.thresholds)}
 ${spacer(10)}
@@ -471,13 +598,19 @@ ${firstThisWeekBlock(locale, t, props.firstThisWeek)}
 ${sourceBand({
   name: t.serpBand,
   color: COLORS.serp,
-  meta: fmt(t.serpBandMeta, { trackedCount: serp.trackedCount }),
+  meta: serp.asOf
+    ? `${fmt(t.serpBandMeta, { trackedCount: serp.trackedCount })} · ${fmt(t.asOf, { date: isoDay(locale, serp.asOf) })}`
+    : fmt(t.serpBandMeta, { trackedCount: serp.trackedCount }),
 })}
 ${serpStats}
-${sectionHead(t.topRankings, t.bestPositions)}
-${dataTable({ cols: keywordColumns, rows: keywordRows(locale, serp.topRankings) })}
+${
+  serp.top10 === null
+    ? ""
+    : `${sectionHead(t.topRankings, t.bestPositions)}
+${topRankingsTable(locale, t, serp.topRankings)}
 ${spacer()}
-${movement}
+`
+}${movement}
 ${gscBlock}
 ${button(t.cta, props.link)}${
       props.firstThisWeek &&
@@ -486,6 +619,9 @@ ${button(t.cta, props.link)}${
 ${button(t.firstCta, props.firstThisWeek.link)}`
         : ""
     }
-${footNote(fmt(t.footer, { projectName: props.projectName }))}`,
+${footNote(fmt(t.footer, { projectName: props.projectName }), {
+  label: t.turnOff,
+  href: props.reportSettingsLink,
+})}`,
   });
 }

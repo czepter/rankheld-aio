@@ -80,6 +80,11 @@ const TABLES = [
   // Projekt-Mitglieder (RANKH-81). Cascade from "projects"/"user".
   "project_members",
   "project_invitations",
+  "project_share_links",
+  // Teams (ADR-013). Cascade from "user".
+  "team_members",
+  "team_invitations",
+  "teams",
   // Seitenvergleich. They cascade from "projects"; named so an analysis never
   // survives into another test.
   "page_comparison_backlink_reads",
@@ -117,6 +122,7 @@ const TABLES = [
   "serp_measurements",
   "serp_rankings",
   "serp_own_positions",
+  "serp_keyword_frequency_changes",
   "serp_keywords",
   "keyword_search_volume",
   // Added for sub-project 5: dataforseo_locations/dataforseo_languages have
@@ -147,11 +153,14 @@ const TABLES = [
   "provider_cost_entries",
   "provider_cost_daily",
   "provider_actual_daily",
+  "account_spend_daily",
   "provider_response_cache",
   // Spend limits (RANKH-43). The project tables cascade from projects/user;
   // named so a limit, reservation or withheld day never survives into another
   // test. instance_settings has no foreign key to a truncated root.
   "instance_settings",
+  "account_quotas",
+  "account_invitations",
   "project_spend_limits",
   "spend_reservations",
   "spend_skips",
@@ -190,6 +199,14 @@ const TABLES = [
   "domain_metrics",
   "domain_watches",
   "project_checklists",
+  // No foreign key: the progress row outlives its user (RANKH-109).
+  "account_deletions",
+  // KI-Sichtbarkeit (RANKH-110). All cascade from "projects".
+  "ai_visibility_results",
+  "ai_visibility_runs",
+  "ai_visibility_question_versions",
+  "ai_visibility_questions",
+  "ai_visibility_settings",
 ] as const;
 
 /**

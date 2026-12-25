@@ -139,6 +139,10 @@ function serpPayload(opts: {
         status_code: opts.statusCode ?? 20000,
         status_message: opts.statusMessage ?? "Ok.",
         cost: opts.cost ?? 0.006,
+        // One result, asked for one page: a complete list. Without an echoed
+        // depth the instance depth applies, and a one-result list would be a
+        // short list (RANKH-115).
+        data: { depth: 10 },
         result: [
           {
             datetime: opts.datetime ?? "2026-07-14 09:00:00 +00:00",

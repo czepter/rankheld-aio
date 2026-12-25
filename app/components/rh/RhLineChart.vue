@@ -44,6 +44,8 @@ const props = withDefaults(
     unit?: string;
     /** The language of the dates and of the default number format. */
     locale?: string;
+    /** Names and last values at the right end of the lines. */
+    endLabel?: boolean;
   }>(),
   {
     inverted: false,
@@ -53,6 +55,7 @@ const props = withDefaults(
     format: undefined,
     unit: "",
     locale: "de",
+    endLabel: true,
   },
 );
 
@@ -76,7 +79,10 @@ const legendBelow = computed(
 );
 /* A single line needs no name where the names would squeeze the plot. */
 const endLabels = computed(
-  () => !legendBelow.value && (props.series.length > 1 || width.value >= 440),
+  () =>
+    props.endLabel &&
+    !legendBelow.value &&
+    (props.series.length > 1 || width.value >= 440),
 );
 /* Lines are named at their right end; this is the room for the names. */
 const right = computed(() => {

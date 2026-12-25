@@ -196,6 +196,13 @@ export const serverEnvSchema = z.object({
   SENTRY_RELEASE: z.string().min(1).optional(),
 
   // ---------------------------------------------------------------------
+  // Optional: legal. Links shown on the sign-up forms; the app reads them as
+  // Nuxt public runtime config, production warns when one is missing.
+  // ---------------------------------------------------------------------
+  NUXT_PUBLIC_LEGAL_IMPRINT_URL: z.url().optional(),
+  NUXT_PUBLIC_LEGAL_PRIVACY_URL: z.url().optional(),
+
+  // ---------------------------------------------------------------------
   // Optional: everything else server/ reads.
   // ---------------------------------------------------------------------
   NODE_ENV: z.enum(["development", "production", "test"]).optional(),

@@ -3,12 +3,14 @@ import { componentLogger } from "#server/infra/logger";
 
 import { sendEmail } from "#server/emails/send";
 import { projectMailsAllowed } from "#server/services/notifications/mail-switch";
-import { emailStrings, fmt } from "#server/emails/i18n";
+import { emailStrings, fmt, type EmailLocale } from "#server/emails/i18n";
 import {
   loadAnalyticsAuthExpiredContext as loadContextFromService,
   markAnalyticsReauthRequired,
   type AnalyticsAuthExpiredContext,
 } from "#server/services/analytics/auth-expired-notification";
+
+import { appLink } from "~~/shared/utils/oauth-locale";
 
 const log = componentLogger("gaAuthExpired");
 
@@ -34,7 +36,10 @@ type NotifyGaAuthExpiredDependencies = {
 
 export type NotifyGaAuthExpiredResult =
   | { status: "sent" }
-  | { status: "skipped"; reason: "missing_context" | "deduped" | "mails_off" }
+  | {
+      status: "skipped";
+      reason: "missing_context" | "deduped" | "mails_off" | "connect_disabled";
+    }
   | { status: "failed"; reason: "context_failed" | "send_failed" };
 
 /** One mail per connection and 30 days. */
@@ -52,9 +57,16 @@ async function defaultReleaseNotification(key: string): Promise<void> {
   await getRedis().del(key);
 }
 
-function reconnectLink(baseUrl: string, projectCuid: string) {
-  const trimmedBase = baseUrl.replace(/\/+$/, "");
-  return `${trimmedBase}/project/${encodeURIComponent(projectCuid)}/settings/analytics`;
+function reconnectLink(
+  baseUrl: string,
+  projectCuid: string,
+  locale: EmailLocale,
+) {
+  return appLink(
+    baseUrl,
+    `/project/${encodeURIComponent(projectCuid)}/settings/analytics`,
+    locale,
+  );
 }
 
 export function gaNotificationKey(gaConnectionId: number) {
@@ -111,6 +123,9 @@ export async function notifyGaAuthExpired(
     return { status: "failed", reason: "context_failed" };
   }
   if (!context) return { status: "skipped", reason: "missing_context" };
+  if (!context.ownerMayConnect) {
+    return { status: "skipped", reason: "connect_disabled" };
+  }
   if (!(await projectMailsAllowed(context))) {
     return { status: "skipped", reason: "mails_off" };
   }
@@ -131,15 +146,15 @@ export async function notifyGaAuthExpired(
   }
   if (!reserved) return { status: "skipped", reason: "deduped" };
 
+  const locale: EmailLocale = context.ownerLocale ?? "en";
   try {
     await send({
       template: "GaAuthExpired",
       to: context.ownerEmail,
-      locale: context.ownerLocale ?? undefined,
-      subject: fmt(
-        emailStrings[context.ownerLocale ?? "en"].gaAuthExpired.subject,
-        { source: context.sourceName },
-      ),
+      locale,
+      subject: fmt(emailStrings[locale].gaAuthExpired.subject, {
+        source: context.sourceName,
+      }),
       props: {
         name: context.ownerName,
         projectName: context.projectName,
@@ -147,7 +162,7 @@ export async function notifyGaAuthExpired(
         sourceName: context.sourceName,
         accountLabel: context.accountLabel,
         tokenBased: isToken,
-        link: reconnectLink(baseUrl, context.projectCuid),
+        link: reconnectLink(baseUrl, context.projectCuid, locale),
       },
     });
   } catch (error) {

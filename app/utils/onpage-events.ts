@@ -9,11 +9,11 @@ import type {
   OnpageEvent,
   OnpageEventCategory,
   OnpageEventCounts,
-  OnpageEventKind,
   OnpageEventSeverity,
 } from "~~/shared/types/onpage-events";
 
 import { weekStartIso } from "~~/shared/utils/competitor-board";
+import type { Translate } from "~~/shared/utils/messages";
 
 import { coverageLabel, richResultLabel } from "./google-index";
 import { shiftIsoDay } from "./iso-day";
@@ -21,10 +21,7 @@ import { displayProjectRelativeUrl } from "./prototype-format";
 import { formatShortDay } from "./rh-chart";
 import type { SectionKpi } from "./section-state";
 import { projectPagePath } from "./project-page-paths";
-import {
-  STRUCTURED_DATA_CHECK_IDS,
-  type StructuredDataGroup,
-} from "~~/shared/types/structured-data";
+import { STRUCTURED_DATA_CHECK_IDS } from "~~/shared/types/structured-data";
 import { projectSitemapPath } from "~~/shared/utils/project-sitemap-paths";
 
 const TIME_ZONE = "Europe/Berlin";
@@ -33,16 +30,11 @@ const DAY_MS = 24 * HOUR_MS;
 
 /* ── Words ─────────────────────────────────────────────────────────────── */
 
-export const CATEGORY_LABELS: Record<OnpageEventCategory, string> = {
-  reachability: "Erreichbarkeit",
-  indexing: "Indexierung",
-  redirects: "Weiterleitungen",
-  cwv: "Core Web Vitals",
-  sitemaps: "Sitemaps",
-  content: "Inhalt",
-  "structured-data": "Strukturierte Daten",
-  audit: "Site-Audit",
-};
+/* The server names two states in German, as it always has: "Fehler" for a
+   check that got no answer and "Weiterleitung" for a page in a sitemap that
+   redirects. They are read here and worded in the page's language. */
+const SERVER_NO_RESPONSE = "Fehler";
+const SERVER_REDIRECT = "Weiterleitung";
 
 export const CATEGORY_ORDER: OnpageEventCategory[] = [
   "reachability",
@@ -55,99 +47,54 @@ export const CATEGORY_ORDER: OnpageEventCategory[] = [
   "audit",
 ];
 
-const STRUCTURED_DATA_NAMES: Record<StructuredDataGroup, string> = {
-  "invalid-json": "Ungültiges JSON-LD",
-  breadcrumb: "Navigationspfade",
-  "product-snippet": "Produkt-Snippets",
-  "merchant-listing": "Händlereinträge",
-};
+export const categoryLabel = (category: OnpageEventCategory, t: Translate) =>
+  t(`onpageEvents.category.${category}`);
 
-const KIND_LABELS: Record<
-  Exclude<
-    OnpageEventKind,
-    | "cwv-worse"
-    | "cwv-better"
-    | "audit-new-findings"
-    | "sitemap-page-conflict"
-    | "structured-data-new-issues"
-  >,
-  string
-> = {
-  "status-changed": "Status geändert",
-  "status-flapping": "Status wechselt",
-  recovered: "Wieder erreichbar",
-  "noindex-set": "noindex gesetzt",
-  "noindex-removed": "noindex entfernt",
-  "canonical-changed": "Canonical geändert",
-  "robots-blocked": "robots.txt blockiert",
-  "robots-allowed": "robots.txt freigegeben",
-  "redirect-target-changed": "Weiterleitungsziel geändert",
-  "sitemap-unreachable": "Sitemap nicht erreichbar",
-  "sitemap-recovered": "Sitemap wieder erreichbar",
-  "sitemap-changed": "Sitemap geändert",
-  "page-discovered": "Neue Seite entdeckt",
-  "title-changed": "Title geändert",
-  "title-removed": "Title entfernt",
-  "response-slower": "Antwortzeit schlechter",
-  "response-faster": "Antwortzeit besser",
-  "redirect-chain-longer": "Weiterleitungskette länger",
-  "redirect-loop": "Weiterleitungsschleife",
-  "redirect-loop-resolved": "Weiterleitungsschleife behoben",
-  "content-recovered": "Inhalt wieder da",
-  "lighthouse-dropped": "Lighthouse-Score gefallen",
-  "lighthouse-rose": "Lighthouse-Score gestiegen",
-  "cwv-run-failed": "CWV-Messung fehlgeschlagen",
-  "sitemap-page-removed": "Aus Sitemap entfernt",
-  "content-shortened": "Inhalt stark gekürzt",
-  "content-changed": "Inhalt geändert",
-  "content-changed-many": "Inhalt geändert",
-  "meta-description-changed": "Meta Description geändert",
-  "meta-description-removed": "Meta Description entfernt",
-  "h1-changed": "H1 geändert",
-  "h1-removed": "H1 entfernt",
-  "h1-multiple": "Mehrere H1",
-  "images-missing-alt": "Bilder ohne Alt-Text",
-  "internal-links-dropped": "Interne Links eingebrochen",
-  "frame-changed": "Seitenrahmen geändert",
-  "canonical-header-changed": "Canonical-Header geändert",
-  "content-type-changed": "Content-Type geändert",
-  "rendering-changed": "Rendering geändert",
-  "page-truncated": "Seite abgeschnitten",
-  "page-untruncated": "Seite wieder vollständig",
-  "page-grown": "Seite stark gewachsen",
-  "heading-structure-changed": "Überschriftenstruktur geändert",
-  "google-index-lost": "Aus dem Google-Index gefallen",
-  "google-index-gained": "In den Google-Index aufgenommen",
-  "google-index-reason-changed": "Grund für Nicht-Indexierung geändert",
-  "google-canonical-changed": "Google-Canonical geändert",
-  "rich-result-issues-new": "Neue Probleme bei strukturierten Daten",
-  "rich-result-issues-resolved": "Probleme bei strukturierten Daten behoben",
-  "gsc-sitemap-errors": "Search Console meldet Sitemap-Fehler",
-  "gsc-sitemap-warnings": "Search Console meldet Sitemap-Warnungen",
-  "gsc-sitemap-errors-resolved": "Sitemap-Fehler in Search Console behoben",
-};
+export const severityLabel = (severity: OnpageEventSeverity, t: Translate) =>
+  t(`onpageEvents.severity.${severity}`);
 
-export const SEVERITY_LABELS: Record<OnpageEventSeverity, string> = {
-  err: "Fehler",
-  warn: "Warnung",
-  info: "Hinweis",
-};
+/** "3 Seiten", "1 Sitemap": a count and its noun, as the language forms it. */
+const counted = (
+  t: Translate,
+  noun: "page" | "sitemap" | "finding" | "redirect" | "problem" | "recovery",
+  value: number,
+) =>
+  t(`onpageEvents.count.${noun}`, { n: value.toLocaleString("de-DE") }, value);
 
-export function eventLabel(event: OnpageEvent): string {
+/** The label of a row. */
+export function eventLabel(event: OnpageEvent, t: Translate): string {
   if (event.kind === "cwv-worse" || event.kind === "cwv-better") {
-    return `${event.data.metric} ${event.kind === "cwv-worse" ? "schlechter" : "besser"}`;
+    return t(
+      `onpageEvents.kind.${event.kind === "cwv-worse" ? "cwvWorse" : "cwvBetter"}`,
+      { metric: event.data.metric },
+    );
   }
   if (event.kind === "audit-new-findings") {
-    return `Site-Audit: ${plural(event.count, "neuer Befund", "neue Befunde")}`;
+    return t("onpageEvents.kind.auditNewFindings", {
+      finding: counted(t, "finding", event.count),
+    });
   }
   if (event.kind === "structured-data-new-issues") {
     const group = event.data.structuredFeature;
-    return `Neue Probleme: ${group ? STRUCTURED_DATA_NAMES[group] : "Strukturierte Daten"}`;
+    return t("onpageEvents.kind.structuredDataNewIssues", {
+      name: group
+        ? t(`onpageEvents.structuredData.${group}`)
+        : t("onpageEvents.category.structured-data"),
+    });
   }
   if (event.kind === "sitemap-page-conflict") {
-    return `In Sitemap, aber ${event.data.conflict ?? "auffällig"}`;
+    return t("onpageEvents.kind.sitemapPageConflict", {
+      conflict: conflictWord(event.data.conflict, t),
+    });
   }
-  return KIND_LABELS[event.kind];
+  return t(`onpageEvents.kind.${event.kind}`);
+}
+
+/** What a page in a sitemap is, named from the server's word for it. */
+function conflictWord(conflict: string | undefined, t: Translate) {
+  if (conflict === SERVER_REDIRECT) return t("onpageEvents.conflict.redirect");
+  if (conflict === "noindex") return t("onpageEvents.conflict.noindex");
+  return conflict ?? t("onpageEvents.conflict.unusual");
 }
 
 /* ── Numbers and times ─────────────────────────────────────────────────── */
@@ -158,11 +105,8 @@ const decimal = (value: number, digits: number) =>
     maximumFractionDigits: digits,
   });
 
-const BUCKET_LABELS: Record<CwvBucket, string> = {
-  good: "gut",
-  "needs-improvement": "verbesserungswürdig",
-  poor: "schlecht",
-};
+const bucketLabel = (bucket: CwvBucket, t: Translate) =>
+  t(`onpageEvents.detail.bucket.${bucket}`);
 
 /** "2,1 s", "310 ms", "0,25" */
 export function formatVital(metric: string | undefined, value: number): string {
@@ -207,17 +151,25 @@ export const berlinDay = (value: string | number | Date) =>
 /** "27.11." */
 export const shortDate = (iso: string) => shortDay.format(new Date(iso));
 
-/** "2 Tage", "5 Stunden" */
-export function formatDuration(fromIso: string, toIso: string): string | null {
+/** "5 hours", "a day": how long, worded to follow "for" or "seit". */
+export function formatDuration(
+  fromIso: string,
+  toIso: string,
+  t: Translate,
+): string | null {
   const span = Date.parse(toIso) - Date.parse(fromIso);
   if (!Number.isFinite(span) || span <= 0) return null;
-  if (span < HOUR_MS) return "unter einer Stunde";
+  if (span < HOUR_MS) return t("onpageEvents.duration.underHour");
   if (span < DAY_MS) {
     const hours = Math.round(span / HOUR_MS);
-    return hours === 1 ? "einer Stunde" : `${hours} Stunden`;
+    return hours === 1
+      ? t("onpageEvents.duration.hour")
+      : t("onpageEvents.duration.hours", { n: hours });
   }
   const days = Math.round(span / DAY_MS);
-  return days === 1 ? "einem Tag" : `${days} Tagen`;
+  return days === 1
+    ? t("onpageEvents.duration.day")
+    : t("onpageEvents.duration.days", { n: days });
 }
 
 /* ── Rows ──────────────────────────────────────────────────────────────── */
@@ -231,7 +183,6 @@ const text = (value: string): DetailPart => ({ kind: "text", text: value });
 const strong = (value: string): DetailPart => ({ kind: "strong", text: value });
 const arrow = (value = "→"): DetailPart => ({ kind: "arrow", text: value });
 
-const statusText = (state: string | undefined) => state ?? "—";
 const formatCount = (value: number | undefined) =>
   value === undefined ? "—" : value.toLocaleString("de-DE");
 /** "1.240 ms", or "2,4 s" from ten seconds up. */
@@ -248,60 +199,97 @@ const formatBytes = (value: number | undefined) =>
     : value >= 1024 * 1024
       ? `${decimal(value / (1024 * 1024), 1)} MB`
       : `${Math.round(value / 1024).toLocaleString("de-DE")} KB`;
+
+/** The words of one detail line: `onpageEvents.detail.<key>`. */
+const word = (t: Translate, key: string, named?: Record<string, unknown>) =>
+  t(`onpageEvents.detail.${key}`, named);
+
+/** A value between quotation marks, as the language sets them. */
+const quoted = (t: Translate, value: string) =>
+  t("onpageEvents.quote", { text: value });
+
+/** The statuses of a check: a code, or the server's word for no answer. */
+const statusText = (state: string | undefined, t: Translate) =>
+  state === SERVER_NO_RESPONSE ? t("onpageEvents.noResponse") : (state ?? "—");
+
 /** "1223" as "H1 H2 H2 H3". */
-const headingOutline = (value: string | undefined) =>
-  value ? [...value].map((level) => `H${level}`).join(" ") : "keine";
-const RENDERING_LABELS: Record<string, string> = {
-  static: "Server-Rendering",
-  dynamic: "Client-Rendering",
-  auto: "automatisch",
-};
-const h1Text = (value: readonly string[] | undefined) =>
-  value?.length ? value.map((entry) => `„${entry}“`).join(", ") : "—";
+const headingOutline = (value: string | undefined, t: Translate) =>
+  value
+    ? [...value].map((level) => `H${level}`).join(" ")
+    : word(t, "noHeadings");
+
+const h1Text = (value: readonly string[] | undefined, t: Translate) =>
+  value?.length ? value.map((entry) => quoted(t, entry)).join(", ") : "—";
+
+const deviceName = (device: "mobile" | "desktop" | undefined, t: Translate) =>
+  word(t, device === "desktop" ? "desktop" : "mobile");
+
+/** A rendering mode of the project's pages; a dash when none is named. */
+const renderingLabel = (mode: string | undefined, t: Translate) =>
+  mode === "static" || mode === "dynamic" || mode === "auto"
+    ? word(t, `rendering.${mode}`)
+    : "—";
+
+/** A sentence with a count of pages in bold: the message holds `{pages}`. */
+const MARK = "\u0001";
+function aroundPages(t: Translate, key: string, pages: string): DetailPart[] {
+  const [before = "", after = ""] = word(t, key, { pages: MARK }).split(MARK);
+  return [
+    ...(before ? [text(before)] : []),
+    strong(pages),
+    ...(after ? [text(after)] : []),
+  ];
+}
 
 /** The second line of a row, split so the values can be set apart. */
-export function eventDetail(event: OnpageEvent, domain: string): DetailPart[] {
+export function eventDetail(
+  event: OnpageEvent,
+  domain: string,
+  t: Translate,
+): DetailPart[] {
   const { data } = event;
   const path = (url: string | undefined) =>
     url ? displayProjectRelativeUrl(url, domain) : "—";
+  const status = (state: string | undefined) => statusText(state, t);
+  const pages = (value: number) => counted(t, "page", value);
 
   switch (event.kind) {
     case "status-changed":
       return [
         text("HTTP "),
-        strong(statusText(data.statusFrom)),
+        strong(status(data.statusFrom)),
         arrow(),
-        strong(statusText(data.statusTo)),
+        strong(status(data.statusTo)),
       ];
     case "status-flapping":
       return [
         text("HTTP "),
-        strong(statusText(data.statusFrom)),
+        strong(status(data.statusFrom)),
         arrow("↔"),
-        strong(statusText(data.statusTo)),
+        strong(status(data.statusTo)),
         text(
-          ` · instabil, zuletzt ${statusText(data.statusLast)} um ${eventTime(event.at)}`,
+          ` · ${word(t, "flapping", { state: status(data.statusLast), time: eventTime(event.at) })}`,
         ),
       ];
     case "recovered": {
       const down = data.downSince
-        ? formatDuration(data.downSince, event.at)
+        ? formatDuration(data.downSince, event.at, t)
         : null;
       return [
         text("HTTP "),
-        strong(statusText(data.statusFrom)),
+        strong(status(data.statusFrom)),
         arrow(),
-        strong(statusText(data.statusTo)),
-        ...(down ? [text(` · war seit ${down} nicht erreichbar`)] : []),
+        strong(status(data.statusTo)),
+        ...(down ? [text(` · ${word(t, "downFor", { duration: down })}`)] : []),
       ];
     }
     case "noindex-set":
     case "noindex-removed":
       return [
-        text("Robots "),
-        strong(data.robotsFrom ?? "kein Tag"),
+        text(`${word(t, "robots")} `),
+        strong(data.robotsFrom ?? word(t, "noTag")),
         arrow(),
-        strong(data.robotsTo ?? "kein Tag"),
+        strong(data.robotsTo ?? word(t, "noTag")),
       ];
     case "canonical-changed":
       return [
@@ -311,48 +299,48 @@ export function eventDetail(event: OnpageEvent, domain: string): DetailPart[] {
         strong(path(data.canonicalTo)),
       ];
     case "robots-blocked":
-      return [text("robots.txt verbietet den Abruf dieser Seite")];
+      return [text(word(t, "robotsBlocked"))];
     case "robots-allowed":
-      return [text("robots.txt erlaubt den Abruf wieder")];
+      return [text(word(t, "robotsAllowed"))];
     case "redirect-target-changed":
       return [
-        text("Ziel "),
+        text(`${word(t, "target")} `),
         strong(path(data.targetFrom)),
         arrow(),
         strong(path(data.targetTo)),
       ];
     case "cwv-worse":
-    case "cwv-better": {
-      const device = data.device === "desktop" ? "Desktop" : "mobil";
+    case "cwv-better":
       return [
         text(`${data.metric} `),
         strong(formatVital(data.metric, data.valueFrom ?? 0)),
         arrow(),
         strong(formatVital(data.metric, data.valueTo ?? 0)),
         text(
-          ` · ${BUCKET_LABELS[data.bucketFrom ?? "good"]} → ${BUCKET_LABELS[data.bucketTo ?? "good"]}, ${device}`,
+          ` · ${bucketLabel(data.bucketFrom ?? "good", t)} → ${bucketLabel(data.bucketTo ?? "good", t)}, ${deviceName(data.device, t)}`,
         ),
       ];
-    }
     case "sitemap-unreachable": {
       const since =
         event.count > 1 && data.failingSince
-          ? ` · seit ${shortDate(data.failingSince)}, jeder Versuch schlägt fehl`
+          ? ` · ${word(t, "failingSince", { date: shortDate(data.failingSince) })}`
           : "";
       return [
-        text(`${data.errorMessage?.trim() || "Abruf fehlgeschlagen"}${since}`),
+        text(`${data.errorMessage?.trim() || word(t, "fetchFailed")}${since}`),
       ];
     }
     case "sitemap-recovered":
       return [
         text(
           [
-            "Abruf wieder erfolgreich",
+            word(t, "fetchOk"),
             typeof data.total === "number"
-              ? `jetzt ${data.total.toLocaleString("de-DE")} URLs`
+              ? word(t, "nowUrls", { n: data.total.toLocaleString("de-DE") })
               : null,
             data.failingSince
-              ? `seit ${shortDate(data.failingSince)} nicht erreichbar`
+              ? word(t, "unreachableSince", {
+                  date: shortDate(data.failingSince),
+                })
               : null,
           ]
             .filter(Boolean)
@@ -364,45 +352,53 @@ export function eventDetail(event: OnpageEvent, domain: string): DetailPart[] {
       if (data.added) {
         parts.push(
           strong(`+${data.added.toLocaleString("de-DE")}`),
-          text(" neue"),
+          text(` ${word(t, "newUrls")}`),
         );
       }
-      if (data.added && data.removed) parts.push(text(" und "));
+      if (data.added && data.removed) parts.push(text(` ${word(t, "and")} `));
       if (data.removed) {
         parts.push(
           strong(`−${data.removed.toLocaleString("de-DE")}`),
-          text(" entfernte"),
+          text(` ${word(t, "removedUrls")}`),
         );
       }
-      const urls =
-        (data.added ?? 0) + (data.removed ?? 0) === 1 ? "URL" : "URLs";
-      parts.push(text(` ${urls}`));
+      parts.push(
+        text(
+          ` ${t("onpageEvents.detail.url", {}, (data.added ?? 0) + (data.removed ?? 0))}`,
+        ),
+      );
       if (typeof data.total === "number") {
-        parts.push(text(` · jetzt ${data.total.toLocaleString("de-DE")} URLs`));
+        parts.push(
+          text(
+            ` · ${word(t, "nowUrls", { n: data.total.toLocaleString("de-DE") })}`,
+          ),
+        );
       }
       return parts;
     }
     case "title-changed":
     case "title-removed":
       return [
-        strong(`„${data.titleFrom ?? ""}“`),
+        strong(quoted(t, data.titleFrom ?? "")),
         arrow(),
-        data.titleTo ? strong(`„${data.titleTo}“`) : text("kein Title mehr"),
+        data.titleTo
+          ? strong(quoted(t, data.titleTo))
+          : text(word(t, "noTitle")),
       ];
     case "response-slower":
     case "response-faster":
       return [
-        text("Antwortzeit "),
+        text(`${word(t, "responseTime")} `),
         strong(formatMs(data.msFrom)),
         arrow(),
         strong(formatMs(data.msTo)),
-        text(" · Median der letzten 3 Abrufe gegenüber den 3 davor"),
+        text(` · ${word(t, "responseBasis")}`),
       ];
     case "redirect-chain-longer":
       return [
-        strong(plural(data.chainFrom ?? 0, "Weiterleitung", "Weiterleitungen")),
+        strong(counted(t, "redirect", data.chainFrom ?? 0)),
         arrow(),
-        strong(plural(data.chainTo ?? 0, "Weiterleitung", "Weiterleitungen")),
+        strong(counted(t, "redirect", data.chainTo ?? 0)),
       ];
     case "redirect-loop": {
       if (data.cycle?.length && !data.hopLimit) {
@@ -413,94 +409,93 @@ export function eventDetail(event: OnpageEvent, domain: string): DetailPart[] {
       return [
         text(
           data.hopLimit
-            ? "Die Kette endet nicht: Abbruch am Limit für Weiterleitungen"
-            : data.errorMessage?.trim() ||
-                "Die Weiterleitungen führen im Kreis",
+            ? word(t, "loopHopLimit")
+            : data.errorMessage?.trim() || word(t, "loopCircle"),
         ),
       ];
     }
     case "redirect-loop-resolved":
-      return [text("Die Weiterleitungen führen wieder zu einer Seite")];
+      return [text(word(t, "loopResolved"))];
     case "content-recovered":
       return [
-        text("Wörter "),
+        text(`${word(t, "words")} `),
         strong(formatCount(data.wordsFrom)),
         arrow(),
         strong(formatCount(data.wordsTo)),
-        text(` · vorher ${formatCount(data.wordsBefore)}`),
+        text(` · ${word(t, "before")} ${formatCount(data.wordsBefore)}`),
       ];
     case "lighthouse-dropped":
     case "lighthouse-rose": {
-      const device = data.device === "desktop" ? "Desktop" : "mobil";
-      const metric = data.scoreMetric === "seo" ? "SEO" : "Performance";
+      const metric = word(
+        t,
+        data.scoreMetric === "seo" ? "scoreSeo" : "scorePerformance",
+      );
       return [
         text(`${metric} `),
         strong(String(data.scoreFrom ?? "—")),
         arrow(),
         strong(String(data.scoreTo ?? "—")),
-        text(` Punkte · ${device}`),
+        text(` ${word(t, "points")} · ${deviceName(data.device, t)}`),
       ];
     }
-    case "cwv-run-failed": {
-      const device = data.device === "desktop" ? "Desktop" : "mobil";
+    case "cwv-run-failed":
       return [
         text(
-          `${data.errorMessage?.trim() || "Messung fehlgeschlagen"} · ${device}`,
+          `${data.errorMessage?.trim() || word(t, "measurementFailed")} · ${deviceName(data.device, t)}`,
         ),
       ];
-    }
     case "sitemap-page-conflict":
       return [
         text(
-          data.conflict === "Weiterleitung"
-            ? "Die Seite leitet weiter, steht aber neu in einer Sitemap"
+          data.conflict === SERVER_REDIRECT
+            ? word(t, "conflictRedirect")
             : data.conflict === "noindex"
-              ? "Die Seite ist auf noindex gesetzt, steht aber neu in einer Sitemap"
-              : `Die Seite antwortet mit ${data.conflict ?? "einem Fehler"}, steht aber neu in einer Sitemap`,
+              ? word(t, "conflictNoindex")
+              : word(t, "conflictStatus", {
+                  status: data.conflict ?? word(t, "conflictError"),
+                }),
         ),
       ];
     case "sitemap-page-removed":
-      return [
-        text(
-          "Die Seite ist erreichbar und indexierbar, steht aber in keiner Sitemap mehr",
-        ),
-      ];
+      return [text(word(t, "sitemapPageRemoved"))];
     case "structured-data-new-issues":
       return [
         strong(String(data.pages ?? event.count)),
         text(
-          data.pages === 1 ? " Seite neu betroffen" : " Seiten neu betroffen",
+          ` ${t("onpageEvents.detail.pagesAffected", {}, data.pages === 1 ? 1 : 2)}`,
         ),
       ];
-    case "audit-new-findings":
+    case "audit-new-findings": {
+      const counts: Array<[number | undefined, string]> = [
+        [data.newCritical, "auditCritical"],
+        [data.newWarning, "auditWarnings"],
+        [data.newInfo, "auditNotices"],
+      ];
       return [
-        ...[
-          [data.newCritical, "kritisch"],
-          [data.newWarning, "Warnungen"],
-          [data.newInfo, "Hinweise"],
-        ]
-          .filter(([count]) => (count as number) > 0)
+        ...counts
+          .filter(([count]) => (count ?? 0) > 0)
           .flatMap(([count, name], index) => [
             ...(index > 0 ? [text(", ")] : []),
             strong(String(count)),
-            text(` ${name}`),
+            text(` ${word(t, name)}`),
           ]),
-        text(" seit dem Audit davor"),
+        text(` ${word(t, "sinceAudit")}`),
       ];
+    }
     case "content-shortened":
       return [
-        text("Wörter "),
+        text(`${word(t, "words")} `),
         strong(formatCount(data.wordsFrom)),
         arrow(),
         strong(formatCount(data.wordsTo)),
-        text(" · Hauptinhalt"),
+        text(` · ${word(t, "mainContent")}`),
       ];
     case "content-changed":
       return [
-        text("Der Hauptinhalt hat sich geändert"),
+        text(word(t, "contentChanged")),
         ...(data.wordsFrom !== undefined && data.wordsTo !== undefined
           ? [
-              text(" · Wörter "),
+              text(` · ${word(t, "words")} `),
               strong(formatCount(data.wordsFrom)),
               arrow(),
               strong(formatCount(data.wordsTo)),
@@ -510,57 +505,58 @@ export function eventDetail(event: OnpageEvent, domain: string): DetailPart[] {
     case "content-changed-many": {
       const delta = data.wordsDelta ?? 0;
       return [
-        text("Gleiche Änderung im Hauptinhalt auf "),
-        strong(plural(data.pages ?? event.count, "Seite", "Seiten")),
+        ...aroundPages(t, "sameChange", pages(data.pages ?? event.count)),
         text(
           delta === 0
             ? ""
-            : ` · je ${signedCount(delta)} ${Math.abs(delta) === 1 ? "Wort" : "Wörter"}`,
+            : ` · ${t("onpageEvents.detail.perPage", { delta: signedCount(delta) }, Math.abs(delta))}`,
         ),
       ];
     }
     case "meta-description-changed":
     case "meta-description-removed":
       return [
-        strong(`„${data.metaFrom ?? ""}“`),
+        strong(quoted(t, data.metaFrom ?? "")),
         arrow(),
         data.metaTo
-          ? strong(`„${data.metaTo}“`)
-          : text("keine Description mehr"),
+          ? strong(quoted(t, data.metaTo))
+          : text(word(t, "noDescription")),
       ];
     case "h1-changed":
     case "h1-removed":
     case "h1-multiple":
       return [
-        strong(h1Text(data.h1From)),
+        strong(h1Text(data.h1From, t)),
         arrow(),
-        data.h1To?.length ? strong(h1Text(data.h1To)) : text("keine H1 mehr"),
+        data.h1To?.length
+          ? strong(h1Text(data.h1To, t))
+          : text(word(t, "noH1")),
       ];
     case "images-missing-alt":
       return [
-        text("Bilder ohne Alt-Text "),
+        text(`${word(t, "imagesWithoutAlt")} `),
         strong(formatCount(data.imagesFrom)),
         arrow(),
         strong(formatCount(data.imagesTo)),
       ];
     case "internal-links-dropped":
       return [
-        text("Interne Links im Inhalt "),
+        text(`${word(t, "internalLinks")} `),
         strong(formatCount(data.linksFrom)),
         arrow(),
         strong(formatCount(data.linksTo)),
       ];
     case "frame-changed": {
-      const parts: DetailPart[] = [
-        text("Navigation, Kopf- oder Fußbereich auf "),
-        strong(plural(data.pages ?? event.count, "Seite", "Seiten")),
-        text(" geändert"),
-      ];
+      const parts = aroundPages(
+        t,
+        "frameChanged",
+        pages(data.pages ?? event.count),
+      );
       const from = data.frameLinksFrom ?? 0;
       const to = data.frameLinksTo ?? 0;
       if (from !== to) {
         parts.push(
-          text(" · interne Links im Rahmen "),
+          text(` · ${word(t, "frameLinks")} `),
           strong(formatCount(from)),
           arrow(),
           strong(formatCount(to)),
@@ -570,12 +566,14 @@ export function eventDetail(event: OnpageEvent, domain: string): DetailPart[] {
     }
     case "canonical-header-changed":
       return [
-        data.canonicalFrom ? strong(path(data.canonicalFrom)) : text("keiner"),
+        data.canonicalFrom
+          ? strong(path(data.canonicalFrom))
+          : text(word(t, "none")),
         arrow(),
         data.canonicalTo
           ? strong(path(data.canonicalTo))
-          : text("kein Canonical-Header mehr"),
-        text(" · HTTP-Header"),
+          : text(word(t, "noCanonicalHeader")),
+        text(` · ${word(t, "httpHeader")}`),
       ];
     case "content-type-changed":
       return [
@@ -585,44 +583,42 @@ export function eventDetail(event: OnpageEvent, domain: string): DetailPart[] {
       ];
     case "rendering-changed":
       return [
-        strong(RENDERING_LABELS[data.renderingFrom ?? ""] ?? "—"),
+        strong(renderingLabel(data.renderingFrom, t)),
         arrow(),
-        strong(RENDERING_LABELS[data.renderingTo ?? ""] ?? "—"),
+        strong(renderingLabel(data.renderingTo, t)),
         text(
-          data.renderingTo === "dynamic"
-            ? " · Inhalte erscheinen erst im Browser"
-            : " · Inhalte stehen schon im HTML",
+          ` · ${word(t, data.renderingTo === "dynamic" ? "inBrowser" : "inHtml")}`,
         ),
       ];
     case "page-truncated":
-      return [text("Das HTML war beim Abruf zu groß und wurde abgeschnitten")];
+      return [text(word(t, "truncated"))];
     case "page-untruncated":
-      return [text("Das HTML wird wieder vollständig gelesen")];
+      return [text(word(t, "untruncated"))];
     case "page-grown":
       return [
-        text("Antwortgröße "),
+        text(`${word(t, "responseSize")} `),
         strong(formatBytes(data.bytesFrom)),
         arrow(),
         strong(formatBytes(data.bytesTo)),
       ];
     case "heading-structure-changed":
       return [
-        strong(headingOutline(data.headingFrom)),
+        strong(headingOutline(data.headingFrom, t)),
         arrow(),
-        strong(headingOutline(data.headingTo)),
+        strong(headingOutline(data.headingTo, t)),
       ];
     case "google-index-lost":
     case "google-index-gained":
     case "google-index-reason-changed":
       return [
         text("Google: "),
-        strong(coverageLabel(data.coverageFrom)),
+        strong(coverageLabel(data.coverageFrom, t)),
         arrow(),
-        strong(coverageLabel(data.coverageTo)),
+        strong(coverageLabel(data.coverageTo, t)),
       ];
     case "google-canonical-changed":
       return [
-        text("Google wählt als Canonical "),
+        text(`${word(t, "googleCanonical")} `),
         strong(path(data.googleCanonicalFrom)),
         arrow(),
         strong(path(data.googleCanonicalTo)),
@@ -631,12 +627,13 @@ export function eventDetail(event: OnpageEvent, domain: string): DetailPart[] {
       const issues = data.newIssues ?? [];
       const count = data.issueCount ?? issues.length;
       return [
-        strong(plural(count, "neues Problem", "neue Probleme")),
+        strong(counted(t, "problem", count)),
         text(
           issues.length > 0
             ? `: ${issues
                 .map(
-                  (issue) => `${richResultLabel(issue.type)}, ${issue.message}`,
+                  (issue) =>
+                    `${richResultLabel(issue.type, t)}, ${issue.message}`,
                 )
                 .join("; ")}${count > issues.length ? " …" : ""}`
             : "",
@@ -645,28 +642,31 @@ export function eventDetail(event: OnpageEvent, domain: string): DetailPart[] {
     }
     case "rich-result-issues-resolved":
       return [
-        text("Google meldet keine Probleme mehr bei den strukturierten Daten"),
+        text(word(t, "issuesResolved")),
         ...(data.issueCount
-          ? [text(" · vorher "), strong(formatCount(data.issueCount))]
+          ? [
+              text(` · ${word(t, "before")} `),
+              strong(formatCount(data.issueCount)),
+            ]
           : []),
       ];
     case "gsc-sitemap-errors":
     case "gsc-sitemap-errors-resolved":
       return [
-        text("Fehler laut Search Console "),
+        text(`${word(t, "gscErrors")} `),
         strong(formatCount(data.countFrom)),
         arrow(),
         strong(formatCount(data.countTo)),
       ];
     case "gsc-sitemap-warnings":
       return [
-        text("Warnungen laut Search Console "),
+        text(`${word(t, "gscWarnings")} `),
         strong(formatCount(data.countFrom)),
         arrow(),
         strong(formatCount(data.countTo)),
       ];
     case "page-discovered":
-      return [text("Erstmals erfasst und in die Seitenliste aufgenommen")];
+      return [text(word(t, "discovered"))];
   }
 }
 
@@ -676,9 +676,13 @@ export const detailText = (parts: readonly DetailPart[]) =>
 /** The chip next to a row: how often it happened, when that is news. */
 export function eventChip(
   event: OnpageEvent,
+  t: Translate,
 ): { text: string; hot: boolean } | null {
   if (event.kind === "status-flapping") {
-    return { text: `${event.count}× in 24 h`, hot: true };
+    return {
+      text: t("onpageEvents.chip.perDay", { n: event.count }),
+      hot: true,
+    };
   }
   if (event.kind === "sitemap-unreachable" && event.count > 1) {
     return { text: `${event.count}×`, hot: true };
@@ -687,7 +691,7 @@ export function eventChip(
     return { text: `${event.count}×`, hot: true };
   }
   if (event.kind === "content-changed-many" || event.kind === "frame-changed") {
-    return { text: plural(event.count, "Seite", "Seiten"), hot: false };
+    return { text: counted(t, "page", event.count), hot: false };
   }
   return null;
 }
@@ -722,12 +726,16 @@ export function eventLink(
 }
 
 /** The URL a row names; a row for many pages or a whole audit names none. */
-export function eventPath(event: OnpageEvent, domain: string): string {
+export function eventPath(
+  event: OnpageEvent,
+  domain: string,
+  t: Translate,
+): string {
   if (event.url) return displayProjectRelativeUrl(event.url, domain);
   return event.kind === "audit-new-findings" ||
     event.kind === "structured-data-new-issues"
-    ? "Audit öffnen"
-    : "Mehrere Seiten";
+    ? t("onpageEvents.path.audit")
+    : t("onpageEvents.path.several");
 }
 
 /** "+12 URLs": what a sitemap row can show of a long list, and what is left. */
@@ -747,19 +755,20 @@ export function urlListRest(event: OnpageEvent) {
 export type EventDay = { day: string; heading: string; events: OnpageEvent[] };
 
 /** "Heute, 29. November", "Gestern, 28. November", "27. November" */
-export function dayHeading(day: string, now: Date): string {
-  const name = dayName.format(new Date(`${day}T12:00:00Z`));
+export function dayHeading(day: string, now: Date, t: Translate): string {
+  const date = dayName.format(new Date(`${day}T12:00:00Z`));
   const today = berlinDay(now);
-  if (day === today) return `Heute, ${name}`;
+  if (day === today) return t("onpageEvents.today", { date });
   if (day === berlinDay(new Date(now.getTime() - DAY_MS)))
-    return `Gestern, ${name}`;
-  return name;
+    return t("onpageEvents.yesterday", { date });
+  return date;
 }
 
 /** Events, newest first, in one group per Berlin calendar day. */
 export function groupByDay(
   events: readonly OnpageEvent[],
   now: Date,
+  t: Translate,
 ): EventDay[] {
   const days: EventDay[] = [];
   for (const event of events) {
@@ -768,7 +777,7 @@ export function groupByDay(
     if (last && last.day === day) {
       last.events.push(event);
     } else {
-      days.push({ day, heading: dayHeading(day, now), events: [event] });
+      days.push({ day, heading: dayHeading(day, now, t), events: [event] });
     }
   }
   return days;
@@ -825,10 +834,6 @@ export const signedCount = (delta: number) =>
     ? "±0"
     : `${delta > 0 ? "+" : MINUS}${Math.abs(delta).toLocaleString("de-DE")}`;
 
-function plural(count: number, one: string, many: string) {
-  return `${count.toLocaleString("de-DE")} ${count === 1 ? one : many}`;
-}
-
 /** Longer periods are bucketed by week, or the bars would be slivers. */
 const WEEKLY_FROM_DAYS = 90;
 
@@ -842,6 +847,7 @@ const BAR_KEYS = ["total", "err", "warn", "info"] as const;
 export function eventBars(
   events: readonly OnpageEvent[],
   options: { days: number; now: Date; truncated: boolean },
+  t: Translate,
 ): Partial<Record<(typeof BAR_KEYS)[number], NonNullable<SectionKpi["bars"]>>> {
   if (options.truncated) return {};
 
@@ -868,7 +874,9 @@ export function eventBars(
   }
 
   const label = (key: string) =>
-    weekly ? `Woche ab ${formatShortDay(key)}` : formatShortDay(key);
+    weekly
+      ? t("onpageEvents.kpi.weekFrom", { date: formatShortDay(key) })
+      : formatShortDay(key);
   const bars: ReturnType<typeof eventBars> = {};
   for (const key of BAR_KEYS) {
     const sum = sums.get(key)!;
@@ -886,9 +894,10 @@ export function eventKpis(
   counts: OnpageEventCounts,
   previous: OnpageEventCounts,
   days: number,
+  t: Translate,
   bars: ReturnType<typeof eventBars> = {},
 ): SectionKpi[] {
-  const against = `gegenüber den ${days} Tagen davor`;
+  const against = t("onpageEvents.kpi.against", { days });
   /* More errors and warnings are worse; more notes are neither. */
   const delta = (now: number, before: number) =>
     ({
@@ -899,31 +908,36 @@ export function eventKpis(
   const kpis: SectionKpi[] = [
     {
       key: "total",
-      label: `Ereignisse, ${days} Tage`,
+      label: t("onpageEvents.kpi.total", { days }),
       value: counts.total.toLocaleString("de-DE"),
       change: null,
       tone: "neutral",
-      note: `auf ${plural(counts.pages, "Seite", "Seiten")} und ${plural(counts.sitemaps, "Sitemap", "Sitemaps")}`,
+      note: t("onpageEvents.kpi.totalNote", {
+        pages: counted(t, "page", counts.pages),
+        sitemaps: counted(t, "sitemap", counts.sitemaps),
+      }),
     },
     {
       key: "err",
-      label: "Fehler",
+      label: t("onpageEvents.kpi.err"),
       value: counts.err.toLocaleString("de-DE"),
       ...delta(counts.err, previous.err),
     },
     {
       key: "warn",
-      label: "Warnungen",
+      label: t("onpageEvents.kpi.warn"),
       value: counts.warn.toLocaleString("de-DE"),
       ...delta(counts.warn, previous.warn),
     },
     {
       key: "info",
-      label: "Hinweise",
+      label: t("onpageEvents.kpi.info"),
       value: counts.info.toLocaleString("de-DE"),
       change: null,
       tone: "neutral",
-      note: `davon ${plural(counts.recoveries, "Erholung", "Erholungen")}`,
+      note: t("onpageEvents.kpi.infoNote", {
+        recoveries: counted(t, "recovery", counts.recoveries),
+      }),
     },
   ];
 
@@ -939,52 +953,55 @@ export function eventKpis(
 export function eventsCsv(
   events: readonly OnpageEvent[],
   domain: string,
+  t: Translate,
 ): string {
   const columns: ExportColumn<OnpageEvent>[] = [
     {
       key: "at",
-      headerKey: "Zeitpunkt",
+      headerKey: "at",
       type: "datetime",
       value: (event) => new Date(event.at),
     },
     {
       key: "severity",
-      headerKey: "Schwere",
+      headerKey: "severity",
       type: "text",
-      value: (event) => SEVERITY_LABELS[event.severity],
+      value: (event) => severityLabel(event.severity, t),
     },
     {
       key: "category",
-      headerKey: "Art",
+      headerKey: "category",
       type: "text",
-      value: (event) => CATEGORY_LABELS[event.category],
+      value: (event) => categoryLabel(event.category, t),
     },
     {
       key: "label",
-      headerKey: "Ereignis",
+      headerKey: "label",
       type: "text",
-      value: eventLabel,
+      value: (event) => eventLabel(event, t),
     },
-    { key: "url", headerKey: "URL", type: "url", value: (event) => event.url },
+    { key: "url", headerKey: "url", type: "url", value: (event) => event.url },
     {
       key: "detail",
-      headerKey: "Änderung",
+      headerKey: "detail",
       type: "text",
-      value: (event) => detailText(eventDetail(event, domain)),
+      value: (event) => detailText(eventDetail(event, domain, t)),
     },
     {
       key: "count",
-      headerKey: "Anzahl",
+      headerKey: "count",
       type: "integer",
       value: (event) => event.count,
     },
     {
       key: "recovery",
-      headerKey: "Erholung",
+      headerKey: "recovery",
       type: "text",
-      value: (event) => (event.recovery ? "ja" : "nein"),
+      value: (event) => t(`onpageEvents.csv.${event.recovery ? "yes" : "no"}`),
     },
   ];
 
-  return serializeCsv(columns, [...events], (header) => header);
+  return serializeCsv(columns, [...events], (key) =>
+    t(`onpageEvents.csv.${key}`),
+  );
 }

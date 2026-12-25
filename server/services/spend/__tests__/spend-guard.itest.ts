@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { db } from "#server/db";
 import {
+  accountDeletions,
   instanceSettings,
   providerActualDaily,
   providerCostDaily,
@@ -88,6 +89,7 @@ async function setup() {
     project,
     ctx: {
       projectId: project.id,
+      ownerId: owner.id,
       userId: owner.id,
       actorReason: null,
       feature: "paa_live" as const,
@@ -325,8 +327,8 @@ describeIntegration("spend guard: limits", () => {
           unitId: 1,
           actualUsd: 0.006,
           charges: [
-            { projectId: a.id, chargedUsd: 0.006 },
-            { projectId: b.id, chargedUsd: 0.006 },
+            { projectId: a.id, ownerId: owner.id, chargedUsd: 0.006 },
+            { projectId: b.id, ownerId: owner.id, chargedUsd: 0.006 },
           ],
         },
       ]);
@@ -340,7 +342,7 @@ describeIntegration("spend guard: limits", () => {
         {
           unitId: 2,
           actualUsd: 0.006,
-          charges: [{ projectId: a.id, chargedUsd: 0.006 }],
+          charges: [{ projectId: a.id, ownerId: owner.id, chargedUsd: 0.006 }],
         },
       ]);
       expect(second.decisions.get(2)).toMatchObject({
@@ -363,8 +365,8 @@ describeIntegration("spend guard: limits", () => {
           unitId: 1,
           actualUsd: 0.0018,
           charges: [
-            { projectId: a.id, chargedUsd: 0.0018 },
-            { projectId: b.id, chargedUsd: 0.0018 },
+            { projectId: a.id, ownerId: owner.id, chargedUsd: 0.0018 },
+            { projectId: b.id, ownerId: owner.id, chargedUsd: 0.0018 },
           ],
         },
       ]);
@@ -693,6 +695,36 @@ describeIntegration("spend guard: through the gateway", () => {
         ),
       ).toHaveLength(0);
       expect(spendReservationRepo).toBeDefined();
+    });
+  });
+});
+
+describeIntegration("spend guard: an account being deleted", () => {
+  it("starts no paid work for it, without a limit set", async () => {
+    await withCleanDb(async () => {
+      const { ctx, owner, project } = await setup();
+      await db.insert(accountDeletions).values({
+        userId: owner.id,
+        status: "failed",
+      });
+
+      await expect(
+        spendGuard.reserve(ctx, estimate(0.01), { class: "adhoc" }),
+      ).rejects.toMatchObject({ statusCode: 402, scope: "account_month" });
+      const batch = await spendGuard.reserveRankChecks([
+        {
+          unitId: 1,
+          actualUsd: 0.01,
+          charges: [
+            { projectId: project.id, ownerId: owner.id, chargedUsd: 0.01 },
+          ],
+        },
+      ]);
+      expect(batch.decisions.get(1)).toMatchObject({
+        admitted: false,
+        payers: [],
+      });
+      expect(await reservationRows()).toEqual([]);
     });
   });
 });

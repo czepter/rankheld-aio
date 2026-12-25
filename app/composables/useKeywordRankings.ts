@@ -33,6 +33,7 @@ export function useKeywordRankings(projectId: string) {
           top10: 0,
           improved: 0,
           declined: 0,
+          movedOn: null,
           pagesTop3: 0,
           pagesTop10: 0,
           visibilityScore: 0,
@@ -80,6 +81,11 @@ const EMPTY_SERP_TREND: SerpTrendResponse = {
     visibilityScoreDelta: null,
     rankingCountDelta: null,
     latestVisibilityDelta: null,
+    latestAvgPositionDelta: null,
+    top1Delta: null,
+    top3Delta: null,
+    top10Delta: null,
+    pagesTop10Delta: null,
   },
   latestDay: {
     measuredOn: null,
@@ -94,6 +100,8 @@ const EMPTY_SERP_TREND: SerpTrendResponse = {
     },
     featureCounts: {},
   },
+  /* Only read once the answer is there. */
+  measurementDepth: 0,
 };
 
 /**

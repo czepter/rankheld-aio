@@ -1,8 +1,10 @@
 import { createError, getQuery, sendRedirect } from "h3";
 
 import { startGaOauth } from "#server/services/analytics/connect";
+import { analyticsRefusedPath } from "#server/utils/analytics-refused";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
+import { parseOAuthLocale } from "~~/shared/utils/oauth-locale";
 
 /** Starts the separate Google Analytics consent (read-only analytics scope). */
 export default defineEventHandler(async (event) => {
@@ -11,7 +13,9 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 401 });
   }
 
-  const { projectCuid } = getQuery(event);
+  const query = getQuery(event);
+  const { projectCuid } = query;
+  const locale = parseOAuthLocale(query.locale);
   if (typeof projectCuid !== "string" || !projectCuid) {
     throw createError({ statusCode: 400, message: "projectCuid is required" });
   }
@@ -19,9 +23,12 @@ export default defineEventHandler(async (event) => {
   try {
     const url = await startGaOauth(session.user.id, projectCuid, {
       returnTo: "settings-integrations",
+      locale,
     });
     return sendRedirect(event, url);
   } catch (error) {
+    const refused = analyticsRefusedPath(error, locale);
+    if (refused) return sendRedirect(event, refused);
     handleServiceError(error);
   }
 });

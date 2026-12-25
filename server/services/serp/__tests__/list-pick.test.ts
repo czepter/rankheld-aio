@@ -17,11 +17,17 @@ const db = vi.hoisted(() => ({
   trackings: [] as Record<string, unknown>[],
 }));
 
+vi.mock("#server/repositories/account-quota.repo", () => ({
+  findSerpDepthByProjectIds: async () => new Map(),
+}));
 vi.mock("#server/repositories/tracked-keyword.repo", () => ({
   listByProjectOrderedByCreatedAtDesc: async () => db.trackings,
 }));
 vi.mock("#server/repositories/serp-ranking.repo", () => ({
   recentRankingsLowerBound: () => "2026-08-12",
+}));
+vi.mock("#server/repositories/serp-measurement.repo", () => ({
+  listByUnitsInRange: vi.fn(async () => []),
 }));
 vi.mock("#server/repositories/serp-own-position.repo", () => ({
   listSummariesSince: async (_ids: number[], domain: string, since: string) =>
@@ -98,6 +104,7 @@ const ranking = (serpKeywordId: number, date: string, ownRank: number | null) =>
           ],
     features: [],
     fetchedAt: new Date(`${date}T04:00:00.000Z`),
+    coverage: { complete: true, checkedDepth: null },
   }) as unknown as RankingRow;
 
 const tracking = (id: number, serpKeywordId: number) =>
@@ -134,9 +141,13 @@ describe("pickLatestTwo", () => {
       ranking(1, "2026-11-08", 5),
       ranking(2, "2026-11-02", 30),
     ];
-    const expected = previousLoop(rows);
+    const stored = withStoredOwn(
+      rows as unknown as (RankingRow & { items: unknown })[],
+      "meinshop.de",
+    ) as unknown as RankingRow[];
+    const expected = previousLoop(stored);
     for (const unit of [1, 2, 3, 4]) {
-      const ofUnit = rows.filter((r) => r.serpKeywordId === unit);
+      const ofUnit = stored.filter((r) => r.serpKeywordId === unit);
       expect(pickLatestTwo(ofUnit, tracking(unit, unit))).toEqual(
         expected.get(unit) ?? { current: null, previous: null },
       );
@@ -192,6 +203,16 @@ describe("listTrackedKeywordDtos", () => {
         },
       ]);
     });
+  });
+
+  it("names the measured day position and change come from", async () => {
+    db.trackings = [tracking(1, 11), tracking(2, 12)];
+    db.rankings = [
+      ranking(11, "2026-11-02", 25),
+      ranking(11, "2026-10-25", 12),
+    ];
+    const dtos = await listTrackedKeywordDtos(1, "meinshop.de");
+    expect(dtos.map((dto) => dto.measuredOn)).toEqual(["2026-11-02", null]);
   });
 
   it("returns DTOs only, without the tracking rows the alert run needs", async () => {

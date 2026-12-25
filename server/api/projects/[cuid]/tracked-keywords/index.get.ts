@@ -2,6 +2,7 @@ import { createError, defineEventHandler, getRouterParams } from "h3";
 
 import { requireProjectAccess } from "#server/services/projects/access";
 import { projectDomain } from "#server/services/serp/constants";
+import { serpDepthOfProject } from "#server/services/serp/depth";
 import { listTrackedKeywordDtos } from "#server/services/serp/list";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
@@ -21,11 +22,11 @@ export default defineEventHandler(
         "project.read",
       );
 
-      const keywords = await listTrackedKeywordDtos(
-        project.id,
-        projectDomain(project.rootUrl),
-      );
-      return { keywords };
+      const [keywords, measurementDepth] = await Promise.all([
+        listTrackedKeywordDtos(project.id, projectDomain(project.rootUrl)),
+        serpDepthOfProject(project.id),
+      ]);
+      return { keywords, measurementDepth };
     } catch (error) {
       handleServiceError(error);
     }

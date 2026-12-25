@@ -77,7 +77,7 @@ Variables live in `.env` (template: [.env.example](.env.example)). The app valid
 | MCP               | `ADMIN_MCP_TOKEN` (optional static bearer for the admin MCP), `MCP_OAUTH_JWT_SECRET` (falls back to `BETTER_AUTH_SECRET`), `MCP_INSTANCE_ID` (falls back to the process id).                                                                                                                               |
 | Mail              | `NUXT_SMTP_HOST`, `NUXT_SMTP_PORT`, `NUXT_SMTP_USER`, `NUXT_SMTP_PASS`, `NUXT_SMTP_SECURE`, `NUXT_MAIL_FROM`. Defaults in `.env.example` target Mailpit.                                                                                                                                                   |
 | Logging           | `LOG_LEVEL`, `LOG_PRETTY`, `SENTRY_DSN` (Sentry-compatible, for example GlitchTip), `SENTRY_ENVIRONMENT`, `SENTRY_RELEASE`.                                                                                                                                                                                |
-| Other             | `OG_IMAGE_SECRET`, `AUTH_REQUIRE_EMAIL_VERIFICATION`, `BETTER_AUTH_TRUSTED_ORIGINS`, `DB_POOL_MAX`.                                                                                                                                                                                                        |
+| Other             | `OG_IMAGE_SECRET`, `AUTH_REQUIRE_EMAIL_VERIFICATION`, `BETTER_AUTH_TRUSTED_ORIGINS`, `DB_POOL_MAX`, `DEV_LOGIN_EMAIL` (dev server only).                                                                                                                                                                   |
 | Tests and tooling | `TEST_DATABASE_URL` (see Testing). `AGENT_DATABASE_URL`: read-only database URL for automation, created with `pnpm db:agent-role`; the app does not read it. `PROD_SSH_HOST`: used by `pnpm prod:export`.                                                                                                  |
 
 `SERVICE_PASSWORD_BROWSERLESS`, `AGENT_DATABASE_URL`, `SERP_RAW_BASE`, `SERP_MEASUREMENT_MAX_RETRIES` and `PROD_SSH_HOST` are not in `.env.example`.
@@ -86,7 +86,7 @@ Never commit real values. `.gitignore` excludes `.env` and `.env.*` except `.env
 
 ## Operations
 
-**Processes.** The image's default command runs migrations and then the app: `pnpm run db:migrate && exec node .output/server/index.mjs` (`Dockerfile`). The worker is a second container from the same image with the command `node .output/server/workers/index.mjs` (built by `pnpm build`, which also runs `pnpm build:worker`).
+**Processes.** The image's default command runs migrations and then the app: `node_modules/.bin/tsx server/db/migrate.ts && exec node .output/server/index.mjs` (`Dockerfile`). The image has no pnpm, so starting a container downloads nothing. The worker is a second container from the same image with the command `node .output/server/workers/index.mjs` (built by `pnpm build`, which also runs `pnpm build:worker`).
 
 **Schedules.** The worker registers these cron jobs in `server/workers/lib/cron-scheduler.ts`. The expressions use the time zone of the worker process; the code comments assume UTC.
 

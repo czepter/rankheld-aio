@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAnalyticsAccess } from "~/composables/useAnalyticsAccess";
 import {
   bingNavDot,
   searchPerformanceDot,
@@ -7,7 +8,11 @@ import {
 import { useProjectCapabilities } from "~/composables/useProjectCapabilities";
 import { syncNavDot } from "~/utils/project-syncs-state";
 
-definePageMeta({ middleware: "auth", layout: "app", title: "Einstellungen" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "settingsNav.title",
+});
 
 const route = useRoute();
 const localePath = useLocalePath();
@@ -18,7 +23,8 @@ const projectId = route.params.project as string;
 const { data: syncOverview } = await useProjectSyncOverview(projectId);
 const { data: bingStatus } = useBingStatus(projectId);
 /* Members exist only while teams are on. */
-const { teamsEnabled } = useProjectCapabilities();
+const { teamsEnabled, can } = useProjectCapabilities();
+const { visible: analyticsVisible } = useAnalyticsAccess();
 const searchConsoleDot = computed(() =>
   searchPerformanceDot(
     syncNavDot(syncOverview.value.property),
@@ -40,12 +46,16 @@ const entries = computed(() => [
     to: localePath(`${base}/serp-tracking`),
     dot: null,
   },
-  {
-    key: "analytics",
-    label: t("settingsNav.analytics"),
-    to: localePath(`${base}/analytics`),
-    dot: null,
-  },
+  ...(analyticsVisible.value
+    ? [
+        {
+          key: "analytics",
+          label: t("settingsNav.analytics"),
+          to: localePath(`${base}/analytics`),
+          dot: null,
+        },
+      ]
+    : []),
   {
     key: "indexnow",
     label: t("settingsNav.indexnow"),
@@ -74,9 +84,19 @@ const entries = computed(() => [
         },
       ]
     : []),
+  ...(can("share.manage")
+    ? [
+        {
+          key: "sharing",
+          label: t("sharing.title"),
+          to: localePath(`${base}/sharing`),
+          dot: null,
+        },
+      ]
+    : []),
   {
     key: "project",
-    label: "Projekt",
+    label: t("settingsNav.project"),
     to: localePath(`${base}/project`),
     dot: null,
   },
@@ -87,10 +107,10 @@ const current = computed(() =>
 );
 
 const crumbs = computed(() => [
-  { label: "Übersicht", to: localePath(`/project/${projectId}`) },
+  { label: t("settingsNav.overview"), to: localePath(`/project/${projectId}`) },
   current.value
-    ? { label: "Einstellungen", to: localePath(base) }
-    : { label: "Einstellungen" },
+    ? { label: t("settingsNav.title"), to: localePath(base) }
+    : { label: t("settingsNav.title") },
   ...(current.value ? [{ label: current.value.label }] : []),
 ]);
 
@@ -105,12 +125,12 @@ const DOT_CLASS = {
 
 <template>
   <div class="prototype-screen">
-    <AppPrototypePageHeader title="Einstellungen" :crumbs="crumbs" />
+    <AppPrototypePageHeader :title="t('settingsNav.title')" :crumbs="crumbs" />
 
     <section
       class="prototype-content grid grid-cols-1 items-start gap-6 md:grid-cols-[190px_minmax(0,1fr)] md:gap-10"
     >
-      <nav aria-label="Einstellungen" data-settings-nav>
+      <nav :aria-label="t('settingsNav.title')" data-settings-nav>
         <ul class="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible">
           <li v-for="entry in entries" :key="entry.key">
             <NuxtLink
@@ -137,6 +157,14 @@ const DOT_CLASS = {
       </nav>
 
       <div class="max-w-[880px] min-w-0">
+        <!-- A refused analytics sign-in lands here. -->
+        <p
+          v-if="route.query.ga === 'disabled'"
+          class="mb-6 rounded-xl bg-amber-bg px-4 py-3 text-sm text-amber"
+          role="alert"
+        >
+          {{ t("analyticsUi.connectDisabled") }}
+        </p>
         <NuxtPage />
       </div>
     </section>

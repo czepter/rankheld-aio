@@ -1,4 +1,7 @@
-import { authDatabaseAdapter } from "#server/repositories/auth-adapter.repo";
+import {
+  authDatabaseAdapter,
+  deferUntilAuthCommit,
+} from "#server/repositories/auth-adapter.repo";
 import * as userRepo from "#server/repositories/user.repo";
 
 /**
@@ -24,6 +27,11 @@ import * as userRepo from "#server/repositories/user.repo";
  */
 export function authDatabase() {
   return authDatabaseAdapter();
+}
+
+/** Sends a sign-up mail only once the account is committed. */
+export function afterSignUpCommit(work: () => Promise<void>): Promise<void> {
+  return deferUntilAuthCommit(work);
 }
 
 /**

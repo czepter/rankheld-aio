@@ -7,7 +7,7 @@ import type {
 import { formatIsoDay } from "~~/shared/utils/detail-format";
 import {
   berlinDay,
-  CATEGORY_LABELS,
+  categoryLabel,
   CATEGORY_ORDER,
   eventBars,
   eventKpis,
@@ -21,12 +21,17 @@ import { displayDomain } from "~/utils/prototype-format";
 import { sectionState, stateText } from "~/utils/section-state";
 import { exportFileName } from "~~/shared/utils/table-export";
 
-definePageMeta({ middleware: "auth", layout: "app", title: "Ereignisse" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "nav.onpage.events",
+});
 
 const PAGE_SIZE = 25;
 
 const route = useRoute();
 const localePath = useLocalePath();
+const { t } = useI18n();
 const projectId = route.params.project as string;
 
 const { projects } = await useProjectData();
@@ -58,11 +63,10 @@ const response = computed(() =>
   state.value === "ready" ? request.data.value : null,
 );
 
-const periodOptions = [
-  { value: "7", label: "Letzte 7 Tage" },
-  { value: "30", label: "Letzte 30 Tage" },
-  { value: "90", label: "Letzte 90 Tage" },
-];
+const periodOptions = ["7", "30", "90"].map((value) => ({
+  value,
+  label: t("onpageEvents.period", { n: value }),
+}));
 
 const periodDays = computed(() => Number(days.value));
 
@@ -87,32 +91,35 @@ const counts = computed(() => severityCounts(events.value, filters.value));
 const segments = computed(() => [
   {
     value: "all",
-    label: "Alle",
+    label: t("onpageEvents.all"),
     count: counts.value.all.toLocaleString("de-DE"),
   },
   {
     value: "err",
-    label: "Fehler",
+    label: t("onpageEvents.kpi.err"),
     count: counts.value.err.toLocaleString("de-DE"),
   },
   {
     value: "warn",
-    label: "Warnungen",
+    label: t("onpageEvents.kpi.warn"),
     count: counts.value.warn.toLocaleString("de-DE"),
   },
   {
     value: "info",
-    label: "Hinweise",
+    label: t("onpageEvents.kpi.info"),
     count: counts.value.info.toLocaleString("de-DE"),
   },
 ]);
 
-const categoryOptions = [
-  { value: "all", label: "Alle" },
-  ...CATEGORY_ORDER.map((value) => ({ value, label: CATEGORY_LABELS[value] })),
-];
+const categoryOptions = computed(() => [
+  { value: "all", label: t("onpageEvents.all") },
+  ...CATEGORY_ORDER.map((value) => ({
+    value,
+    label: categoryLabel(value, t),
+  })),
+]);
 const groupOptions = computed(() => [
-  { value: "all", label: "Alle" },
+  { value: "all", label: t("onpageEvents.all") },
   ...(response.value?.groups ?? []).map((item) => ({
     value: item.cuid,
     label: item.name,
@@ -128,18 +135,23 @@ watch([filters, query], () => {
 
 const now = new Date();
 const visible = computed(() => filtered.value.slice(0, shown.value));
-const dayGroups = computed(() => groupByDay(visible.value, now));
+const dayGroups = computed(() => groupByDay(visible.value, now, t));
 const kpis = computed(() =>
   response.value
     ? eventKpis(
         response.value.counts,
         response.value.previousCounts,
         periodDays.value,
-        eventBars(response.value.events, {
-          days: periodDays.value,
-          now,
-          truncated: response.value.truncated,
-        }),
+        t,
+        eventBars(
+          response.value.events,
+          {
+            days: periodDays.value,
+            now,
+            truncated: response.value.truncated,
+          },
+          t,
+        ),
       )
     : [],
 );
@@ -153,14 +165,14 @@ const startNote = computed(() => {
   if (!earliest) return null;
   const periodStart = berlinDay(now.getTime() - periodDays.value * 86_400_000);
   return earliest > periodStart
-    ? `Die Zeitleiste beginnt am ${formatIsoDay(earliest)}, dem Tag der ersten Erfassung.`
+    ? t("onpageEvents.startNote", { date: formatIsoDay(earliest) })
     : null;
 });
 
 /* ── Export ────────────────────────────────────────────────────────────── */
 
 function exportCsv() {
-  const file = new Blob([eventsCsv(filtered.value, domain.value)], {
+  const file = new Blob([eventsCsv(filtered.value, domain.value, t)], {
     type: "text/csv;charset=utf-8",
   });
   const url = URL.createObjectURL(file);
@@ -168,7 +180,7 @@ function exportCsv() {
   link.href = url;
   link.download = exportFileName(
     domain.value,
-    "ereignisse",
+    t("onpageEvents.exportName"),
     berlinDay(now),
     null,
     "csv",
@@ -188,24 +200,24 @@ const categoryFromSelect = (value: string) => {
 <template>
   <div class="px-[34px] pt-[30px] pb-14">
     <nav
-      aria-label="Brotkrumen"
+      :aria-label="t('common.breadcrumb')"
       class="mb-3 flex items-center gap-1.5 text-[13.5px] text-fg-2"
     >
       <NuxtLink
         :to="localePath(`/project/${projectId}/onpage`)"
         class="rh-link"
       >
-        OnPage
+        {{ t("nav.groups.onpage") }}
       </NuxtLink>
       <Icon name="lucide:chevron-right" class="size-3" aria-hidden="true" />
-      <span aria-current="page">Ereignisse</span>
+      <span aria-current="page">{{ t("nav.onpage.events") }}</span>
     </nav>
 
-    <RhPageHeader title="Ereignisse">
+    <RhPageHeader :title="t('nav.onpage.events')">
       <template #actions>
         <AppPrototypeSelectFilter
           v-model="days"
-          label="Zeitraum"
+          :label="t('onpageOverview.period')"
           :options="periodOptions"
         />
         <RhButton
@@ -214,7 +226,7 @@ const categoryFromSelect = (value: string) => {
           @click="exportCsv"
         >
           <Icon name="lucide:download" class="size-4" aria-hidden="true" />
-          Export
+          {{ t("onpageEvents.export") }}
         </RhButton>
       </template>
     </RhPageHeader>
@@ -226,43 +238,43 @@ const categoryFromSelect = (value: string) => {
       :columns="4"
     />
     <RhCard v-else class="mt-[30px]" :data-section-state="state">
-      <p class="text-sm text-fg-2">{{ stateText(state) }}</p>
+      <p class="text-sm text-fg-2">{{ stateText(state, t) }}</p>
     </RhCard>
 
     <RhFilterBar class="mt-7">
       <RhSegmented
         :model-value="severity"
-        label="Nach Schwere filtern"
+        :label="t('onpageEvents.severityFilter')"
         :options="segments"
         @update:model-value="severityFromSegment"
       />
       <AppPrototypeSelectFilter
         :model-value="category"
-        label="Art"
+        :label="t('onpageEvents.categoryFilter')"
         :options="categoryOptions"
         @update:model-value="categoryFromSelect"
       />
       <AppPrototypeSelectFilter
         v-model="group"
-        label="Seitengruppe"
+        :label="t('onpageEvents.group')"
         :options="groupOptions"
       />
       <template #actions>
-        <RhSearchField v-model="text" label="URL oder Sitemap filtern …" />
+        <RhSearchField v-model="text" :label="t('onpageEvents.search')" />
       </template>
     </RhFilterBar>
 
     <p v-if="state !== 'ready'" class="py-10 text-sm text-fg-2">
-      {{ stateText(state) }}
+      {{ stateText(state, t) }}
     </p>
     <p
       v-else-if="response && response.counts.total === 0"
       class="py-10 text-[15px] text-fg-2"
     >
-      Keine Ereignisse in den letzten {{ periodDays }} Tagen.
+      {{ t("onpageEvents.empty", { n: periodDays }) }}
     </p>
     <p v-else-if="filtered.length === 0" class="py-10 text-[15px] text-fg-2">
-      Keine Ereignisse für diese Filter.
+      {{ t("onpageEvents.noMatch") }}
     </p>
     <template v-else>
       <section v-for="(day, index) in dayGroups" :key="day.day">
@@ -270,7 +282,7 @@ const categoryFromSelect = (value: string) => {
           class="flex justify-between px-1 pt-[26px] pb-1.5 text-[13px] font-normal text-fg-2 first:pt-2"
         >
           <span>{{ day.heading }}</span>
-          <span v-if="index === 0">Zeit des Checks</span>
+          <span v-if="index === 0">{{ t("onpageEvents.checkTime") }}</span>
         </h2>
         <ul>
           <AppOnpageEventRow
@@ -287,15 +299,19 @@ const categoryFromSelect = (value: string) => {
         class="flex items-center justify-between px-1 pt-[18px] text-[13.5px] text-fg-2"
       >
         <p aria-live="polite">
-          {{ visible.length.toLocaleString("de-DE") }} von
-          {{ filtered.length.toLocaleString("de-DE") }} Ereignissen
+          {{
+            t("onpageEvents.shown", {
+              shown: visible.length.toLocaleString("de-DE"),
+              total: filtered.length.toLocaleString("de-DE"),
+            })
+          }}
         </p>
         <RhButton
           v-if="visible.length < filtered.length"
           variant="secondary"
           @click="shown += PAGE_SIZE"
         >
-          Mehr laden
+          {{ t("onpageEvents.more") }}
         </RhButton>
       </div>
     </template>
@@ -310,11 +326,10 @@ const categoryFromSelect = (value: string) => {
         aria-hidden="true"
       />
       <p>
-        <template v-if="startNote">{{ startNote }} </template>Statuswechsel
-        einer Seite innerhalb von 24 Stunden stehen in einer Zeile.
+        <template v-if="startNote">{{ startNote }} </template
+        >{{ t("onpageEvents.footnote") }}
         <template v-if="response?.truncated">
-          Geladen sind die neuesten 1.000 Ereignisse; die Zahlen oben zählen
-          alle.
+          {{ t("onpageEvents.truncated") }}
         </template>
       </p>
     </div>

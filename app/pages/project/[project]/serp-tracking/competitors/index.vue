@@ -7,8 +7,14 @@ import {
   type ProjectPerformanceFilters,
 } from "~/utils/project-performance-filters";
 import { sectionState } from "~/utils/section-state";
+import { unknownRankLabel } from "~/utils/unknown-rank";
+import { formatIsoDay } from "~~/shared/utils/detail-format";
 
-definePageMeta({ middleware: "auth", layout: "app", title: "Wettbewerber" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "nav.serpTracking.competitors",
+});
 
 type BoardResponse = {
   ownDomain: string;
@@ -16,15 +22,17 @@ type BoardResponse = {
     competitorCount: number;
     keywordCount: number;
     lastMeasuredAt: string | null;
+    asOf: string | null;
+    measurementDepth: number;
   };
   series: {
     domain: string;
     own: boolean;
     points: {
       date: string;
-      visibility: number;
+      visibility: number | null;
       avgPosition: number | null;
-      coverage: number;
+      coverage: number | null;
     }[];
   }[];
   ranking: {
@@ -32,12 +40,14 @@ type BoardResponse = {
     domain: string;
     label: string | null;
     own: boolean;
-    rank: number;
-    visibility: number;
+    rank: number | null;
+    visibility: number | null;
     visibilityDelta: number | null;
     avgPosition: number | null;
-    coveragePct: number;
+    coveragePct: number | null;
     overlapCount: number | null;
+    rankedCount: number | null;
+    keywordCount: number | null;
     compareSites: { compareSitesDays: number; measuredDays: number };
   }[];
   matrix: {
@@ -49,7 +59,9 @@ type BoardResponse = {
     }[];
     domains: string[];
     cells: (number | null)[][];
+    unknown: boolean[][];
   };
+  ownOnDay: { volume: number | null; position: number | null }[];
 };
 
 type Suggestion = {
@@ -90,10 +102,17 @@ const fetchOptions = import.meta.server
 
 const emptyBoard: BoardResponse = {
   ownDomain: "",
-  meta: { competitorCount: 0, keywordCount: 0, lastMeasuredAt: null },
+  meta: {
+    competitorCount: 0,
+    keywordCount: 0,
+    lastMeasuredAt: null,
+    asOf: null,
+    measurementDepth: 0,
+  },
   series: [],
   ranking: [],
-  matrix: { keywords: [], domains: [], cells: [] },
+  matrix: { keywords: [], domains: [], cells: [], unknown: [] },
+  ownOnDay: [],
 };
 
 const boardKey = computed(() => {
@@ -173,13 +192,17 @@ const hasCompetitors = computed(() => board.value.meta.competitorCount > 0);
  * half its keywords and still score zero, and until the page said why, the
  * reader had to reconcile the two columns themselves.
  */
+/* As the other figures: the keywords of the newest complete day. */
 const ownPositions = computed(() =>
-  board.value.matrix.cells.map((row) => row[0] ?? null),
+  board.value.ownOnDay.map((row) => row.position),
 );
 
 const coverage = computed(() =>
-  competitorCoverageGap(board.value.matrix.keywords, ownPositions.value),
+  competitorCoverageGap(board.value.ownOnDay, ownPositions.value),
 );
+
+const percent = (value: number | null | undefined) =>
+  value == null ? unknownRankLabel(t) : `${value.toFixed(1)} %`;
 
 const ownRow = computed(
   () => board.value.ranking.find((row) => row.own) ?? null,
@@ -191,14 +214,20 @@ const leaderRow = computed(
 
 const visibilityShare = computed(() => {
   const total = board.value.ranking.reduce(
-    (sum, row) => sum + row.visibility,
+    (sum, row) => sum + (row.visibility ?? 0),
     0,
   );
-  if (total <= 0) return [];
+  /* A share of a sum with an unknown part would be wrong. */
+  if (
+    total <= 0 ||
+    board.value.ranking.some((row) => row.visibility === null)
+  ) {
+    return [];
+  }
   return board.value.ranking.map((row) => ({
     domain: row.domain,
     own: row.own,
-    pct: Math.round((row.visibility / total) * 1000) / 10,
+    pct: Math.round(((row.visibility ?? 0) / total) * 1000) / 10,
   }));
 });
 
@@ -219,8 +248,10 @@ const missingVolumeShare = computed(() =>
  * with the competitor sitting best on it — the single most useful next move.
  */
 const biggestGap = computed(() => {
-  const keyword = board.value.matrix.keywords[0];
-  const cells = board.value.matrix.cells[0];
+  const { matrix } = board.value;
+  const index = matrix.unknown.findIndex((row) => !row[0]);
+  const keyword = matrix.keywords[index];
+  const cells = matrix.cells[index];
   if (!keyword || !cells) return null;
 
   let bestDomain: string | null = null;
@@ -500,7 +531,7 @@ async function declineSuggestion(domain: string) {
             <span class="font-semibold">
               {{
                 $t("serp.competitors.diagnosis.headline", {
-                  visibility: `${(ownRow?.visibility ?? 0).toFixed(1)} %`,
+                  visibility: percent(ownRow?.visibility),
                   missing: missingCount,
                   total: coverage.keywordCount,
                 })
@@ -518,6 +549,13 @@ async function declineSuggestion(domain: string) {
           </p>
         </div>
 
+        <p v-if="board.meta.asOf" class="text-xs text-muted-foreground">
+          {{
+            $t("serp.overview.rankBucketsAsOf", {
+              date: formatIsoDay(board.meta.asOf),
+            })
+          }}
+        </p>
         <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <div class="prototype-card p-4">
             <p class="text-[11px] text-muted-foreground">
@@ -536,7 +574,7 @@ async function declineSuggestion(domain: string) {
               {{ $t("serp.competitors.kpi.share") }}
             </p>
             <p class="mt-1.5 tabular-nums text-2xl font-semibold text-primary">
-              {{ (ownRow?.visibility ?? 0).toFixed(1) }} %
+              {{ percent(ownRow?.visibility) }}
             </p>
             <div
               v-if="visibilityShare.length > 0"
@@ -554,7 +592,7 @@ async function declineSuggestion(domain: string) {
               {{
                 $t("serp.competitors.kpi.leader", {
                   domain: leaderRow?.domain ?? "—",
-                  visibility: `${(leaderRow?.visibility ?? 0).toFixed(1)} %`,
+                  visibility: percent(leaderRow?.visibility),
                 })
               }}
             </p>
@@ -565,10 +603,13 @@ async function declineSuggestion(domain: string) {
               {{ $t("serp.competitors.kpi.coverage") }}
             </p>
             <p class="mt-1.5 tabular-nums text-2xl font-semibold">
-              {{ coverage.rankedCount }}
-              <span class="text-base text-muted-foreground"
-                >/ {{ coverage.keywordCount }}</span
-              >
+              <template v-if="!board.meta.asOf">{{ percent(null) }}</template>
+              <template v-else>
+                {{ coverage.rankedCount }}
+                <span class="text-base text-muted-foreground"
+                  >/ {{ coverage.keywordCount }}</span
+                >
+              </template>
             </p>
             <div class="mt-2 flex gap-0.5">
               <span
@@ -647,7 +688,11 @@ async function declineSuggestion(domain: string) {
               {{ $t("serp.competitors.matrix.title") }}
             </h2>
           </div>
-          <AppCompetitorMatrix :matrix="board.matrix" :project-id="projectId" />
+          <AppCompetitorMatrix
+            :measurement-depth="board.meta.measurementDepth"
+            :matrix="board.matrix"
+            :project-id="projectId"
+          />
         </div>
 
         <div

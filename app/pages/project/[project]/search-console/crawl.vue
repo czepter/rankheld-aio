@@ -23,7 +23,7 @@ import { withStrikingDistanceDefaultRange } from "~/utils/striking-distance-filt
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "Crawl & Index",
+  title: "nav.searchConsole.crawl",
 });
 
 /* Crawl and index figures from Bing: daily crawl statistics and the issue list
@@ -63,7 +63,10 @@ const project = computed(
   () => projects.value.find((item) => item.id === projectId) ?? null,
 );
 if (!project.value) {
-  throw createError({ statusCode: 404, message: "Project not found" });
+  throw createError({
+    statusCode: 404,
+    message: t("overview.projectNotFound"),
+  });
 }
 useHead({ title: () => `Crawl & Index – ${project.value?.name ?? ""}` });
 

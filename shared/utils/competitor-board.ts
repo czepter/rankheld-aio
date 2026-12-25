@@ -11,7 +11,9 @@ export const UNRANKED_POSITION = 101;
 /** Places of difference still shown as level rather than a win or a loss. */
 export const CELL_TIE_THRESHOLD = 2;
 
-export type CompetitorCellState = "ahead" | "tie" | "behind" | "absent";
+/** `unknown`: a position on a list that ended early (RANKH-115). */
+export type CompetitorCellState =
+  "ahead" | "tie" | "behind" | "absent" | "unknown";
 
 /**
  * Reads a matrix cell from the project's point of view. Unranked is handled

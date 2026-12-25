@@ -10,6 +10,7 @@ import {
   isSourceConfigured,
 } from "#server/services/analytics/access";
 import { gateOfSource } from "#server/services/analytics/gate";
+import { mayActorConnectAnalytics } from "#server/services/analytics/connect-access";
 import { analyticsSource } from "#server/services/analytics/providers/registry";
 import { resolveBrandScope } from "#server/services/gsc/brand";
 import {
@@ -176,6 +177,7 @@ export async function getProjectStrikingDistance(
   ]);
   const { propertyIds, lastSyncAt, dataThrough, resolved } = evaluation;
   const gate = gateOfSource(source);
+  const canConnect = await mayActorConnectAnalytics(actor);
 
   const empty: StrikingDistanceResponse = {
     rows: [],
@@ -193,6 +195,7 @@ export async function getProjectStrikingDistance(
       configured: source
         ? isSourceConfigured(source.provider)
         : isAnySourceConfigured(),
+      canConnect,
     },
   };
 

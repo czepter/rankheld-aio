@@ -4,6 +4,10 @@ import type {
   SerpResultItem,
   TrackedKeywordCompetitorSummary,
 } from "~~/shared/types/serp-rankings";
+import {
+  isPositionKnown,
+  type ListCoverage,
+} from "~~/shared/utils/serp-coverage";
 import { normalizeDomain } from "./competitors";
 
 export type {
@@ -15,13 +19,15 @@ export type {
 /**
  * Pairs the project's tracked competitors with their position on one SERP.
  * A competitor absent from this SERP is kept with a null rank — "not here"
- * is information, not a row to drop.
+ * is information, not a row to drop. With the list's `coverage`, one absent
+ * from a list that ended early is unknown instead (RANKH-136).
  */
 export function matchKeywordCompetitors(
   tracked: readonly { domain: string; label: string | null }[],
   items: readonly Pick<SerpResultItem, "rank" | "domain">[],
   ownRank: number | null,
   avgPositionByDomain: ReadonlyMap<string, number | null>,
+  coverage?: ListCoverage,
 ): KeywordCompetitor[] {
   const bestRankByDomain = new Map<string, number>();
   for (const item of items) {
@@ -41,19 +47,29 @@ export function matchKeywordCompetitors(
       rank,
       avgPosition: avgPositionByDomain.get(key) ?? null,
       placesAhead: rank !== null && ownRank !== null ? ownRank - rank : null,
+      ...(coverage && !isPositionKnown(rank, coverage)
+        ? { positionUnknown: true, checkedDepth: coverage.checkedDepth }
+        : {}),
     };
   });
 }
 
-/** URLs that entered or left the SERP since the previous measured day. */
+/**
+ * URLs that entered or left the SERP since the previous measured day.
+ * `depth` is how far both lists were checked (RANKH-115): below it, a URL
+ * neither entered nor left.
+ */
 export function computeSerpMovement(
-  items: readonly Pick<SerpResultItem, "url">[],
-  previousItems: readonly Pick<SerpResultItem, "url">[],
+  items: readonly Pick<SerpResultItem, "url" | "rank">[],
+  previousItems: readonly Pick<SerpResultItem, "url" | "rank">[],
+  depth = Number.POSITIVE_INFINITY,
 ): SerpMovement {
   if (previousItems.length === 0) return { entered: 0, left: 0 };
 
-  const now = new Set(items.map((i) => i.url));
-  const before = new Set(previousItems.map((i) => i.url));
+  const urls = (list: typeof items) =>
+    new Set(list.filter((i) => i.rank <= depth).map((i) => i.url));
+  const now = urls(items);
+  const before = urls(previousItems);
 
   let entered = 0;
   for (const url of now) if (!before.has(url)) entered += 1;

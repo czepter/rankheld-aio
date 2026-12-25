@@ -26,7 +26,6 @@ import {
 } from "~~/shared/utils/serp-fetch-frequency";
 import { DEFAULT_SERP_FETCH_FREQUENCY } from "~~/shared/utils/serp-tracking-defaults";
 import {
-  DEFAULT_SERP_DEPTH,
   DEFAULT_SERP_LANGUAGE,
   DEFAULT_SERP_LOCATION_CODE,
   SERP_MEASUREMENT_MAX_RETRIES,
@@ -36,12 +35,13 @@ import {
  * The monthly forecast as a pure function of a project's tracked rows. Kept
  * apart from the endpoints' estimates so a budget check can ask "what would
  * the forecast be if these rows changed" without touching the database twice.
+ * `depth` is the SERP depth of the account that owns the rows (RANKH-106).
  */
 
-export function costBasis(): SerpCostBasis {
+export function costBasis(depth: number): SerpCostBasis {
   return {
-    depth: DEFAULT_SERP_DEPTH,
-    pagesPerTask: serpPagesForDepth(DEFAULT_SERP_DEPTH),
+    depth,
+    pagesPerTask: serpPagesForDepth(depth),
     pricesAsOf: SERP_COST_PRICES_AS_OF,
   };
 }
@@ -54,9 +54,10 @@ export function frequencyOrMedium(value: string): SerpFetchFrequency {
 export function monthlyRangeFor(
   keyword: string,
   frequency: SerpFetchFrequency,
+  depth: number,
 ): UsdRange {
   const unitUsd = serpTaskUsd({
-    depth: DEFAULT_SERP_DEPTH,
+    depth,
     hasOperator: hasSerpOperator(keyword),
   });
   return usdRange(
@@ -79,12 +80,16 @@ export type ForecastRow = {
 /** Forecast over the active rows; inactive ones cost nothing. */
 export function forecastFromRows(
   rows: readonly ForecastRow[],
-): ProjectCostForecast {
+  depth: number,
+): Omit<ProjectCostForecast, "quota"> {
   const active = rows.filter((row) => row.active);
 
   let serp: UsdRange = ZERO_USD_RANGE;
   for (const row of active) {
-    serp = addUsdRanges(serp, monthlyRangeFor(row.keyword, row.fetchFrequency));
+    serp = addUsdRanges(
+      serp,
+      monthlyRangeFor(row.keyword, row.fetchFrequency, depth),
+    );
   }
 
   const groups: VolumeGroup[] = active.map((row) => ({
@@ -95,7 +100,7 @@ export function forecastFromRows(
   const volumeUsd = roundUsd(volumeTaskCount(groups) * VOLUME_TASK_USD);
 
   return {
-    ...costBasis(),
+    ...costBasis(depth),
     keywords: active.length,
     monthlyUnits: Math.round(
       active.reduce(

@@ -10,6 +10,7 @@ import * as projectRepo from "#server/repositories/project.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import { projectDomain } from "#server/services/serp/constants";
 import { withDbRetry } from "#server/utils/db-retry";
+import { appLink } from "~~/shared/utils/oauth-locale";
 import { loadAlertCandidates } from "./alert-candidates";
 import {
   ALERT_POSITION_THRESHOLD,
@@ -23,8 +24,16 @@ const log = componentLogger("rankingAlerts");
 /** Just under a day: the key must expire before the next nightly run reserves it. */
 const DEDUPE_TTL_SECONDS = 60 * 60 * 20;
 
-function keywordsLink(baseUrl: string, projectCuid: string) {
-  return `${baseUrl.replace(/\/+$/, "")}/project/${encodeURIComponent(projectCuid)}/serp-tracking`;
+function keywordsLink(
+  baseUrl: string,
+  projectCuid: string,
+  locale: EmailLocale,
+) {
+  return appLink(
+    baseUrl,
+    `/project/${encodeURIComponent(projectCuid)}/serp-tracking`,
+    locale,
+  );
 }
 
 function formatTimestamp(date: Date, locale: EmailLocale): string {
@@ -138,7 +147,7 @@ export async function runRankingAlertsForProject(
   const props: RankingAlertProps = {
     projectName: context.projectName,
     timestamp: formatTimestamp(at, locale),
-    link: keywordsLink(baseUrl, context.projectCuid),
+    link: keywordsLink(baseUrl, context.projectCuid, locale),
     threshold: ALERT_POSITION_THRESHOLD,
     alerts,
   };

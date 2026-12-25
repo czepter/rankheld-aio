@@ -17,12 +17,14 @@ import { componentLogger } from "#server/infra/logger";
 import {
   classifyMeasurement,
   inferFailedPages,
+  isShortList,
   isTaskInFlight,
   normalizeProviderError,
   type MeasurementClassification,
   type SerpFeatureSummary,
   type SerpMeasurementErrorCode,
 } from "~~/shared/utils/serp-measurement";
+import { depthOfResultCount } from "~~/shared/utils/serp-coverage";
 
 import type { SerpResult } from "#server/workers/lib/serp/provider";
 import type { NewSerpMeasurementRow } from "#server/repositories/serp-measurement.repo";
@@ -42,7 +44,8 @@ const todayUtc = () => new Date().toISOString().slice(0, 10);
  *
  * DataForSEO answers ONE task per unit, not one request per page, so a page
  * failure is only detectable as a hole in the rank sequence (see
- * `inferFailedPages`). A trailing short SERP is accepted as complete.
+ * `inferFailedPages`). A list that ends before the requested depth is `partial`
+ * with no failed pages, at the depth it reached (whole result pages).
  */
 export function classifyParsedPayload(
   parsed: Pick<SerpResult, "items" | "depthRequested">,
@@ -53,16 +56,13 @@ export function classifyParsedPayload(
 } {
   const depthRequested = parsed.depthRequested ?? DEFAULT_SERP_DEPTH;
   const empty = parsed.items.length === 0;
-  const failedPages = empty
-    ? []
-    : inferFailedPages(
-        parsed.items.map((item) => item.rank),
-        depthRequested,
-      );
+  const ranks = parsed.items.map((item) => item.rank);
+  const lastRank = Math.max(0, ...ranks);
   const classification = classifyMeasurement({
     depthRequested,
-    failedPages,
+    failedPages: empty ? [] : inferFailedPages(ranks, depthRequested),
     empty,
+    deliveredDepth: depthOfResultCount(lastRank),
   });
 
   if (classification.status === "empty") {
@@ -78,7 +78,9 @@ export function classifyParsedPayload(
   return {
     classification,
     errorCode: "unknown",
-    errorMessage: `Result pages [${classification.failedPages.join(", ")}] returned no organic results`,
+    errorMessage: isShortList(classification)
+      ? `Result list ended at position ${lastRank} of ${classification.depthRequested}`
+      : `Result pages [${classification.failedPages.join(", ")}] returned no organic results`,
   };
 }
 
@@ -380,6 +382,33 @@ export function isUnitDueOn(
 }
 
 /**
+ * Whether a unit missed its measurement on `date`. A weekly or monthly unit
+ * that was due is not judged until the day after has closed too: its run may
+ * come a day late, and a result on the next day is the measurement it owed
+ * (the carry-forward lets it stand for that day, see `serpCarryDays`). Later
+ * than that it missed. `measuredNextDay` is null while the next day is open.
+ */
+export function isMissedOn(
+  unit: {
+    fetchFrequency: string;
+    lastRowDate: string | null;
+    measuredNextDay: boolean | null;
+  },
+  date: string,
+): boolean {
+  const { fetchFrequency, lastRowDate, measuredNextDay } = unit;
+  if (!isUnitDueOn(fetchFrequency, lastRowDate, date)) return false;
+  if (fetchFrequency === "high" || !lastRowDate) return true;
+  const window =
+    fetchFrequency === "low" ? STALENESS_DAYS.low : STALENESS_DAYS.medium;
+  const elapsed =
+    (Date.parse(`${date}T00:00:00Z`) - Date.parse(`${lastRowDate}T00:00:00Z`)) /
+    DAY_MS;
+  if (elapsed > window) return true;
+  return measuredNextDay === false;
+}
+
+/**
  * "Measurement did not happen": after a day's window closed, every unit that
  * was due that day but has no row gets a `failed`/`unknown` row, so a silent
  * night is visible instead of a quiet gap. Idempotent; an existing row (or a
@@ -387,7 +416,8 @@ export function isUnitDueOn(
  *
  * Due-ness follows the fetch cadence: high-frequency units are due every day,
  * medium/low only once their staleness window since the last stored row passed
- * — otherwise a weekly keyword would be flagged six days out of seven.
+ * — otherwise a weekly keyword would be flagged six days out of seven. A weekly
+ * or monthly run that comes a day late is no miss (see `isMissedOn`).
  */
 export async function fillMissingMeasurements(now = new Date()): Promise<{
   dates: string[];
@@ -402,8 +432,12 @@ export async function fillMissingMeasurements(now = new Date()): Promise<{
       .toISOString()
       .slice(0, 10);
     const lacking = await serpMeasurementRepo.listActiveUnitsLackingRowOn(date);
+    // The day after the first closed day is still open.
     const due = lacking.filter((unit) =>
-      isUnitDueOn(unit.fetchFrequency, unit.lastRowDate, date),
+      isMissedOn(
+        { ...unit, measuredNextDay: back === 1 ? null : unit.measuredNextDay },
+        date,
+      ),
     );
     if (due.length === 0) continue;
 

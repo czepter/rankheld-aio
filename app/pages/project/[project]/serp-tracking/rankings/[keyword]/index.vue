@@ -1,5 +1,9 @@
 <script setup lang="ts">
-definePageMeta({ middleware: "auth", layout: "app", title: "Keyword-Detail" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "pageTitles.keywordDetail",
+});
 
 const route = useRoute();
 const keywordId = route.params.keyword as string;

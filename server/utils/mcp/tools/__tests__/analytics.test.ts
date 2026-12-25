@@ -5,6 +5,11 @@ import { ServiceError } from "#server/services/errors";
 const mocks = vi.hoisted(() => ({
   runArchiveReport: vi.fn(),
   runAnalyticsReport: vi.fn(),
+  mayConnectAnalytics: vi.fn(),
+}));
+
+vi.mock("#server/services/analytics/connect-access", () => ({
+  mayConnectAnalytics: mocks.mayConnectAnalytics,
 }));
 
 vi.mock("#server/services/analytics/read", () => ({
@@ -32,7 +37,40 @@ const auth = { userId: "u1" } as never;
 const range = { from: "2026-07-01", to: "2026-07-14" };
 
 describe("rankheld_analytics_report", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.mayConnectAnalytics.mockResolvedValue(true);
+  });
+
+  it.each([
+    [true, "The Matomo token no longer works. Enter a new one."],
+    [
+      false,
+      "The analytics connection has expired. Stored days stay readable through organic_summary and landing_pages.",
+    ],
+  ])(
+    "asks for a new token only when the user may connect (%s)",
+    async (may, message) => {
+      mocks.mayConnectAnalytics.mockResolvedValue(may);
+      mocks.runAnalyticsReport.mockRejectedValue(
+        new ServiceError(
+          422,
+          "The Matomo token no longer works. Enter a new one.",
+          { code: "analytics_reauth_required" },
+        ),
+      );
+
+      const result = await rankheldAnalyticsReport(
+        { project_cuid: "p1", report: "key_events", date_range: range },
+        auth,
+      );
+
+      expect(result).toMatchObject({
+        status: "analytics_reauth_required",
+        message,
+      });
+    },
+  );
 
   it("reads the archive reports from the archive, with the default limit", async () => {
     mocks.runArchiveReport.mockResolvedValue({ rows: [], total: 0 });

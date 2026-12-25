@@ -10,7 +10,7 @@ describe("SERP Übersicht", () => {
     const order = [
       "<RhPageHeader",
       "<RhKpiStrip",
-      'v-if="extras.length > 0"',
+      ':kpis="extras"',
       "serp.overview.breakdown",
       "serp.overview.distribution.title",
       "serp.overview.visibility.title",
@@ -101,10 +101,18 @@ describe("SERP Übersicht", () => {
     }
   });
 
+  it("shows under each mover list and on the moved tile the days they speak for", () => {
+    const page = source();
+
+    expect(page).toContain("movers.value[`${key}AsOf`]");
+    expect(template()).toContain(':subtitle="list.asOf"');
+    expect(page).toContain("rankingsRequest.data.value.summary.movedOn");
+  });
+
   it("labels the rank distribution and features with the day they were measured", () => {
     const page = source();
 
-    expect(page).toContain("latestDay.rankBuckets");
+    expect(page).toContain("latestDay.value.rankBuckets");
     expect(page).toContain("rankBucketsAsOf");
     expect(page).toContain("latestDay.value.measuredOn");
     expect(page).toContain("serp.overview.featuresAsOf");

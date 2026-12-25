@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import de from "../../i18n/locales/de";
 import type { UrlInspectionRecord } from "../../shared/types/inspection";
+import { englishT, germanT } from "../test/locale-t";
 import {
   canonicalDiffers,
   COVERAGE_LABELS,
@@ -62,31 +63,54 @@ describe("coverageLabel", () => {
     ],
     ["URL is unknown to Google", "URL ist Google nicht bekannt"],
   ])("words %s", (english, german) => {
-    expect(coverageLabel(english)).toBe(german);
+    expect(coverageLabel(english, germanT)).toBe(german);
   });
 
   it("matches both quote styles of the noindex state", () => {
     const german = "Ausgeschlossen durch „noindex“-Tag";
-    expect(coverageLabel("Excluded by 'noindex' tag")).toBe(german);
-    expect(coverageLabel("Excluded by ‘noindex’ tag")).toBe(german);
+    expect(coverageLabel("Excluded by 'noindex' tag", germanT)).toBe(german);
+    expect(coverageLabel("Excluded by ‘noindex’ tag", germanT)).toBe(german);
   });
 
   it("falls back to the raw string, and to unknown for none", () => {
-    expect(coverageLabel("Something new from Google")).toBe(
+    expect(coverageLabel("Something new from Google", germanT)).toBe(
       "Something new from Google",
     );
-    expect(coverageLabel(null)).toBe("unbekannt");
+    expect(coverageLabel(null, germanT)).toBe("unbekannt");
+  });
+
+  it("words a state in English for an English page", () => {
+    expect(coverageLabel("Submitted and indexed", englishT)).toBe(
+      "Submitted and indexed",
+    );
+    expect(coverageLabel("Page with redirect", englishT)).toBe(
+      "Page with redirect",
+    );
+    expect(coverageLabel(null, englishT)).toBe("unknown");
   });
 });
 
 describe("richResultLabel", () => {
   it("words the known types and keeps others as sent", () => {
-    expect(richResultLabel("Breadcrumbs")).toBe("Navigationspfade");
-    expect(richResultLabel("Product snippets")).toBe("Produkt-Snippets");
-    expect(richResultLabel("Merchant listings")).toBe("Händlereinträge");
-    expect(richResultLabel("FAQ")).toBe("FAQ");
-    expect(richResultLabel("Review snippets")).toBe("Rezensions-Snippets");
-    expect(richResultLabel("Videos")).toBe("Videos");
+    expect(richResultLabel("Breadcrumbs", germanT)).toBe("Navigationspfade");
+    expect(richResultLabel("Product snippets", germanT)).toBe(
+      "Produkt-Snippets",
+    );
+    expect(richResultLabel("Merchant listings", germanT)).toBe(
+      "Händlereinträge",
+    );
+    expect(richResultLabel("FAQ", germanT)).toBe("FAQ");
+    expect(richResultLabel("Review snippets", germanT)).toBe(
+      "Rezensions-Snippets",
+    );
+    expect(richResultLabel("Videos", germanT)).toBe("Videos");
+  });
+
+  it("names the known types in English for an English page", () => {
+    expect(richResultLabel("Breadcrumbs", englishT)).toBe("Breadcrumbs");
+    expect(richResultLabel("Review snippets", englishT)).toBe(
+      "Review snippets",
+    );
   });
 });
 

@@ -1,6 +1,6 @@
 /** The fixed numbers of a site audit. */
 
-export const AUDIT_USER_AGENT = "RankheldAudit/1.0 (+https://rankheld.io)";
+export const AUDIT_USER_AGENT = "RankheldAudit/1.0 (+https://rankheld.de)";
 /** Product tokens the audit reads in robots.txt, before `*`. */
 export const AUDIT_ROBOTS_TOKENS = ["rankheldaudit", "rankheld"];
 

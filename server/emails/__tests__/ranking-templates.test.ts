@@ -11,6 +11,13 @@ import {
   rankingSummarySubject,
   type RankingSummaryProps,
 } from "#server/emails/templates/rankingSummary";
+import { footNote } from "#server/emails/templates/ranking-parts";
+import { summarizeWeek } from "#server/services/notifications/summary-rules";
+import {
+  SCENARIO_DEPTH,
+  SCENARIO_EXPECTED,
+  SCENARIO_KEYWORDS,
+} from "~~/shared/utils/__fixtures__/rank-movement-scenario";
 
 /**
  * These two templates hand-write far more markup than the transactional ones
@@ -46,6 +53,8 @@ const summaryProps: RankingSummaryProps = {
   periodStart: "2026-08-31",
   periodEnd: "2026-09-06",
   link: "https://aio.rankheld.de/project/proj_1/serp-tracking/rankings",
+  reportSettingsLink:
+    "https://aio.rankheld.de/project/proj_1/settings/project?section=weekly-report",
   serp: {
     trackedCount: 312,
     visibility: 42.8,
@@ -90,6 +99,212 @@ const summaryProps: RankingSummaryProps = {
 };
 
 describe("rankingSummary", () => {
+  it.each([
+    ["de", "Wochenbericht abschalten"],
+    ["en", "Turn off the weekly report"],
+  ] as const)(
+    "links to the switch that turns it off (%s)",
+    async (locale, label) => {
+      const html = await render(rankingSummary({ ...summaryProps, locale }));
+      const anchor = [...html.matchAll(/<a [^>]*>[^<]*<\/a>/g)]
+        .map((match) => match[0])
+        .find((tag) => tag.includes(label));
+      expect(anchor).toContain(`href="${summaryProps.reportSettingsLink}"`);
+    },
+  );
+
+  it("leaves a footnote without a link as it was, as the ranking alert uses it", () => {
+    const plain = footNote("Why & how");
+    expect(plain).toMatch(
+      /<mj-text font-size="12px" line-height="1\.55" color="[^"]+">\n {10}Why &amp; how\n {8}<\/mj-text>$/,
+    );
+    expect(plain).not.toContain("<a ");
+  });
+
+  /* RANKH-148: the scenario every reader shares, a week apart. */
+  const scenarioSerp = summarizeWeek(
+    SCENARIO_KEYWORDS.map((entry) => ({
+      keyword: entry.keyword,
+      position: entry.after,
+      previousPosition: entry.before,
+      change:
+        entry.before !== null && entry.after !== null
+          ? entry.before - entry.after
+          : null,
+      searchVolume: 1000,
+      measuredCurrent: true,
+      measuredPrevious: true,
+      depth: SCENARIO_DEPTH,
+      previousDepth: SCENARIO_DEPTH,
+    })),
+  );
+
+  it("lists keywords that left or entered the list among the losses and gains", () => {
+    expect(scenarioSerp.losers.map((row) => row.keyword)).toEqual(
+      SCENARIO_EXPECTED.losers,
+    );
+    expect(scenarioSerp.winners.map((row) => row.keyword)).toEqual(
+      SCENARIO_EXPECTED.winners,
+    );
+    /* No made-up difference. */
+    expect(scenarioSerp.losers[0]).toMatchObject({
+      change: null,
+      movement: { kind: "left", from: 4, depth: 30 },
+    });
+    /* "Top 10 verlassen" is counted as before. */
+    expect(scenarioSerp.leftTop10).toBe(2);
+  });
+
+  it.each([
+    [
+      "de",
+      "Größte Gewinner",
+      "Größte Verluste",
+      "Top 10 verlassen",
+      "Position",
+    ],
+    ["en", "Biggest gains", "Biggest losses", "left top 10", "Position"],
+  ] as const)(
+    "names the old and the new place of every gain and loss (%s)",
+    async (locale, gains, losses, leftTop10, position) => {
+      const html = await render(
+        rankingSummary({ ...summaryProps, locale, serp: scenarioSerp }),
+      );
+      const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+      const between = (from: string, to: string) =>
+        text.slice(text.indexOf(from), text.indexOf(to));
+      const gainsBlock = between(gains, losses);
+      const lossesBlock = between(losses, leftTop10);
+
+      /* "4 → 30+" at the depth of the measurement, no word, no made-up number. */
+      expect(lossesBlock).toContain("zahnarzt jena 4 → 30+ 1");
+      expect(lossesBlock).toContain("zahnarzt erfurt 29 → 30+ 1");
+      expect(lossesBlock).toContain("zahnarzt weimar 5 → 25 1");
+      expect(gainsBlock).toContain("zahnarzt gera 30+ → 4 1");
+      /* Every row names both places, so the position column goes. */
+      expect(gainsBlock).not.toContain(position);
+      expect(lossesBlock).not.toContain(position);
+      /* Order and "Top 10 verlassen" as before. */
+      const order = SCENARIO_EXPECTED.losers.map((name) =>
+        lossesBlock.indexOf(name),
+      );
+      expect(order.every((index) => index >= 0)).toBe(true);
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+      expect(text).toContain(`${leftTop10} 2`);
+    },
+  );
+
+  it.each(["de", "en"] as const)(
+    "writes a keyword that entered the list as '30+ → 4' in the top rankings (%s)",
+    async (locale) => {
+      const html = await render(
+        rankingSummary({ ...summaryProps, locale, serp: scenarioSerp }),
+      );
+      const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+      const top = text.slice(
+        text.indexOf(locale === "de" ? "Top-Rankings" : "Top rankings"),
+        text.indexOf(locale === "de" ? "Größte Gewinner" : "Biggest gains"),
+      );
+      expect(top).toContain("Position");
+      expect(top).toContain("zahnarzt gera 30+ → 4 4");
+      /* A plain difference stays one. */
+      expect(top).toContain("zahnarzt suhl ±0 12");
+      expect(top).toContain("zahnarzt weimar −20 25");
+    },
+  );
+
+  it("keeps '—' in the top rankings for a first measurement", async () => {
+    const serp = summarizeWeek([
+      {
+        keyword: "zahnarzt neu",
+        position: 3,
+        previousPosition: null,
+        change: null,
+        searchVolume: 10,
+        measuredCurrent: true,
+        measuredPrevious: false,
+        depth: 30,
+        previousDepth: null,
+      },
+    ]);
+    expect(serp.topRankings[0]!.movement).toBeNull();
+    const html = await render(
+      rankingSummary({ ...summaryProps, locale: "de", serp }),
+    );
+    const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    expect(text).toContain("zahnarzt neu — 3");
+    expect(text).not.toContain("→");
+  });
+
+  it("keeps the position column when a row has no old place", async () => {
+    const html = await render(
+      rankingSummary({
+        ...summaryProps,
+        locale: "de",
+        serp: {
+          ...summaryProps.serp,
+          winners: [
+            keyword("laufschuhe damen sale", 6, 18),
+            keyword("laufschuhe kinder", 9, null),
+          ],
+        },
+      }),
+    );
+    const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    const gains = text.slice(
+      text.indexOf("Größte Gewinner"),
+      text.indexOf("Größte Verluste"),
+    );
+    expect(gains).toContain("Position");
+    expect(gains).toContain("laufschuhe damen sale +12 6");
+    expect(gains).toContain("laufschuhe kinder — 9");
+  });
+
+  it.each([
+    ["de", "42,8 %", "+1,9 Punkte"],
+    ["en", "42.8%", "+1.9 points"],
+  ] as const)(
+    "writes the visibility as a percentage and its change in points (%s)",
+    async (locale, value, delta) => {
+      const html = await render(rankingSummary({ ...summaryProps, locale }));
+      const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+      expect(text).toContain(`${value} ${delta}`);
+      expect(text).not.toMatch(/Ø der Woche|week's average/);
+    },
+  );
+
+  it("writes a one-point change in the singular", () => {
+    expect(
+      rankingSummarySubject(
+        {
+          ...summaryProps,
+          serp: { ...summaryProps.serp, visibilityDelta: -1 },
+        },
+        "de",
+      ),
+    ).toBe("Wochenbericht meinshop.de: Sichtbarkeit −1 Punkt");
+  });
+
+  it("lays the keyword tables out so that a keyword breaks between words", async () => {
+    const html = await render(
+      rankingSummary({ ...summaryProps, locale: "de", serp: scenarioSerp }),
+    );
+    /* Fixed layout: the keyword column takes what the others leave. */
+    expect(html).toContain("table-layout:fixed");
+    /* MJML's block sets word-break:break-word; the keyword cell undoes it. */
+    expect(html).toMatch(
+      /<td align="left" style="[^"]*word-break:normal;overflow-wrap:break-word/,
+    );
+    /* The volume only on a screen wider than 480px: hidden inline, shown by
+       the media query, so a client without media queries leaves it out. */
+    expect(html).toMatch(
+      /@media only screen and \(min-width: ?481px\) ?\{\s*\.rh-desk \{ display: table-cell !important; \}/,
+    );
+    expect(html).toMatch(
+      /<th class="rh-desk"[^>]*style="[^"]*display:none"[^>]*>Volumen<\/th>/,
+    );
+  });
+
   it("compiles to valid email HTML", async () => {
     const html = await render(
       rankingSummary({ ...summaryProps, locale: "de" }),
@@ -207,7 +422,7 @@ describe("rankingSummary", () => {
 
   it("puts the week's headline number in the subject", () => {
     expect(rankingSummarySubject(summaryProps, "de")).toBe(
-      "Wochenbericht meinshop.de: Sichtbarkeit +1,9",
+      "Wochenbericht meinshop.de: Sichtbarkeit +1,9 Punkte",
     );
   });
 

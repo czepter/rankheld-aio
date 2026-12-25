@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
+import { englishT, germanT } from "../test/locale-t";
+
 const read = (path: string) => readFileSync(path, "utf8");
 
 const dir = "app/pages/project/[project]/serp-tracking/rankings/[keyword]";
@@ -20,7 +22,9 @@ describe("page comparison route", () => {
   it("is an authenticated app page titled Seitenvergleich", () => {
     expect(page).toContain('middleware: "auth"');
     expect(page).toContain('layout: "app"');
-    expect(page).toContain('title: "Seitenvergleich"');
+    expect(page).toContain('title: "pageComparison.title"');
+    expect(germanT("pageComparison.title")).toBe("Seitenvergleich");
+    expect(englishT("pageComparison.title")).toBe("Page comparison");
   });
 
   it("renders only the view and hands it the ids", () => {

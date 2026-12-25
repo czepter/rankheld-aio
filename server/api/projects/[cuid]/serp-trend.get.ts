@@ -2,6 +2,7 @@ import { defineEventHandler, getQuery, getRouterParams } from "h3";
 
 import { requireProjectAccess } from "#server/services/projects/access";
 import { projectDomain } from "#server/services/serp/constants";
+import { serpDepthOfProject } from "#server/services/serp/depth";
 import {
   getProjectSerpComparison,
   getProjectSerpLatestDayBreakdown,
@@ -43,14 +44,23 @@ export default defineEventHandler(async (event): Promise<SerpTrendResponse> => {
     const compare =
       firstQueryValue(query.compare) === "year" ? "year" : "previous";
 
-    const [trend, comparison, latestDay] = await Promise.all([
-      getProjectSerpTrend(project.id, domain, startDate, endDate),
+    const trendOfWindow = getProjectSerpTrend(
+      project.id,
+      domain,
+      startDate,
+      endDate,
+    );
+    const [trend, comparison, latestDay, measurementDepth] = await Promise.all([
+      trendOfWindow,
       getProjectSerpComparison(project.id, domain, {
         startDate,
         endDate,
         compare,
       }),
-      getProjectSerpLatestDayBreakdown(project.id, domain, startDate, endDate),
+      getProjectSerpLatestDayBreakdown(project.id, domain, startDate, endDate, {
+        trend: trendOfWindow,
+      }),
+      serpDepthOfProject(project.id),
     ]);
 
     return {
@@ -59,6 +69,7 @@ export default defineEventHandler(async (event): Promise<SerpTrendResponse> => {
       comparisonSummary: comparison.comparisonSummary,
       deltas: comparison.deltas,
       latestDay,
+      measurementDepth,
     };
   } catch (error) {
     handleServiceError(error);

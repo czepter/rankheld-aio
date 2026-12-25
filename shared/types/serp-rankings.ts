@@ -1,5 +1,7 @@
 import type { SerpKeywordDevice } from "../utils/serp-keyword-normalize";
 import type { SerpFetchFrequency } from "../utils/serp-fetch-frequency";
+import type { DaySpan } from "../utils/day-span";
+import type { RankMovement } from "../utils/rank-movement";
 
 /**
  * DTOs for the SERP rank tracker (Phase 0/1). Shared between server API handlers
@@ -152,8 +154,24 @@ export type TrackedKeywordDto = {
   position: number | null;
   /** rank on the previous measured day, null when unranked then (or pending). Carried explicitly because `position + change` cannot reconstruct it once either day is unranked — which is exactly the lost/recovered case. */
   previousPosition: number | null;
-  /** signed change vs the previous measured day (positive = improved). */
+  /**
+   * The current list ended before the measurement depth and the own page is
+   * not in it: the position is unknown, not lost (RANKH-115). `position` is
+   * null then, and `change` compares nothing.
+   */
+  positionUnknown: boolean;
+  /** Depth the current list was checked to; null when pending or not recorded. */
+  checkedDepth: number | null;
+  /** signed change vs the previous measured day with a known position (positive = improved). */
   change: number | null;
+  /**
+   * Moved against the same previous day, including leaving or entering a
+   * complete list ("4 → 30+", RANKH-148); null without a movement. `change`
+   * stays null for those two: no difference is made up.
+   */
+  movement: RankMovement | null;
+  /** The measured day (ISO) `position` and `change` come from; null when pending. */
+  measuredOn: string | null;
   features: SerpFeatureFlag[];
   searchVolume: number | null;
   lastMeasuredAt: string | null;
@@ -179,6 +197,8 @@ export type TrackedKeywordDto = {
 
 export type TrackedKeywordListResponse = {
   keywords: TrackedKeywordDto[];
+  /** The depth the project measures at: "Rang 11–{measurementDepth}". */
+  measurementDepth: number;
 };
 
 export type CreateTrackedKeywordsRequest = {
@@ -212,6 +232,8 @@ export type RankingsSummary = {
   top10: number;
   improved: number;
   declined: number;
+  /** The measured days of the keywords counted as improved or declined; null without one. */
+  movedOn: DaySpan | null;
   /** count of distinct ranking pages placed top3/top10 (a page can carry several keywords). */
   pagesTop3: number;
   pagesTop10: number;
@@ -250,8 +272,12 @@ export type KeywordRankingDetail = {
   groupIsManual: boolean;
   fetchFrequency: SerpFetchFrequency;
   /** This project's own choice; never the mode resolved across projects. */
-  /** current exact rank, null if not in top-100 or not yet measured. */
+  /** current exact rank, null if not found, unknown or not yet measured. */
   position: number | null;
+  /** See `TrackedKeywordDto.positionUnknown` (RANKH-115). */
+  positionUnknown: boolean;
+  /** Depth the latest list was checked to; null when pending or not recorded. */
+  checkedDepth: number | null;
   bestPosition: number | null;
   /** ISO date (YYYY-MM-DD) the best position was first reached within the selected range. */
   bestPositionDate: string | null;
@@ -325,6 +351,14 @@ export type RankHistoryPoint = {
   date: string;
   /** null on days with no measurement (should not happen once tracking starts). */
   exactRank: number | null;
+  /**
+   * The day's list ended before the measurement depth without the own page:
+   * `exactRank` is null because the position is unknown, not because the page
+   * was not found (RANKH-115).
+   */
+  rankUnknown: boolean;
+  /** Depth the day's list was checked to; null when not recorded. */
+  checkedDepth: number | null;
   /** null on days with no GSC data — never 0, so charts must not interpolate. */
   gscClicks: number | null;
   /** Tracked competitors that stood on this SERP that day. */
@@ -380,7 +414,7 @@ export type SerpTrendPoint = {
    * chart draws a gap instead of a phantom drop to a lower number.
    */
   rankingCount: number | null;
-  /** average own-domain rank across ranked keywords, null if none ranked. */
+  /** average own-domain rank across ranked keywords, null if none ranked or on a gap day. */
   avgPosition: number | null;
   /** Count metrics below are `null` on a gap day, same reason as rankingCount. */
   top1: number | null;
@@ -405,7 +439,8 @@ export type SerpWindowSummary = {
   trackedCount: number;
   rankedCount: number;
   avgPosition: number | null;
-  visibilityScore: number;
+  /** Null when the window holds no complete day. */
+  visibilityScore: number | null;
   visibilityWeighted: boolean;
   visibilityKeywordsWithVolume: number;
   /** population stddev of the window's daily avgPosition series; null with fewer than 2 measured days. */
@@ -428,6 +463,16 @@ export type SerpComparisonDeltas = {
    * the chart. visibilityScoreDelta stays the period figure (emails).
    */
   latestVisibilityDelta: number | null;
+  /**
+   * current - previous average position of the last complete day of each
+   * window; avgPositionDelta compares the period averages.
+   */
+  latestAvgPositionDelta: number | null;
+  /** current - previous, last comparable day of each window. */
+  top1Delta: number | null;
+  top3Delta: number | null;
+  top10Delta: number | null;
+  pagesTop10Delta: number | null;
 };
 
 /**
@@ -447,7 +492,7 @@ export type SerpRankBuckets = {
 };
 
 export type SerpLatestDayBreakdown = {
-  /** null when the requested window holds no measurement at all. */
+  /** The newest complete day; null when the requested window holds none. */
   measuredOn: string | null;
   rankBuckets: SerpRankBuckets;
   /** Tracked keywords whose SERP showed the feature on `measuredOn`. Absent key = zero. */
@@ -465,6 +510,8 @@ export type SerpTrendResponse = {
    * rather than presenting it as part of the selected period.
    */
   latestDay: SerpLatestDayBreakdown;
+  /** The depth the project measures at; the labels name no position past it. */
+  measurementDepth: number;
 };
 
 /** One tracked competitor paired with its position on a single keyword's SERP. */
@@ -477,6 +524,10 @@ export type KeywordCompetitor = {
   avgPosition: number | null;
   /** positive = this many places ahead of the own result; null when either side is unranked */
   placesAhead: number | null;
+  /** Set when the list ended early without this competitor (RANKH-136). */
+  positionUnknown?: boolean;
+  /** How far that list was checked; only with `positionUnknown`. */
+  checkedDepth?: number | null;
 };
 
 /** URLs that entered/left a SERP since the previous measured day. */
@@ -502,6 +553,11 @@ export type SerpSnapshot = {
   competitors: KeywordCompetitor[];
   /** URLs that entered/left since previousMeasuredAt. Both 0 when there is no previous day. */
   movement: SerpMovement;
+  /**
+   * How far both compared lists were checked; null without a limit. A result
+   * below it is not "new" since the previous measurement.
+   */
+  comparedDepth: number | null;
   /** serp_rankings.se_results_count: Google's estimated result count. */
   seResultsCount: number | null;
   /** serp_rankings.check_url: the Google URL DataForSEO checked. */

@@ -39,7 +39,12 @@ import {
   patchRowsChange,
   type RowPatch,
 } from "./budget";
-import { DEFAULT_SERP_DEPTH, SERP_MEASUREMENT_MAX_RETRIES } from "./constants";
+import { SERP_MEASUREMENT_MAX_RETRIES } from "./constants";
+import { serpDepthOfAccount, serpDepthOfProject } from "./depth";
+import {
+  checkMeasurementQuota,
+  getProjectMeasurementQuota,
+} from "./measurement-quota";
 import {
   costBasis,
   forecastFromRows,
@@ -61,12 +66,13 @@ import {
 /** Same cap as `POST …/tracked-keywords`. */
 export const MAX_ESTIMATE_KEYWORDS = 500;
 
-const basis = costBasis;
-
 /** What every rank-tracking estimate assumes; the UI renders them from `cost.assumptions.*`. */
-function baseAssumptions(extra: CostAssumption[] = []): CostAssumption[] {
+function baseAssumptions(
+  depth: number,
+  extra: CostAssumption[] = [],
+): CostAssumption[] {
   return [
-    { key: "depth", params: { depth: DEFAULT_SERP_DEPTH } },
+    { key: "depth", params: { depth } },
     { key: "retries", params: { count: SERP_MEASUREMENT_MAX_RETRIES } },
     ...extra,
   ];
@@ -95,8 +101,10 @@ export async function estimateAddKeywords(
   /**
    * `withBudget` also checks the account budget, which reads the rows of every
    * project of the owner. Without it `budget` is `null`.
+   * `withQuota` checks the owner's measurement quota, which is not an amount
+   * and so does not depend on `withBudget`.
    */
-  options: { withBudget?: boolean } = {},
+  options: { withBudget?: boolean; withQuota?: boolean } = {},
 ): Promise<WithEstimate<AddCostEstimate>> {
   const {
     unit,
@@ -104,12 +112,13 @@ export async function estimateAddKeywords(
     newKeywords,
     alreadyTracked,
   } = await planAddKeywords(project, input.keywords, input);
+  const depth = await serpDepthOfAccount(project.userId);
 
   let oneTime: UsdRange = ZERO_USD_RANGE;
   let monthly: UsdRange = ZERO_USD_RANGE;
   for (const keyword of newKeywords) {
     const taskUsd = serpTaskUsd({
-      depth: DEFAULT_SERP_DEPTH,
+      depth,
       hasOperator: hasSerpOperator(keyword),
     });
     oneTime = addUsdRanges(
@@ -155,6 +164,7 @@ export async function estimateAddKeywords(
           oneTimeRounded,
           newKeywords.length,
           baseAssumptions(
+            depth,
             operatorKeywords > 0
               ? [{ key: "operators", params: { count: operatorKeywords } }]
               : [],
@@ -163,7 +173,7 @@ export async function estimateAddKeywords(
         );
 
   return {
-    ...basis(),
+    ...costBasis(depth),
     estimate,
     newKeywords: newKeywords.length,
     alreadyTracked,
@@ -176,6 +186,12 @@ export async function estimateAddKeywords(
           () => addRowsChange(newKeywords, unit, frequency),
           { userId: project.userId },
         )
+      : null,
+    quota: options.withQuota
+      ? await checkMeasurementQuota(project.id, () => ({
+          add: newKeywords.length,
+          fetchFrequency: frequency,
+        }))
       : null,
   };
 }
@@ -193,6 +209,7 @@ function bulkEstimate(
     byFrequencyAll: Record<SerpFetchFrequency, UsdRange>;
   },
   matched: number,
+  depth: number,
   action?: RowPatch,
 ): CostEstimate {
   if (!action)
@@ -215,7 +232,7 @@ function bulkEstimate(
   return toCostEstimate(
     roundUsdRange(rise),
     matched,
-    [{ key: "monthlyRise" }, ...baseAssumptions()],
+    [{ key: "monthlyRise" }, ...baseAssumptions(depth)],
     SERP_COST_PRICES_AS_OF,
   );
 }
@@ -236,6 +253,7 @@ export async function estimateBulkKeywords(
    */
   action?: RowPatch,
 ): Promise<WithEstimate<BulkCostEstimate>> {
+  const depth = await serpDepthOfProject(projectId);
   const wanted = new Set(trackedKeywordCuids);
   const rows = (await trackedKeywordRepo.listByProject(projectId)).filter(
     (row) => wanted.has(row.cuid),
@@ -259,21 +277,24 @@ export async function estimateBulkKeywords(
     for (const tier of SERP_FETCH_FREQUENCIES) {
       byFrequencyAll[tier] = addUsdRanges(
         byFrequencyAll[tier],
-        monthlyRangeFor(row.keyword, tier),
+        monthlyRangeFor(row.keyword, tier, depth),
       );
     }
     if (!row.active) {
       reactivate = addUsdRanges(
         reactivate,
-        monthlyRangeFor(row.keyword, frequency),
+        monthlyRangeFor(row.keyword, frequency, depth),
       );
       continue;
     }
-    current = addUsdRanges(current, monthlyRangeFor(row.keyword, frequency));
+    current = addUsdRanges(
+      current,
+      monthlyRangeFor(row.keyword, frequency, depth),
+    );
     for (const tier of SERP_FETCH_FREQUENCIES) {
       byFrequency[tier] = addUsdRanges(
         byFrequency[tier],
-        monthlyRangeFor(row.keyword, tier),
+        monthlyRangeFor(row.keyword, tier, depth),
       );
     }
   }
@@ -294,8 +315,8 @@ export async function estimateBulkKeywords(
   };
 
   return {
-    ...basis(),
-    estimate: bulkEstimate(rounded, rows.length, action),
+    ...costBasis(depth),
+    estimate: bulkEstimate(rounded, rows.length, depth, action),
     matched: rows.length,
     current: roundUsdRange(current),
     byFrequency: {
@@ -314,6 +335,12 @@ export async function estimateBulkKeywords(
           patchRowsChange(new Set(rows.map((row) => row.cuid)), action),
         )
       : null,
+    quota: action
+      ? await checkMeasurementQuota(projectId, () => ({
+          cuids: new Set(rows.map((row) => row.cuid)),
+          patch: action,
+        }))
+      : null,
   };
 }
 
@@ -324,17 +351,23 @@ export async function estimateBulkKeywords(
  */
 export async function getProjectMonthlyForecast(
   projectId: number,
+  /** Who asks, for the owner's quota; without it `quota` is `null`. */
+  viewer?: { userId: string; projectCuid: string },
 ): Promise<WithEstimate<ProjectCostForecast>> {
   const active = (await trackedKeywordRepo.listByProject(projectId)).filter(
     (row) => row.active,
   );
-  const forecast = forecastFromRows(await toForecastRows(active));
+  const depth = await serpDepthOfProject(projectId);
+  const forecast = forecastFromRows(await toForecastRows(active), depth);
   return {
     ...forecast,
+    quota: viewer
+      ? await getProjectMeasurementQuota(viewer.userId, viewer.projectCuid)
+      : null,
     estimate: toCostEstimate(
       forecast.total,
       forecast.keywords,
-      [{ key: "monthlyForecast" }, ...baseAssumptions()],
+      [{ key: "monthlyForecast" }, ...baseAssumptions(depth)],
       SERP_COST_PRICES_AS_OF,
     ),
   };
