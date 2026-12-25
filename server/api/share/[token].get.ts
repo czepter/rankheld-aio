@@ -1,10 +1,9 @@
-import { getRequestIP } from "h3";
-
 import {
   findShareLink,
   getSharePayload,
   shareFailureData,
 } from "#server/services/share/resolve";
+import { clientAddressOf } from "#server/utils/client-address";
 import { handleSecretUrlError } from "#server/utils/service-error-http";
 import { shareRetryAfterSeconds } from "#server/utils/share-rate-limit";
 
@@ -30,12 +29,11 @@ function tooMany(event: H3Event, seconds: number) {
  * credential; the link row decides what is shown. The one query parameter,
  * `area`, only picks among the areas a project link shares.
  *
- * The client address is read as the rest of the app reads it (nuxt-security's
- * limiter): the first `X-Forwarded-For` entry, which the reverse proxy sets,
- * else the socket. A server-side render calls this route in process, with the
- * visitor's forwarded headers but no socket; without a proxy there is then no
- * address, and only the per-link limit counts, so that visitors do not share
- * one bucket.
+ * The client address is the one the rest of the app uses
+ * (server/utils/client-address.ts). A server-side render calls this route in
+ * process, without a connection, passing on the visitor's resolved address in
+ * X-Forwarded-For. When there is none, only the per-link limit counts, so that
+ * visitors do not share one bucket.
  */
 export default defineEventHandler(async (event) => {
   setResponseHeader(event, "cache-control", "private, no-store");
@@ -45,7 +43,7 @@ export default defineEventHandler(async (event) => {
   /* Set once the link is known and allowed: a failure after that carries it. */
   let failure: ReturnType<typeof shareFailureData> = null;
   try {
-    const ip = getRequestIP(event, { xForwardedFor: true });
+    const ip = clientAddressOf(event);
     if (ip) {
       const wait = await shareRetryAfterSeconds("ip", ip);
       if (wait !== null) return tooMany(event, wait);

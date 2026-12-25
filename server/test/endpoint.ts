@@ -50,6 +50,8 @@ type CallOptions = {
   body?: unknown;
   /** Extra request headers, lower-cased by the caller. */
   headers?: Record<string, string>;
+  /** The address the connection comes from; none for a call made in process. */
+  peer?: string;
   /** Whether the client has closed the connection, asked as `res.destroyed`. */
   clientGone?: () => boolean;
 };
@@ -83,7 +85,7 @@ function buildEvent(
       req: {
         method,
         url: path,
-        socket: {},
+        socket: options.peer ? { remoteAddress: options.peer } : {},
         headers: {
           "content-type": "application/json",
           ...(options.headers ?? {}),
