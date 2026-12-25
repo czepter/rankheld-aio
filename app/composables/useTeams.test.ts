@@ -9,6 +9,8 @@ vi.mock("~/lib/auth-client", () => ({
 }));
 
 const session = { user: "anna" };
+/* What the renderer's in-process lookup answers while one is set (RANKH-152). */
+let loadSession: (() => Promise<unknown>) | undefined;
 /* The browser's cookie, which outlives a reload. */
 let jar: Record<string, unknown> = {};
 
@@ -21,6 +23,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   jar = {};
   session.user = "anna";
+  loadSession = undefined;
 });
 
 /** One page load. */
@@ -41,6 +44,13 @@ async function load(teams: () => unknown = () => ({ teams: TEAMS })) {
     },
   }));
   vi.stubGlobal("useRequestHeaders", () => ({}));
+  vi.stubGlobal(
+    "useRequestEvent",
+    () => loadSession && { context: { loadSession } },
+  );
+  vi.stubGlobal("createError", (options: object) =>
+    Object.assign(new Error("session check"), options),
+  );
   vi.stubGlobal(
     "useAsyncData",
     (_key: string, handler: () => Promise<unknown>) => {
@@ -106,5 +116,27 @@ describe("useTeams", () => {
     });
     expect(list.status.value).toBe("error");
     expect(list.teams.value).toEqual([]);
+  });
+
+  describe("who is asking (RANKH-152)", () => {
+    it("reads the person from the renderer's own lookup when there is one", async () => {
+      session.user = "not-asked";
+      loadSession = async () => ({ user: { id: "anna" } });
+      (await load()).select("b");
+
+      loadSession = async () => ({ user: { id: "anna" } });
+      expect((await load()).selected.value?.cuid).toBe("b");
+    });
+
+    it("does not make a list of one when the lookup fails", async () => {
+      loadSession = async () => {
+        throw new Error("database is down");
+      };
+
+      const list = await load();
+
+      expect(list.status.value).toBe("error");
+      expect(list.teams.value).toEqual([]);
+    });
   });
 });

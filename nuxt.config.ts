@@ -2,6 +2,7 @@ import {
   nestedCheckoutOxcOptions,
   nestedCheckoutRolldownOptions,
 } from "./scripts/nested-checkout.mjs";
+import { apiRateLimiter } from "./scripts/api-rate-limit.mjs";
 
 // The MCP transport, OAuth 2.0 endpoints and their discovery documents are
 // machine-to-machine JSON/OAuth routes contacted by clients such as Claude.
@@ -156,10 +157,7 @@ export default defineNuxtConfig({
     // session cannot hit while still bounding an unauthenticated flood.
     "/api/**": {
       security: {
-        rateLimiter: {
-          tokensPerInterval: 1000,
-          interval: 300_000,
-        },
+        rateLimiter: apiRateLimiter,
       },
     },
   },

@@ -13,6 +13,9 @@ const props = withDefaults(
     tone?: DeltaTone;
     /** Below `sm` both lines wrap instead of being cut off. */
     wrap?: boolean;
+    /** The second line wraps at every width instead of being cut off, for
+       figures that must stay whole. The first line is still cut. */
+    wrapSecondary?: boolean;
   }>(),
   {
     to: undefined,
@@ -21,6 +24,7 @@ const props = withDefaults(
     value: undefined,
     tone: undefined,
     wrap: false,
+    wrapSecondary: false,
   },
 );
 
@@ -52,7 +56,13 @@ const valueClass = computed(() =>
       <span
         v-if="secondary"
         class="mt-0.5 block text-[13.5px] text-fg-2"
-        :class="wrap ? 'break-words sm:truncate' : 'truncate'"
+        :class="
+          wrapSecondary
+            ? 'break-words'
+            : wrap
+              ? 'break-words sm:truncate'
+              : 'truncate'
+        "
       >
         {{ secondary }}
       </span>

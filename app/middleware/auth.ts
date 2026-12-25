@@ -1,4 +1,4 @@
-import { authClient } from "~/lib/auth-client";
+import { useSessionCheck } from "~/composables/useSessionCheck";
 
 // Requires an authenticated session. Redirects to /login otherwise.
 export default defineNuxtRouteMiddleware(async (to) => {
@@ -8,9 +8,10 @@ export default defineNuxtRouteMiddleware(async (to) => {
     ? (useRequestHeaders(["cookie"]) as Record<string, string>)
     : undefined;
 
-  const { data } = await authClient.getSession({
-    fetchOptions: headers ? { headers } : undefined,
-  });
+  // A session that cannot be checked throws (error page); only a session that
+  // is not there sends the person to /login.
+  const loadSession = useSessionCheck();
+  const data = await loadSession();
 
   const localePath = useLocalePath();
 
