@@ -9,7 +9,6 @@ import {
   PROJECT_PERFORMANCE_PERIOD_OPTIONS,
 } from "~/utils/project-performance-filters";
 import {
-  CLICKS_HEADING,
   clicksAfter,
   clicksCards,
   clicksChart,
@@ -35,10 +34,10 @@ import {
   noteTitle,
   type OverviewNote,
 } from "~/utils/overview-notes";
-import { formatShortDay } from "~/utils/rh-chart";
+import { formatAxisDay, formatShortDay } from "~/utils/rh-chart";
 import { DELTA_TONE_CLASS, type DeltaTone } from "~~/shared/utils/rh-delta";
-import { NO_MATCH_TEXT, readyCount } from "~/utils/rh-list";
-import { clicksPerDay, rangeLabel } from "~/utils/search-console-section";
+import { readyCount } from "~/utils/rh-list";
+import { clicksPerDay } from "~/utils/search-console-section";
 import { sectionState, stateText } from "~/utils/section-state";
 
 definePageMeta({
@@ -46,8 +45,10 @@ definePageMeta({
   layout: "app",
 });
 
+const { t } = useI18n();
+
 useHead({
-  title: "Notizen",
+  title: () => t("notesPage.title"),
 });
 
 type SaveAnnotationPayload = {
@@ -149,7 +150,7 @@ const timeline = computed(() =>
 );
 const loadedNotes = computed(() => timeline.value?.annotations ?? []);
 const kind = ref(ALL_NOTE_KINDS);
-const kindOptions = computed(() => noteKindOptions(loadedNotes.value));
+const kindOptions = computed(() => noteKindOptions(loadedNotes.value, t));
 /* Only an answer can say that the chosen type is gone; while the list is
    reloading the choice stays. */
 watch(timeline, (answer) => {
@@ -160,7 +161,11 @@ watch(timeline, (answer) => {
 });
 /* The chart keeps all its marks: both filters are about the list. */
 const shownNotes = computed(() =>
-  searchNotes(filterNotesByKind(loadedNotes.value, kind.value), search.value),
+  searchNotes(
+    filterNotesByKind(loadedNotes.value, kind.value),
+    search.value,
+    t,
+  ),
 );
 const months = computed(() =>
   groupByMonth(shownNotes.value).map((month) => ({
@@ -169,21 +174,27 @@ const months = computed(() =>
       note,
       title: noteTitle(note.note),
       body: note.note.trim().split(/\r?\n/).slice(1).join(" ").trim(),
-      after: clicksAfter(note.clicksWindow),
+      after: clicksAfter(note.clicksWindow, t),
     })),
   })),
 );
 
 const listNotice = computed(() => {
-  if (timelineState.value !== "ready") return stateText(timelineState.value);
-  if (loadedNotes.value.length === 0) return "Noch keine Notizen.";
-  return shownNotes.value.length === 0 ? NO_MATCH_TEXT : null;
+  if (timelineState.value !== "ready") {
+    return stateText(timelineState.value, t);
+  }
+  if (loadedNotes.value.length === 0) return t("notesPage.empty");
+  return shownNotes.value.length === 0 ? t("common.noMatch") : null;
 });
 
-const description = computed(
-  () =>
-    `${readyCount(timelineState.value, timeline.value?.summary.total ?? 0)} Notizen`,
-);
+const description = computed(() => {
+  const total = timeline.value?.summary.total ?? 0;
+  return t(
+    "notesPage.count",
+    { n: readyCount(timelineState.value, total) },
+    total,
+  );
+});
 
 const refreshNotes = () =>
   Promise.all([timelineRequest.refresh(), notesRequest.refresh()]);
@@ -280,7 +291,7 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
     await refreshNotes();
   } catch (error) {
     console.error("Failed to save annotation", error);
-    saveError.value = "Notiz konnte nicht gespeichert werden.";
+    saveError.value = t("detail.notes.saveError");
   } finally {
     savePending.value = false;
   }
@@ -289,19 +300,22 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
 
 <template>
   <div class="px-[34px] pt-[30px] pb-14">
-    <RhPageHeader title="Notizen" :description="description">
+    <RhPageHeader :title="t('notesPage.title')" :description="description">
       <template #actions>
-        <RhSearchField v-model="search" label="Notizen durchsuchen" />
+        <RhSearchField v-model="search" :label="t('notesPage.search')" />
         <AppPrototypeSelectFilter
           v-if="timeline"
           v-model="kind"
-          label="Typ"
+          :label="t('notesPage.type')"
           :options="kindOptions"
         />
-        <AppCapabilityGate capability="project.write" label="Notiz hinzufügen">
+        <AppCapabilityGate
+          capability="project.write"
+          :label="t('notesPage.add')"
+        >
           <RhButton @click="createOpen = true">
             <Icon name="lucide:plus" class="size-4" aria-hidden="true" />
-            Notiz hinzufügen
+            {{ t("notesPage.add") }}
           </RhButton>
         </AppCapabilityGate>
       </template>
@@ -309,7 +323,7 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
 
     <div class="mt-[26px] flex justify-end">
       <AppPrototypeDateRangeFilter
-        label="Zeitraum des Diagramms"
+        :label="t('notesPage.chartPeriod')"
         hide-compare
         :compare="filters.compare"
         :date-range="{ start: range.startDate, end: range.endDate }"
@@ -320,9 +334,9 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
 
     <RhChartCard
       class="mt-3.5"
-      title="Klicks pro Tag"
+      :title="t('overview.clicks.title')"
       :state="overviewState"
-      :empty-text="chartShown ? null : 'Keine Daten.'"
+      :empty-text="chartShown ? null : t('notesPage.noDataSentence')"
     >
       <template #chart>
         <RhLineChart
@@ -331,22 +345,27 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
           :series="[
             {
               key: 'clicks',
-              name: 'Klicks',
+              name: t('overview.clicks.unit'),
               color: 'blue',
               points: clickPoints,
             },
           ]"
           :marks="marks"
           axis="count"
-          :summary="`Klicks pro Tag ${rangeLabel(range)}`"
+          :summary="
+            t('searchConsole.clicksRange', {
+              from: formatAxisDay(range.startDate),
+              to: formatAxisDay(range.endDate),
+            })
+          "
         />
       </template>
       <template #table>
         <table class="rh-table">
           <thead>
             <tr>
-              <th>Tag</th>
-              <th class="text-right">Klicks</th>
+              <th>{{ t("overview.clicks.day") }}</th>
+              <th class="text-right">{{ t("overview.clicks.unit") }}</th>
             </tr>
           </thead>
           <tbody>
@@ -365,14 +384,18 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
           class="mt-3 text-[13px] text-fg-2"
           role="alert"
         >
-          Marken konnten nicht geladen werden.
+          {{ t("notesPage.marksFailed") }}
         </p>
       </template>
     </RhChartCard>
 
     <p v-if="timeline?.summary.hasMore" class="mt-6 text-[13px] text-fg-2">
-      Neueste {{ timeline.summary.returned.toLocaleString("de-DE") }} von
-      {{ timeline.summary.total.toLocaleString("de-DE") }} Notizen.
+      {{
+        t("notesPage.newest", {
+          shown: timeline.summary.returned.toLocaleString("de-DE"),
+          total: timeline.summary.total.toLocaleString("de-DE"),
+        })
+      }}
     </p>
 
     <RhCard v-if="listNotice !== null" class="mt-3.5">
@@ -386,7 +409,7 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
 
     <template v-else>
       <p class="mt-6 text-right text-[13px] font-medium text-fg">
-        {{ CLICKS_HEADING }}
+        {{ t("notesPage.clicksAfter") }}
       </p>
 
       <section v-for="month in months" :key="month.key" class="mt-4">
@@ -412,7 +435,7 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
                   v-if="markNumbers.has(row.note.date)"
                   class="grid size-5 place-items-center rounded-full border border-chart-mark text-[11px] font-semibold text-fg"
                 >
-                  <span class="sr-only">Marke </span>
+                  <span class="sr-only">{{ t("notesPage.mark") }} </span>
                   {{ markNumbers.get(row.note.date) }}
                 </span>
               </span>
@@ -427,17 +450,19 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
                   {{ row.body }}
                 </span>
                 <span class="mt-1 block text-[13px] text-fg-2">
-                  {{ linkedLabel(row.note) }}
+                  {{ linkedLabel(row.note, t) }}
                 </span>
               </span>
               <RhChip
                 class="col-start-3 max-w-full justify-self-start overflow-hidden md:col-start-4 md:max-w-[160px] md:self-center"
               >
-                <span class="sr-only">Typ: </span>
-                <span class="truncate">{{ noteKindLabel(row.note.kind) }}</span>
+                <span class="sr-only">{{ t("notesPage.type") }}: </span>
+                <span class="truncate">{{
+                  noteKindLabel(row.note.kind, t)
+                }}</span>
               </RhChip>
               <span class="col-start-3 md:col-start-5 md:text-right">
-                <span class="sr-only">{{ CLICKS_HEADING }}: </span>
+                <span class="sr-only">{{ t("notesPage.clicksAfter") }}: </span>
                 <span
                   class="block text-[15px] font-medium"
                   :class="toneClass(row.after.tone)"
@@ -467,8 +492,10 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
         <template v-if="drawerNote">
           <p class="pr-8">
             <RhChip class="max-w-full overflow-hidden">
-              <span class="sr-only">Typ: </span>
-              <span class="truncate">{{ noteKindLabel(drawerNote.kind) }}</span>
+              <span class="sr-only">{{ t("notesPage.type") }}: </span>
+              <span class="truncate">{{
+                noteKindLabel(drawerNote.kind, t)
+              }}</span>
             </RhChip>
           </p>
           <SheetTitle
@@ -485,20 +512,20 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
           </p>
 
           <dl class="mt-5 grid grid-cols-[auto_1fr] gap-x-5 gap-y-1.5 text-sm">
-            <dt class="text-fg-2">Betrifft</dt>
-            <dd class="text-fg">{{ linkedLabel(drawerNote) }}</dd>
-            <template v-if="rankingStatus(drawerNote)">
-              <dt class="text-fg-2">Ranking-Status</dt>
-              <dd class="text-fg">{{ rankingStatus(drawerNote) }}</dd>
+            <dt class="text-fg-2">{{ t("notesPage.concerns") }}</dt>
+            <dd class="text-fg">{{ linkedLabel(drawerNote, t) }}</dd>
+            <template v-if="rankingStatus(drawerNote, t)">
+              <dt class="text-fg-2">{{ t("notesPage.rankingStatus") }}</dt>
+              <dd class="text-fg">{{ rankingStatus(drawerNote, t) }}</dd>
             </template>
           </dl>
 
           <h3 class="mt-6 text-[15px] font-medium text-fg">
-            Klicks der Property, je 14 Tage
+            {{ t("notesPage.propertyClicks") }}
           </h3>
           <dl class="mt-2 grid grid-cols-2 gap-3">
             <div
-              v-for="card in clicksCards(drawerNote.clicksWindow)"
+              v-for="card in clicksCards(drawerNote.clicksWindow, t)"
               :key="card.key"
               class="min-w-0 rounded-xl bg-card px-4 py-3.5 shadow-card"
             >
@@ -525,7 +552,7 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
               :series="[
                 {
                   key: 'clicks',
-                  name: 'Klicks',
+                  name: t('overview.clicks.unit'),
                   color: 'blue',
                   points: drawerChart.points,
                 },
@@ -533,20 +560,26 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
               :marks="drawerMarks"
               axis="count"
               :height="150"
-              :summary="`Klicks der Property pro Tag, 14 Tage vor bis 14 Tage nach dem ${formatNoteDay(drawerNote.date)}`"
+              :summary="
+                t('notesPage.drawerSummary', {
+                  date: formatNoteDay(drawerNote.date),
+                })
+              "
             />
           </figure>
 
           <h3 class="mt-6 text-[15px] font-medium text-fg">
-            Position, 14 Tage danach
+            {{ t("notesPage.positionAfter") }}
           </h3>
           <p class="mt-1 text-[13px] text-fg-2">
-            {{ positionAfter(drawerNote).value }} ·
-            {{ positionAfter(drawerNote).lines.join(" · ") }}
+            {{ positionAfter(drawerNote, t).value }} ·
+            {{ positionAfter(drawerNote, t).lines.join(" · ") }}
           </p>
 
           <template v-if="drawerNote.keywordDetails.length > 0">
-            <h3 class="mt-6 text-[15px] font-medium text-fg">Keywords</h3>
+            <h3 class="mt-6 text-[15px] font-medium text-fg">
+              {{ t("notesPage.keywords") }}
+            </h3>
             <ul class="mt-2">
               <li
                 v-for="target in drawerNote.keywordDetails"
@@ -558,16 +591,18 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
                 }}</span>
                 <span
                   class="block text-[13px]"
-                  :class="toneClass(keywordTargetText(target).tone)"
+                  :class="toneClass(keywordTargetText(target, t).tone)"
                 >
-                  {{ keywordTargetText(target).text }}
+                  {{ keywordTargetText(target, t).text }}
                 </span>
               </li>
             </ul>
           </template>
 
           <template v-if="drawerNote.pageDetails.length > 0">
-            <h3 class="mt-6 text-[15px] font-medium text-fg">Seiten</h3>
+            <h3 class="mt-6 text-[15px] font-medium text-fg">
+              {{ t("notesPage.pages") }}
+            </h3>
             <ul class="mt-2">
               <li
                 v-for="target in drawerNote.pageDetails"
@@ -579,12 +614,13 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
                   class="block text-[13px]"
                   :class="
                     toneClass(
-                      pageTargetText(target, drawerNote.summary.isPartial).tone,
+                      pageTargetText(target, drawerNote.summary.isPartial, t)
+                        .tone,
                     )
                   "
                 >
                   {{
-                    pageTargetText(target, drawerNote.summary.isPartial).text
+                    pageTargetText(target, drawerNote.summary.isPartial, t).text
                   }}
                 </span>
               </li>
@@ -592,9 +628,12 @@ async function saveAnnotation(payload: SaveAnnotationPayload) {
           </template>
 
           <div class="mt-7">
-            <AppCapabilityGate capability="project.write" label="Bearbeiten">
+            <AppCapabilityGate
+              capability="project.write"
+              :label="t('notesPage.edit')"
+            >
               <RhButton variant="secondary" @click="editFromDrawer">
-                Bearbeiten
+                {{ t("notesPage.edit") }}
               </RhButton>
             </AppCapabilityGate>
           </div>

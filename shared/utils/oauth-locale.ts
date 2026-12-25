@@ -28,6 +28,18 @@ export function localizedAppPath(
   return locale === "en" ? `/en${path}` : path;
 }
 
+/**
+ * An absolute link into the app, for mails: the base URL plus the path in the
+ * given language (RANKH-149, RANKH-151). Pass the language the mail is sent in.
+ */
+export function appLink(
+  baseUrl: string,
+  path: string,
+  locale: OAuthLocale,
+): string {
+  return `${baseUrl.replace(/\/+$/, "")}${localizedAppPath(path, locale)}`;
+}
+
 /** An `oauth-start` href with the user's current language appended. */
 export function withOAuthLocale(href: string, locale: string): string {
   const safe = parseOAuthLocale(locale);

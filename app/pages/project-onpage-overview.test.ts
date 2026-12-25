@@ -11,10 +11,10 @@ describe("OnPage Übersicht", () => {
       "<RhPageHeader",
       "<RhKpiStrip",
       "<AppOnpageLighthouse",
-      "Aufschlüsselung",
-      'title="Seiten ohne Status 200"',
+      't("onpageOverview.breakdown")',
+      `:title="t('onpageOverview.notOkTitle')"`,
       'title="Core Web Vitals"',
-      'title="Probleme nach Art"',
+      `:title="t('onpageOverview.problemsByType')"`,
       'title="Sitemaps"',
     ].map((needle) => template().indexOf(needle));
 
@@ -73,10 +73,12 @@ describe("OnPage Übersicht", () => {
     expect(page).toContain("pagesState: pagesState.value,");
     expect(template()).toContain('v-if="problemsNotice"');
     expect(template()).toContain('v-if="sitemapsNotice"');
-    expect(template()).toContain("Anteile: {{ stateText(cwvState) }}");
-    expect(template()).toContain("p75: {{ stateText(trendState) }}");
-    expect(page).toContain('stateText("failed")');
-    expect(template()).toContain("Die Notizen konnten nicht geladen werden.");
+    expect(template()).toContain(
+      '{{ t("onpageOverview.shares") }}: {{ stateText(cwvState, t) }}',
+    );
+    expect(template()).toContain("p75: {{ stateText(trendState, t) }}");
+    expect(page).toContain('stateText("failed", t)');
+    expect(template()).toContain('{{ t("searchConsole.notesFailed") }}');
   });
 
   it("uses tokens and none of the old blocks", () => {
@@ -115,7 +117,7 @@ describe("OnPage Übersicht", () => {
   });
 
   it("takes the series from the rollup, never from a live event replay", () => {
-    expect(source()).toContain("statusStack(onpage.value?.trend ?? [])");
+    expect(source()).toContain("statusStack(onpage.value?.trend ?? [], t)");
     expect(source()).toContain("cwvGoodLine(onpage.value?.trend ?? [])");
     expect(source()).not.toContain("page_state_events");
   });

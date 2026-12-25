@@ -8,7 +8,11 @@ import {
 import { useProjectCapabilities } from "~/composables/useProjectCapabilities";
 import { syncNavDot } from "~/utils/project-syncs-state";
 
-definePageMeta({ middleware: "auth", layout: "app", title: "Einstellungen" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "settingsNav.title",
+});
 
 const route = useRoute();
 const localePath = useLocalePath();
@@ -92,7 +96,7 @@ const entries = computed(() => [
     : []),
   {
     key: "project",
-    label: "Projekt",
+    label: t("settingsNav.project"),
     to: localePath(`${base}/project`),
     dot: null,
   },
@@ -103,10 +107,10 @@ const current = computed(() =>
 );
 
 const crumbs = computed(() => [
-  { label: "Übersicht", to: localePath(`/project/${projectId}`) },
+  { label: t("settingsNav.overview"), to: localePath(`/project/${projectId}`) },
   current.value
-    ? { label: "Einstellungen", to: localePath(base) }
-    : { label: "Einstellungen" },
+    ? { label: t("settingsNav.title"), to: localePath(base) }
+    : { label: t("settingsNav.title") },
   ...(current.value ? [{ label: current.value.label }] : []),
 ]);
 
@@ -121,12 +125,12 @@ const DOT_CLASS = {
 
 <template>
   <div class="prototype-screen">
-    <AppPrototypePageHeader title="Einstellungen" :crumbs="crumbs" />
+    <AppPrototypePageHeader :title="t('settingsNav.title')" :crumbs="crumbs" />
 
     <section
       class="prototype-content grid grid-cols-1 items-start gap-6 md:grid-cols-[190px_minmax(0,1fr)] md:gap-10"
     >
-      <nav aria-label="Einstellungen" data-settings-nav>
+      <nav :aria-label="t('settingsNav.title')" data-settings-nav>
         <ul class="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible">
           <li v-for="entry in entries" :key="entry.key">
             <NuxtLink

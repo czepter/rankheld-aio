@@ -8,7 +8,6 @@ import {
   keywordTargetText,
   linkedLabel,
   pageTargetText,
-  PARTIAL_NOTE,
   positionAfter,
   rankingStatus,
   searchNotes,
@@ -16,6 +15,7 @@ import {
   type NoteTarget,
   type TimelineNote,
 } from "./notes-timeline";
+import { germanT } from "../test/locale-t";
 
 const target = (extra: Partial<NoteTarget> = {}): NoteTarget => ({
   value: "hochzeitsfotograf jena",
@@ -79,17 +79,19 @@ describe("month grouping", () => {
 
 describe("the position column", () => {
   it("shows the signed change and the average, never before and after", () => {
-    expect(positionAfter(note())).toEqual({
+    expect(positionAfter(note(), germanT)).toEqual({
       value: "+1,3 Plätze",
       tone: "better",
       lines: ["Ø 4,2"],
     });
-    expect(positionAfter(note({ positionDelta: -2 })).tone).toBe("worse");
+    expect(positionAfter(note({ positionDelta: -2 }), germanT).tone).toBe(
+      "worse",
+    );
   });
 
   it("says that nothing is linked", () => {
     const unlinked = note({}, { keywordDetails: [] });
-    expect(positionAfter(unlinked)).toEqual({
+    expect(positionAfter(unlinked, germanT)).toEqual({
       value: "—",
       tone: "neutral",
       lines: ["nichts verknüpft"],
@@ -97,7 +99,7 @@ describe("the position column", () => {
   });
 
   it("says that there is no comparison", () => {
-    expect(positionAfter(note({ positionDelta: null }))).toEqual({
+    expect(positionAfter(note({ positionDelta: null }), germanT)).toEqual({
       value: "—",
       tone: "neutral",
       lines: ["kein Vergleich", "Ø 4,2"],
@@ -106,15 +108,15 @@ describe("the position column", () => {
 
   it("tells a window without data apart from one still running", () => {
     const none = { positionDelta: null, averagePosition: null };
-    expect(positionAfter(note(none)).lines).toEqual(["keine Daten"]);
-    expect(positionAfter(note({ ...none, isPartial: true })).lines).toEqual([
-      "noch keine Daten",
-    ]);
+    expect(positionAfter(note(none), germanT).lines).toEqual(["keine Daten"]);
+    expect(
+      positionAfter(note({ ...none, isPartial: true }), germanT).lines,
+    ).toEqual(["noch keine Daten"]);
   });
 
   it("marks values of a partial window", () => {
-    expect(positionAfter(note({ isPartial: true })).lines).toContain(
-      PARTIAL_NOTE,
+    expect(positionAfter(note({ isPartial: true }), germanT).lines).toContain(
+      "bisher, noch keine 14 Tage",
     );
   });
 });
@@ -123,16 +125,16 @@ describe("the clicks column", () => {
   const open = { after: null, deltaPercent: null };
 
   it("shows the change and both sums of a complete window", () => {
-    expect(clicksAfter(clicks())).toEqual({
+    expect(clicksAfter(clicks(), germanT)).toEqual({
       value: "+3 %",
       tone: "better",
       lines: ["5.610 → 5.778"],
     });
-    expect(clicksAfter(clicks({ deltaPercent: -3 }))).toMatchObject({
+    expect(clicksAfter(clicks({ deltaPercent: -3 }), germanT)).toMatchObject({
       value: "−3 %",
       tone: "worse",
     });
-    expect(clicksAfter(clicks({ deltaPercent: 0 }))).toMatchObject({
+    expect(clicksAfter(clicks({ deltaPercent: 0 }), germanT)).toMatchObject({
       value: "±0 %",
       tone: "neutral",
     });
@@ -140,7 +142,10 @@ describe("the clicks column", () => {
 
   it("gives no percentage without clicks before", () => {
     expect(
-      clicksAfter(clicks({ before: 0, after: 12, deltaPercent: null })),
+      clicksAfter(
+        clicks({ before: 0, after: 12, deltaPercent: null }),
+        germanT,
+      ),
     ).toEqual({
       value: "—",
       tone: "neutral",
@@ -150,7 +155,10 @@ describe("the clicks column", () => {
 
   it("counts the final days of a running window, without a percentage", () => {
     const pending = (afterFinalDays: number) =>
-      clicksAfter(clicks({ ...open, status: "pending", afterFinalDays }));
+      clicksAfter(
+        clicks({ ...open, status: "pending", afterFinalDays }),
+        germanT,
+      );
 
     expect(pending(5)).toEqual({
       value: "—",
@@ -172,10 +180,14 @@ describe("the clicks column", () => {
           deltaPercent: 6,
           afterFinalDays: 5,
         }),
+        germanT,
       ),
     ).toEqual({ value: "+6 %", tone: "better", lines: ["erst 5 Tage Daten"] });
     expect(
-      clicksAfter(clicks({ ...open, status: "partial", afterFinalDays: 3 })),
+      clicksAfter(
+        clicks({ ...open, status: "partial", afterFinalDays: 3 }),
+        germanT,
+      ),
     ).toEqual({ value: "—", tone: "neutral", lines: ["erst 3 Tage Daten"] });
   });
 
@@ -189,6 +201,7 @@ describe("the clicks column", () => {
           beforeDaysWithData: 13,
           afterDaysWithData: 9,
         }),
+        germanT,
       ).lines,
     ).toEqual([
       "Daten unvollständig",
@@ -198,19 +211,21 @@ describe("the clicks column", () => {
 
   it("says why there are no numbers at all", () => {
     const none = { ...open, before: null };
-    expect(clicksAfter(clicks({ ...none, status: "no-data" }))).toMatchObject({
+    expect(
+      clicksAfter(clicks({ ...none, status: "no-data" }), germanT),
+    ).toMatchObject({
       value: "—",
       lines: ["keine Daten"],
     });
     expect(
-      clicksAfter(clicks({ ...none, status: "no-property" })).lines,
+      clicksAfter(clicks({ ...none, status: "no-property" }), germanT).lines,
     ).toEqual(["Search Console nicht verbunden"]);
   });
 });
 
 describe("the drawer's click cards", () => {
   it("shows both sums and the change", () => {
-    expect(clicksCards(clicks())).toMatchObject([
+    expect(clicksCards(clicks(), germanT)).toMatchObject([
       { label: "Davor", value: "5.610", change: null, note: null },
       { label: "Danach", value: "5.778", change: "+3 %", note: null },
     ]);
@@ -225,6 +240,7 @@ describe("the drawer's click cards", () => {
           deltaPercent: null,
           afterFinalDays: 5,
         }),
+        germanT,
       ),
     ).toMatchObject([
       { value: "5.610", note: null },
@@ -234,7 +250,7 @@ describe("the drawer's click cards", () => {
 
   it("says that there is no comparison", () => {
     expect(
-      clicksCards(clicks({ before: 0, deltaPercent: null }))[1],
+      clicksCards(clicks({ before: 0, deltaPercent: null }), germanT)[1],
     ).toMatchObject({ value: "5.778", note: "kein Vergleich" });
   });
 });
@@ -270,30 +286,34 @@ describe("the drawer's click chart", () => {
 
 describe("drawer targets", () => {
   it("writes places with their sign", () => {
-    expect(formatPlaces(1)).toBe("+1,0 Platz");
-    expect(formatPlaces(-0.8)).toBe("−0,8 Plätze");
-    expect(formatPlaces(0)).toBe("±0 Plätze");
+    expect(formatPlaces(1, germanT)).toBe("+1,0 Platz");
+    expect(formatPlaces(-0.8, germanT)).toBe("−0,8 Plätze");
+    expect(formatPlaces(0, germanT)).toBe("±0 Plätze");
   });
 
   it("writes position and change of a keyword", () => {
-    expect(keywordTargetText(target()).text).toBe("Position 4,2 · +1,0 Platz");
-    expect(keywordTargetText(target({ position: null })).text).toBe(
+    expect(keywordTargetText(target(), germanT).text).toBe(
+      "Position 4,2 · +1,0 Platz",
+    );
+    expect(keywordTargetText(target({ position: null }), germanT).text).toBe(
       "keine Daten",
     );
   });
 
   it("shows no click percentage for a partial window", () => {
-    expect(pageTargetText(target(), true).text).toBe("noch keine 14 Tage");
-    expect(pageTargetText(target(), false).text).toBe("+12 % Klicks");
+    expect(pageTargetText(target(), true, germanT).text).toBe(
+      "noch keine 14 Tage",
+    );
+    expect(pageTargetText(target(), false, germanT).text).toBe("+12 % Klicks");
     expect(
-      pageTargetText(target({ clicksDeltaPercent: null }), false).text,
+      pageTargetText(target({ clicksDeltaPercent: null }), false, germanT).text,
     ).toBe("kein Vergleich");
   });
 
   it("gives no ranking status while the window is partial", () => {
-    expect(rankingStatus(note({ isPartial: true }))).toBeNull();
-    expect(rankingStatus(note({}, { keywordDetails: [] }))).toBeNull();
-    expect(rankingStatus(note())).toBe("rankt");
+    expect(rankingStatus(note({ isPartial: true }), germanT)).toBeNull();
+    expect(rankingStatus(note({}, { keywordDetails: [] }), germanT)).toBeNull();
+    expect(rankingStatus(note(), germanT)).toBe("rankt");
   });
 });
 
@@ -301,12 +321,12 @@ describe("search", () => {
   it("matches text, both date forms and the linked targets", () => {
     const notes = [note()];
     for (const needle of ["startseite", "03.11.2026", "2026-11", "jena"]) {
-      expect(searchNotes(notes, needle), needle).toHaveLength(1);
+      expect(searchNotes(notes, needle, germanT), needle).toHaveLength(1);
     }
-    expect(searchNotes(notes, "sitemap")).toHaveLength(0);
+    expect(searchNotes(notes, "sitemap", germanT)).toHaveLength(0);
   });
 
   it("counts the linked targets in German", () => {
-    expect(linkedLabel(note())).toBe("1 Keyword");
+    expect(linkedLabel(note(), germanT)).toBe("1 Keyword");
   });
 });

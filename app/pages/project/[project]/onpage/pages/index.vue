@@ -121,9 +121,7 @@ const activeProblem = computed(() =>
 const problemLabel = computed(() => {
   const problem = activeProblem.value;
   if (!problem) return "";
-  return "labelKey" in problem && problem.labelKey
-    ? t(problem.labelKey)
-    : problem.label;
+  return t(problem.labelKey);
 });
 
 const clearProblem = () => {
@@ -370,7 +368,7 @@ const emptyText = computed(() =>
 
 const resetKey = computed(
   () =>
-    `${search.value}|${activeHttpStatusFilter.value ?? ""}|${activeLifecycleFilter.value ?? ""}|${activeProblem.value?.label ?? ""}|${googleFilter.value}|${onlyProblems.value}`,
+    `${search.value}|${activeHttpStatusFilter.value ?? ""}|${activeLifecycleFilter.value ?? ""}|${activeProblem.value?.labelKey ?? ""}|${googleFilter.value}|${onlyProblems.value}`,
 );
 
 const toggleHttpStatusFilter = (value: HttpStatusBucket) => {

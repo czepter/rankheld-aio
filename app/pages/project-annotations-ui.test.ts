@@ -10,7 +10,7 @@ const page = read("project/[project]/annotations.vue");
 describe("project notes page", () => {
   it("offers adding a note with the shared dialog", () => {
     expect(page).toMatch(
-      /<RhButton @click="createOpen = true">[\s\S]*?Notiz hinzufügen\s*<\/RhButton>/,
+      /<RhButton @click="createOpen = true">[\s\S]*?t\("notesPage\.add"\)[\s\S]*?<\/RhButton>/,
     );
     expect(page).toContain("<AppNoteCreateDialog");
     expect(page).toContain('@created="refreshNotes()"');
@@ -49,7 +49,7 @@ describe("project notes page", () => {
     ]) {
       expect(page).toContain(`sectionState(${request}.status.value`);
     }
-    expect(page).toContain("stateText(timelineState.value)");
+    expect(page).toContain("stateText(timelineState.value, t)");
     expect(page).toContain(
       `:role="timelineState === 'failed' ? 'alert' : undefined"`,
     );
@@ -66,23 +66,23 @@ describe("project notes page", () => {
   });
 
   it("names the stored note type on the rows and in the drawer", () => {
-    expect(page).toContain("noteKindLabel(row.note.kind)");
-    expect(page).toContain("{{ noteKindLabel(drawerNote.kind) }}");
+    expect(page).toContain("noteKindLabel(row.note.kind, t)");
+    expect(page).toContain("noteKindLabel(drawerNote.kind, t)");
   });
 
   it("shows property clicks in the list column and in the drawer", () => {
-    expect(page).toContain("after: clicksAfter(note.clicksWindow),");
-    expect(page).toContain("{{ CLICKS_HEADING }}");
+    expect(page).toContain("after: clicksAfter(note.clicksWindow, t),");
+    expect(page).toContain('{{ t("notesPage.clicksAfter") }}');
     expect(page).not.toContain("CLICKS_EXPLANATION");
-    expect(page).toContain("clicksCards(drawerNote.clicksWindow)");
+    expect(page).toContain("clicksCards(drawerNote.clicksWindow, t)");
     /* The position stays, in the drawer. */
-    expect(page).toContain("{{ positionAfter(drawerNote).value }}");
+    expect(page).toContain("{{ positionAfter(drawerNote, t).value }}");
   });
 
   it("filters the list, not the chart, by type", () => {
-    expect(page).toContain('label="Typ"');
-    expect(page).toContain(
-      "searchNotes(filterNotesByKind(loadedNotes.value, kind.value), search.value)",
+    expect(page).toContain(`:label="t('notesPage.type')"`);
+    expect(page).toMatch(
+      /searchNotes\(\s*filterNotesByKind\(loadedNotes\.value, kind\.value\),\s*search\.value,\s*t,/,
     );
     expect(page).toContain("if (!answer || kind.value === ALL_NOTE_KINDS)");
     expect(page).not.toContain("Typ-Filter gelten nur für diese.");

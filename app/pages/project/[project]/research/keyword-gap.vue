@@ -51,7 +51,7 @@ import type { ResearchSearchSummary } from "~~/shared/types/research-history";
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "Keyword-Lücke",
+  title: "research.gap.title",
 });
 
 type Request = {

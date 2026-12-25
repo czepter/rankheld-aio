@@ -18,6 +18,7 @@ import {
 import * as findingRepo from "#server/repositories/audit-finding.repo";
 import type { AuditRunRow } from "#server/repositories/audit-run.repo";
 import * as scheduleRepo from "#server/repositories/audit-schedule.repo";
+import { appLink } from "~~/shared/utils/oauth-locale";
 import de from "~~/i18n/locales/de";
 import en from "~~/i18n/locales/en";
 
@@ -59,13 +60,13 @@ export async function mailAuditChanges(run: AuditRunRow): Promise<boolean> {
 
 function frame(run: AuditRunRow, context: Context) {
   const locale: EmailLocale = context.ownerLocale ?? "en";
-  const base = (process.env.BETTER_AUTH_URL ?? "http://localhost:9999").replace(
-    /\/+$/,
-    "",
-  );
   return {
     locale,
-    issues: `${base}/project/${encodeURIComponent(context.projectCuid)}/onpage/audit/${encodeURIComponent(run.cuid)}?tab=issues`,
+    issues: appLink(
+      process.env.BETTER_AUTH_URL ?? "http://localhost:9999",
+      `/project/${encodeURIComponent(context.projectCuid)}/onpage/audit/${encodeURIComponent(run.cuid)}?tab=issues`,
+      locale,
+    ),
     runDate: new Intl.DateTimeFormat(locale === "de" ? "de-DE" : "en-GB", {
       dateStyle: "medium",
       timeZone: "Europe/Berlin",

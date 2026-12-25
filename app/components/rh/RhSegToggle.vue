@@ -3,10 +3,13 @@ export type RhView = "chart" | "table";
 
 const model = defineModel<RhView>({ required: true });
 
+/* Without a name from the caller, the view's own in the page's language. */
 withDefaults(defineProps<{ chartLabel?: string; tableLabel?: string }>(), {
-  chartLabel: "Diagramm",
-  tableLabel: "Tabelle",
+  chartLabel: undefined,
+  tableLabel: undefined,
 });
+
+const { t } = useI18n();
 
 const segmentClass = (active: boolean) => [
   "grid h-7 min-w-[30px] cursor-pointer place-items-center rounded-[6px] px-2 transition-colors",
@@ -20,8 +23,8 @@ const segmentClass = (active: boolean) => [
       type="button"
       :class="segmentClass(model === 'chart')"
       :aria-pressed="model === 'chart'"
-      :aria-label="chartLabel"
-      :title="chartLabel"
+      :aria-label="chartLabel ?? t('common.chart')"
+      :title="chartLabel ?? t('common.chart')"
       @click="model = 'chart'"
     >
       <Icon name="lucide:chart-line" class="size-4" aria-hidden="true" />
@@ -30,8 +33,8 @@ const segmentClass = (active: boolean) => [
       type="button"
       :class="segmentClass(model === 'table')"
       :aria-pressed="model === 'table'"
-      :aria-label="tableLabel"
-      :title="tableLabel"
+      :aria-label="tableLabel ?? t('common.table')"
+      :title="tableLabel ?? t('common.table')"
       @click="model = 'table'"
     >
       <Icon name="lucide:table" class="size-4" aria-hidden="true" />

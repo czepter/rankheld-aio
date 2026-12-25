@@ -7,7 +7,7 @@ import { nameField } from "~/utils/auth-schemas";
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "Profile settings",
+  title: "account.profile.pageTitle",
 });
 
 z.config({ jitless: true });

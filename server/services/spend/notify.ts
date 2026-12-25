@@ -11,6 +11,7 @@ import {
   reserveNotification,
 } from "#server/services/notifications/dedupe";
 
+import { appLink } from "~~/shared/utils/oauth-locale";
 import {
   loadCommitted,
   loadSpendSettings,
@@ -195,22 +196,22 @@ async function sendToAdmins(
     candidate.projectId === null
       ? null
       : (await projectRepo.listIdentityByIds([candidate.projectId]))[0];
-  const base = (process.env.BETTER_AUTH_URL ?? "http://localhost:9999").replace(
-    /\/+$/,
-    "",
-  );
-  const props: SpendLimitProps = {
+  const baseUrl = process.env.BETTER_AUTH_URL ?? "http://localhost:9999";
+  const facts: Omit<SpendLimitProps, "link"> = {
     scope: candidate.scope,
     threshold,
     projectName: identity?.name ?? null,
     limitUsd: candidate.limitUsd,
     usedUsd: candidate.usedUsd,
     period: candidate.period,
-    link: `${base}/admin/settings`,
   };
   let delivered = false;
   for (const admin of admins) {
     const locale: EmailLocale = admin.locale ?? "en";
+    const props = {
+      ...facts,
+      link: appLink(baseUrl, "/admin/settings", locale),
+    };
     try {
       await sendEmail({
         template: "SpendLimit",

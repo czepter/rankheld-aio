@@ -19,6 +19,11 @@ describe("auth middleware, signed out", () => {
       "/en/project/proj_1/serp-tracking?startDate=2026-12-14&endDate=2026-12-20&compare=previous",
     ],
     ["/en", "/en/project/proj_1/recommendations"],
+    // RANKH-151: where the links of the other English mails lead.
+    ["/en", "/en/invite/abc_DEF-123"],
+    ["/en", "/en/admin/settings"],
+    ["/en", "/en/project/proj_1/settings/search-console"],
+    ["/en", "/en/project/proj_1/settings/search-console?source=bing"],
   ])("keeps the path and query (prefix %j)", async (prefix, fullPath) => {
     vi.stubGlobal("defineNuxtRouteMiddleware", (handler: unknown) => handler);
     vi.stubGlobal("isVisualPrototypeMode", () => false);

@@ -99,6 +99,7 @@ export async function createInvitation(
   return issueInvitation({
     now,
     baseUrl: deps.baseUrl,
+    locale,
     countCreatedSince: (since) =>
       invitationRepo.countCreatedSince(project.id, since),
     store: (values) =>

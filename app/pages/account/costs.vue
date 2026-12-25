@@ -9,7 +9,7 @@ import { formatUtcDay } from "~~/shared/utils/money";
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "Cost settings",
+  title: "account.costs.pageTitle",
 });
 
 const { t, locale } = useI18n();

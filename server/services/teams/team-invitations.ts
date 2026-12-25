@@ -61,6 +61,7 @@ export async function createTeamInvitation(
   return issueInvitation({
     now,
     baseUrl: deps.baseUrl,
+    locale,
     countCreatedSince: (since) =>
       invitationRepo.countCreatedSince(team.id, since),
     store: async (values) => {

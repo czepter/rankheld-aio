@@ -209,7 +209,7 @@ const charts = computed(() => {
     </div>
 
     <RhCard v-if="state !== 'ready'">
-      <p class="text-sm text-fg-2">{{ stateText(state) }}</p>
+      <p class="text-sm text-fg-2">{{ stateText(state, t) }}</p>
     </RhCard>
 
     <RhCard v-else-if="!run">
