@@ -123,13 +123,19 @@ const toRow = (k: KeywordWeek): SummaryKeywordRow => ({
   searchVolume: k.searchVolume,
 });
 
-/** A top-rankings row: carries the standing forward when the week has no measurement. */
-const toStandingRow = (k: KeywordWeek): SummaryKeywordRow => ({
-  ...toRow(k),
-  position: standing(k),
-  /* The top rankings keep their plain change. */
-  movement: null,
-});
+/**
+ * A top-rankings row: carries the standing forward when the week has no
+ * measurement. It keeps its plain change; only a keyword that entered or left
+ * the list keeps its movement, so it can say "30+ → 4" (RANKH-149).
+ */
+const toStandingRow = (k: KeywordWeek): SummaryKeywordRow => {
+  const row = toRow(k);
+  return {
+    ...row,
+    position: standing(k),
+    movement: row.movement?.kind === "moved" ? null : row.movement,
+  };
+};
 
 /**
  * Best current position first, unranked last — the same order the SERP
