@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { rankingsLink } from "#server/services/notifications/ranking-summary";
+import {
+  rankingsLink,
+  weeklyReportSettingsLink,
+} from "#server/services/notifications/ranking-summary";
 import { normalizeProjectPerformanceFilters } from "~/utils/project-performance-filters";
 
 // RANKH-148: "Alle Rankings ansehen" opens the SERP overview with the reported
@@ -43,5 +46,20 @@ describe("rankingsLink", () => {
         TODAY,
       ),
     ).toMatchObject({ ...WEEK, compare: "previous" });
+  });
+});
+
+describe("weeklyReportSettingsLink", () => {
+  it("opens the card on the project settings, in the mail's language", () => {
+    expect(
+      weeklyReportSettingsLink("https://aio.example.com/", "proj_1", "de"),
+    ).toBe(
+      "https://aio.example.com/project/proj_1/settings/project?section=weekly-report",
+    );
+    expect(
+      weeklyReportSettingsLink("https://aio.example.com", "proj_1", "en"),
+    ).toBe(
+      "https://aio.example.com/en/project/proj_1/settings/project?section=weekly-report",
+    );
   });
 });

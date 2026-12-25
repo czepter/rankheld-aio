@@ -132,6 +132,7 @@ async function sendSummary(seeded: Awaited<ReturnType<typeof seed>>) {
       rootUrl: `https://${OWN}/`,
       ownerEmail: owner.email,
       mailsEnabled: true,
+      weeklyReportEnabled: true,
       ownerName: owner.name,
       ownerLocale: "de",
     },

@@ -138,6 +138,7 @@ describeIntegration("ranking alert freshness", () => {
         rootUrl: `https://${DOMAIN}/`,
         ownerEmail: `${owner.id}@example.com`,
         mailsEnabled: true,
+        weeklyReportEnabled: true,
         ownerName: "Owner",
         ownerLocale: "de" as const,
       };
@@ -200,6 +201,7 @@ describeIntegration("ranking alert freshness", () => {
           rootUrl: `https://${DOMAIN}/`,
           ownerEmail: `${owner.id}@example.com`,
           mailsEnabled: true,
+          weeklyReportEnabled: true,
           ownerName: "Owner",
           ownerLocale: "de",
         },
@@ -268,6 +270,7 @@ describeIntegration("ranking alert freshness", () => {
           rootUrl: `https://${DOMAIN}/`,
           ownerEmail: `${owner.id}@example.com`,
           mailsEnabled: true,
+          weeklyReportEnabled: true,
           ownerName: "Owner",
           ownerLocale: "de",
         },

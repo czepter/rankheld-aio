@@ -143,6 +143,8 @@ export type RankingSummaryProps = {
   periodStart: string;
   periodEnd: string;
   link: string;
+  /** Where the owner switches this report off. */
+  reportSettingsLink: string;
   serp: SummarySerp;
   /** null when the project has no Search Console data at all. */
   gsc: SummaryGsc | null;
@@ -617,6 +619,9 @@ ${button(t.cta, props.link)}${
 ${button(t.firstCta, props.firstThisWeek.link)}`
         : ""
     }
-${footNote(fmt(t.footer, { projectName: props.projectName }))}`,
+${footNote(fmt(t.footer, { projectName: props.projectName }), {
+  label: t.turnOff,
+  href: props.reportSettingsLink,
+})}`,
   });
 }

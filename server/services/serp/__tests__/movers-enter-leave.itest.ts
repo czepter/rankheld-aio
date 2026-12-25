@@ -209,6 +209,7 @@ describeIntegration(
             periodStart: AFTER,
             periodEnd: AFTER,
             link: "https://app.example/p",
+            reportSettingsLink: "https://app.example/p/settings",
             serp: serpBlock,
             gsc: null,
           });

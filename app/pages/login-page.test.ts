@@ -23,7 +23,10 @@ async function open({
   imprint = "",
   privacy = "",
   error = null as null | { code: string; status: number; message: string },
+  query = {} as Record<string, string>,
+  signedIn = false,
 } = {}) {
+  const router = { push: vi.fn(), replace: vi.fn() };
   const toast = { error: vi.fn() };
   const legal = await loadSfc("app/components/app/LegalLinks.vue", {
     globals: {
@@ -45,10 +48,10 @@ async function open({
       definePageMeta: () => {},
       useAuth: () => ({
         signIn: { email: async () => ({ error }) },
-        isAuthenticated: vue.ref(false),
+        isAuthenticated: vue.ref(signedIn),
       }),
-      useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-      useRoute: () => ({ query: {} }),
+      useRouter: () => router,
+      useRoute: () => ({ query }),
       useLocalePath: () => (to: string) => to,
       useNuxtApp: () => ({ $toast: toast }),
       useI18n: () => ({ t: germanT }),
@@ -89,6 +92,7 @@ async function open({
   await settle();
   const all = (tag: string) => findAll(root, (node) => node.tag === tag);
   return {
+    router,
     toast,
     external: () =>
       all("a")
@@ -112,6 +116,23 @@ describe("/login", () => {
       "https://example.com/privacy",
     ]);
     expect((await open()).external()).toEqual([]);
+  });
+
+  it("goes on to the page it was sent from, with its query", async () => {
+    /* The weekly report's link, as the auth middleware passes it on. */
+    for (const target of [
+      "/project/proj_1/settings/project?section=weekly-report",
+      "/en/project/proj_1/settings/project?section=weekly-report",
+    ]) {
+      const page = await open({ query: { redirect: target } });
+      await page.submit();
+      expect(page.router.push).toHaveBeenCalledWith(target);
+      const signedIn = await open({
+        query: { redirect: target },
+        signedIn: true,
+      });
+      expect(signedIn.router.replace).toHaveBeenCalledWith(target);
+    }
   });
 
   it("says wrong credentials in the reader's language", async () => {

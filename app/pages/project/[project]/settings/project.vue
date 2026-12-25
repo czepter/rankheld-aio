@@ -35,6 +35,12 @@ const confirmationTarget = computed(() =>
   ),
 );
 
+const property = computed(
+  () =>
+    project.value?.name ||
+    (project.value?.domain ? displayDomain(project.value.domain) : projectId),
+);
+
 const canDeleteProject = computed(
   () =>
     matchesDeleteConfirmation(
@@ -139,6 +145,8 @@ const deletedData = [
         </AppCapabilityGate>
       </div>
     </RhCard>
+
+    <AppWeeklyReportCard :project-id="projectId" :property="property" />
 
     <div
       v-if="deleteDialogOpen"

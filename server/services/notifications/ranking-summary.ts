@@ -321,7 +321,10 @@ export async function loadWeekHeadline(
 
 export type RankingSummaryRunResult =
   | { status: "sent" }
-  | { status: "skipped"; reason: "no_keywords" | "deduped" | "mails_off" }
+  | {
+      status: "skipped";
+      reason: "no_keywords" | "deduped" | "mails_off" | "weekly_report_off";
+    }
   | { status: "failed"; reason: "send_failed" };
 
 export type RunRankingSummaryDeps = {
@@ -388,12 +391,31 @@ export function rankingsLink(
   return `${baseUrl.replace(/\/+$/, "")}/project/${encodeURIComponent(projectCuid)}/serp-tracking?${query}`;
 }
 
+/**
+ * The card on the project settings that switches this report off. A query
+ * parameter rather than a hash: the login redirect runs on the server, which
+ * never sees a hash.
+ */
+export function weeklyReportSettingsLink(
+  baseUrl: string,
+  projectCuid: string,
+  locale: EmailLocale,
+) {
+  const prefix = locale === "en" ? "/en" : "";
+  return `${baseUrl.replace(/\/+$/, "")}${prefix}/project/${encodeURIComponent(projectCuid)}/settings/project?section=weekly-report`;
+}
+
 export async function runRankingSummaryForProject(
   context: projectRepo.ProjectNotificationContextRow,
   deps: RunRankingSummaryDeps = {},
 ): Promise<RankingSummaryRunResult> {
   if (!(await projectMailsAllowed(context))) {
     return { status: "skipped", reason: "mails_off" };
+  }
+  // Before anything is reserved: switched on again in the same week, the
+  // report still goes out.
+  if (!context.weeklyReportEnabled) {
+    return { status: "skipped", reason: "weekly_report_off" };
   }
   const reserve = deps.reserve ?? reserveNotification;
   const release = deps.release ?? releaseNotification;
@@ -452,6 +474,11 @@ export async function runRankingSummaryForProject(
     serp,
     gsc,
     firstThisWeek,
+    reportSettingsLink: weeklyReportSettingsLink(
+      baseUrl,
+      context.projectCuid,
+      locale,
+    ),
   };
 
   try {

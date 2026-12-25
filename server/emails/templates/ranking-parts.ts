@@ -287,10 +287,16 @@ export function button(label: string, href: string): string {
   return primaryButton(esc(label), href, 28);
 }
 
-export function footNote(text: string): string {
+export function footNote(
+  text: string,
+  link?: { label: string; href: string },
+): string {
+  const extra = link
+    ? `<br /><a href="${esc(link.href)}" style="color:${COLORS.body};text-decoration:underline">${esc(link.label)}</a>`
+    : "";
   return `
         <mj-divider border-width="1px" border-color="${COLORS.hair}" padding-top="28px" padding-bottom="16px" />
         <mj-text font-size="12px" line-height="1.55" color="${COLORS.body}">
-          ${esc(text)}
+          ${esc(text)}${extra}
         </mj-text>`;
 }

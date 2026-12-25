@@ -82,9 +82,16 @@ export async function transferOwnership(input: {
       return { transferred: false, reason: "member_gone" };
     }
 
+    /* The weekly report setting belongs to the owner, so a new owner starts
+       with the report on. */
     await tx
       .update(projects)
-      .set({ userId: toUserId, teamId: null, mailsEnabled: true })
+      .set({
+        userId: toUserId,
+        teamId: null,
+        mailsEnabled: true,
+        weeklyReportEnabled: true,
+      })
       .where(eq(projects.id, projectId));
     await tx.insert(projectMembers).values({
       projectId,
