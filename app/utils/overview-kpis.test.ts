@@ -119,7 +119,7 @@ describe("sparklines and meters of the overview cards", () => {
       { ...serpDay("2026-11-23", 12, 300), top1: null, pagesTop10: null },
       serpDay("2026-11-24", 13, 300),
     ];
-    const kpis = serpTrackingKpis(trend);
+    const kpis = serpTrackingKpis(germanT, trend);
     expect(kpis.find((kpi) => kpi.key === "top1")?.spark).toEqual([
       11,
       null,
@@ -148,7 +148,11 @@ describe("serpTrackingKpis", () => {
 
   it("derives value and week-over-week change per count", () => {
     expect(
-      serpTrackingKpis(trend).map((kpi) => [kpi.value, kpi.change, kpi.tone]),
+      serpTrackingKpis(germanT, trend).map((kpi) => [
+        kpi.value,
+        kpi.change,
+        kpi.tone,
+      ]),
     ).toEqual([
       ["14", "+3", "better"],
       ["15", "+3", "better"],
@@ -267,13 +271,19 @@ describe("onpageKpis", () => {
 describe("comparedPeriods", () => {
   it("names the period and the equal one before it", () => {
     expect(
-      comparedPeriods({ startDate: "2026-11-11", endDate: "2026-12-08" }),
+      comparedPeriods(germanT, {
+        startDate: "2026-11-11",
+        endDate: "2026-12-08",
+      }),
     ).toBe("11.11.–08.12. gegenüber 14.10.–10.11.");
   });
 
   it("adds the years across a year boundary", () => {
     expect(
-      comparedPeriods({ startDate: "2026-12-29", endDate: "2027-01-04" }),
+      comparedPeriods(germanT, {
+        startDate: "2026-12-29",
+        endDate: "2027-01-04",
+      }),
     ).toBe("29.12.2026–04.01.2027 gegenüber 22.12.–28.12.");
   });
 });
@@ -285,24 +295,24 @@ describe("serpCardState", () => {
   ];
 
   it("shows the numbers with their basis once they are there", () => {
-    expect(serpCardState("success", trend)).toMatchObject({
+    expect(serpCardState(germanT, "success", trend)).toMatchObject({
       subtitle: "312 Keywords, Stand 29.11. gegenüber 22.11.",
       notice: null,
       offerKeywords: false,
     });
-    expect(serpCardState("success", trend).kpis).toHaveLength(4);
+    expect(serpCardState(germanT, "success", trend).kpis).toHaveLength(4);
   });
 
   it("writes one keyword in the singular", () => {
     expect(
-      serpCardState("success", [serpDay("2026-11-29", 1, 1)]).subtitle,
+      serpCardState(germanT, "success", [serpDay("2026-11-29", 1, 1)]).subtitle,
     ).toBe("1 Keyword, Stand 29.11.");
   });
 
   it("reports a failed request as a failure, not as no measurements", () => {
-    expect(serpCardState("error", [])).toMatchObject({
+    expect(serpCardState(germanT, "error", [])).toMatchObject({
       kpis: [],
-      notice: OVERVIEW_LOAD_ERROR,
+      notice: germanT(OVERVIEW_LOAD_ERROR),
       offerKeywords: false,
     });
   });
@@ -310,7 +320,7 @@ describe("serpCardState", () => {
   it.each(["idle", "pending"] as const)(
     "claims nothing while the request is %s",
     (status) => {
-      expect(serpCardState(status, [])).toMatchObject({
+      expect(serpCardState(germanT, status, [])).toMatchObject({
         kpis: [],
         notice: "Lädt …",
         offerKeywords: false,
@@ -319,7 +329,7 @@ describe("serpCardState", () => {
   );
 
   it("says there is nothing only after an empty answer", () => {
-    expect(serpCardState("success", [])).toMatchObject({
+    expect(serpCardState(germanT, "success", [])).toMatchObject({
       notice: "Keine vergleichbaren Messungen.",
       offerKeywords: true,
     });
@@ -333,7 +343,7 @@ describe("onpageCardState", () => {
     expect(onpageCardState(germanT, nothing, true)).toEqual({
       subtitle: undefined,
       kpis: [],
-      notice: OVERVIEW_LOAD_ERROR,
+      notice: germanT(OVERVIEW_LOAD_ERROR),
     });
   });
 

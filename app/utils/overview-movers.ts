@@ -13,10 +13,11 @@ export const OVERVIEW_MOVERS_PER_LIST = 5;
 
 const SOURCE_ORDER: readonly MoverSource[] = ["gsc", "serp", "onpage"];
 
+/* i18n keys of the source names. */
 const SOURCE_LABEL: Record<MoverSource, string> = {
-  gsc: "Search Console",
-  serp: "SERP Tracking",
-  onpage: "OnPage",
+  gsc: "overview.movers.searchConsole",
+  serp: "nav.groups.serpTracking",
+  onpage: "nav.groups.onpage",
 };
 
 /* A lower LCP is better; for positions the delta is already signed so that
@@ -91,13 +92,18 @@ function movementText(row: MoverRow, t: Translate) {
 
   if (before === null || after === null) return null;
 
-  if (source === "serp") {
-    return `Position ${number(before, 0)} → ${number(after, 0)}`;
+  if (source === "onpage") {
+    return t("overview.movers.lcp", {
+      from: number(before, 1),
+      to: number(after, 1),
+    });
   }
 
-  return source === "gsc"
-    ? `Position ${number(before, 1)} → ${number(after, 1)}`
-    : `LCP ${number(before, 1)} s → ${number(after, 1)} s`;
+  const digits = source === "serp" ? 0 : 1;
+  return t("serp.overview.movers.position", {
+    from: number(before, digits),
+    to: number(after, digits),
+  });
 }
 
 function deltaText(row: MoverRow, t: Translate) {
@@ -110,10 +116,14 @@ function deltaText(row: MoverRow, t: Translate) {
   const size = Math.abs(delta);
 
   if (row.source === "serp") {
-    return `${sign}${number(size, 0)} ${size === 1 ? "Platz" : "Plätze"}`;
+    return t(
+      "overview.movers.places",
+      { sign, n: number(size, 0) },
+      size === 1 ? 1 : 2,
+    );
   }
   return row.source === "gsc"
-    ? `${sign}${number(size, 1)} Positionen`
+    ? t("overview.movers.positions", { sign, n: number(size, 1) })
     : `${sign}${number(size, 1)} s`;
 }
 
@@ -129,8 +139,9 @@ export type OverviewMover = {
 };
 
 /**
- * One row of the dashboard's winners or losers. `t` writes the SERP rows as
- * the SERP overview does; the dashboard's other texts are still German.
+ * One row of the dashboard's winners or losers, in the language of `t`. The
+ * SERP rows are written as the SERP overview writes them. Numbers keep the
+ * German format (RANKH-146).
  */
 export function presentMover(
   row: MoverRow,
@@ -146,7 +157,7 @@ export function presentMover(
       ? displayProjectRelativeUrl(row.label, projectDomain)
       : row.label,
     mono: isUrl,
-    secondary: [SOURCE_LABEL[row.source], movementText(row, t)]
+    secondary: [t(SOURCE_LABEL[row.source], {}), movementText(row, t)]
       .filter(Boolean)
       .join(" · "),
     value: deltaText(row, t),

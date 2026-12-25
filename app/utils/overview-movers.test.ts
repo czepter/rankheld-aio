@@ -12,9 +12,10 @@ import {
   scenarioMovement,
 } from "~~/shared/utils/__fixtures__/rank-movement-scenario";
 
+/* A plain lookup, plus the singular/plural pick of "a | b" by the count. */
 const translator =
   (messages: unknown): Translate =>
-  (key, named = {}) => {
+  (key, named = {}, plural) => {
     const message = key
       .split(".")
       .reduce<unknown>(
@@ -22,7 +23,12 @@ const translator =
         messages,
       );
     if (typeof message !== "string") throw new Error(`no text for ${key}`);
-    return message.replace(/\{(\w+)\}/g, (_, name: string) =>
+    const forms = message.split(" | ");
+    const chosen =
+      plural === undefined || forms.length === 1
+        ? message
+        : forms[plural === 1 ? 0 : 1]!;
+    return chosen.replace(/\{(\w+)\}/g, (_, name: string) =>
       String(named[name]),
     );
   };

@@ -9,9 +9,16 @@ const NOTE_KIND_LABELS: Record<string, string> = {
   experiment: "Experiment",
 };
 
-/** A stored value without a label is shown as it is. */
-export const noteKindLabel = (kind: string) =>
-  Object.hasOwn(NOTE_KIND_LABELS, kind) ? NOTE_KIND_LABELS[kind]! : kind;
+/**
+ * A stored value without a label is shown as it is. With `t` the label comes
+ * from `noteKind.*` in the page's language; without it, it is German.
+ */
+export const noteKindLabel = (kind: string, t?: (key: string) => string) =>
+  Object.hasOwn(NOTE_KIND_LABELS, kind)
+    ? t
+      ? t(`noteKind.${kind}`)
+      : NOTE_KIND_LABELS[kind]!
+    : kind;
 
 /** The filter's "Alle". No stored type is expected to look like this. */
 export const ALL_NOTE_KINDS = "__all";

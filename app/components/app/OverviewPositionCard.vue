@@ -16,6 +16,7 @@ const props = defineProps<{
 }>();
 
 const view = ref<RhView>("chart");
+const { t } = useI18n();
 
 const data = computed(() => positionSeries(props.board));
 const rows = computed(() => positionRows(data.value.series));
@@ -27,11 +28,16 @@ const subtitle = computed(() => {
   const days = formatDayRange(props.window.startDate, props.window.endDate);
   if (!props.board || data.value.series.length === 0) return days;
   return data.value.competitor
-    ? `${days}, gegen ${data.value.competitor}`
+    ? t("overview.position.against", {
+        range: days,
+        name: data.value.competitor,
+      })
     : days;
 });
 
-const ownName = computed(() => data.value.series[0]?.name ?? "Eigene Domain");
+const ownName = computed(
+  () => data.value.series[0]?.name ?? t("overview.position.ownDomain"),
+);
 
 const position = (value: number | null) =>
   value === null
@@ -40,23 +46,33 @@ const position = (value: number | null) =>
 </script>
 
 <template>
-  <RhCard title="Ø Position" :subtitle="subtitle" class="min-w-0">
+  <RhCard
+    :title="t('searchConsole.kpi.position')"
+    :subtitle="subtitle"
+    class="min-w-0"
+  >
     <template #actions>
       <NuxtLink :to="competitorsPath" class="rh-link text-[14.5px]">
-        Wettbewerber öffnen
+        {{ t("serp.overview.visibility.link") }}
       </NuxtLink>
-      <RhSegToggle v-model="view" />
+      <RhSegToggle
+        v-model="view"
+        :chart-label="t('searchConsole.chartView')"
+        :table-label="t('searchConsole.tableView')"
+      />
     </template>
 
     <p v-if="!board" class="mt-[22px] text-sm text-fg-2">
-      Konnte nicht geladen werden.
+      {{ t("searchConsole.loadFailed") }}
     </p>
     <p v-else-if="data.series.length === 0" class="mt-[22px] text-sm text-fg-2">
-      Keine getrackten Keywords.
-      <NuxtLink :to="keywordsPath" class="rh-link">Keywords öffnen</NuxtLink>
+      {{ t("overview.position.noKeywords") }}
+      <NuxtLink :to="keywordsPath" class="rh-link">
+        {{ t("serp.overview.movers.link") }}
+      </NuxtLink>
     </p>
     <p v-else-if="!hasValues" class="mt-[22px] text-sm text-fg-2">
-      Keine Daten.
+      {{ t("searchConsole.noData") }}
     </p>
     <RhLineChart
       v-else-if="view === 'chart'"
@@ -66,19 +82,29 @@ const position = (value: number | null) =>
       :series="data.series"
       :marks="marks"
       inverted
-      :summary="`Durchschnittliche Position vom ${formatShortDay(window.startDate)} bis ${formatShortDay(window.endDate)}: ${data.series.map((line) => line.name).join(' und ')}`"
+      :summary="
+        t('overview.position.summary', {
+          from: formatShortDay(window.startDate),
+          to: formatShortDay(window.endDate),
+          names: data.series
+            .map((line) => line.name)
+            .join(t('overview.position.and')),
+        })
+      "
     />
     <div
       v-else
       class="mt-3.5 max-h-[236px] overflow-y-auto"
       role="region"
-      aria-label="Ø Position als Tabelle"
+      :aria-label="
+        t('searchConsole.asTable', { title: t('searchConsole.kpi.position') })
+      "
       tabindex="0"
     >
       <table class="rh-table">
         <thead>
           <tr>
-            <th>Datum</th>
+            <th>{{ t("overview.position.date") }}</th>
             <th class="text-right">{{ ownName }}</th>
             <th v-if="data.competitor" class="text-right">
               {{ data.competitor }}
