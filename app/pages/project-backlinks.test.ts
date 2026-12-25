@@ -286,6 +286,8 @@ async function setup(
     }),
     useLocalePath: () => (path: string) => path,
     useAuth: () => ({ isAdmin: sfc.ref(options.admin ?? true) }),
+    /* Only an admin's limit button reads it; the binding limit is unknown. */
+    useProjectSpend: () => ({ data: sfc.ref(null) }),
     useHead: () => {},
     definePageMeta: () => {},
     useMoney,

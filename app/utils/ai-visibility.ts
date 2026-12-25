@@ -360,3 +360,9 @@ export function formatLongDay(day: string, locale: string): string {
     timeZone: "UTC",
   }).format(new Date(`${day.slice(0, 10)}T00:00:00Z`));
 }
+
+/**
+ * The one limit note of an AI visibility view; the grey paid buttons point to
+ * it with `aria-describedby`. A page shows at most one.
+ */
+export const AI_VISIBILITY_LIMIT_NOTE_ID = "ai-visibility-limit-note";

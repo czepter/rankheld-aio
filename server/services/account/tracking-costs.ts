@@ -12,10 +12,12 @@ import {
   getAccountStanding,
   type AccountStanding,
 } from "#server/services/spend/account-spend";
-import { loadSpendSettings } from "#server/services/spend/limits";
 import {
-  accountFreeState,
-  capStopsEmptyMonth,
+  loadSpendSettings,
+  type SpendSettings,
+} from "#server/services/spend/limits";
+import {
+  accountCapReason,
   getProjectMonthSummaries,
 } from "#server/services/spend/project-spend";
 import type {
@@ -34,9 +36,8 @@ function shownAccountSpend(
   visible: boolean,
   now: Date,
   depth: number,
-  tooSmall: boolean,
+  settings: SpendSettings,
 ): AccountSpendState {
-  const free = accountFreeState(standing, now, depth);
   // The cap is the owner's own, so it and the spend against it always show.
   // Planned and free would give away the prices, so they follow the setting.
   return {
@@ -44,9 +45,7 @@ function shownAccountSpend(
     spentUsd: standing.spentUsd,
     plannedUsd: visible ? standing.remainingPlannedUsd : null,
     freeUsd: visible ? standing.freeUsd : null,
-    freeUsedUp: free.usedUp,
-    resumesOn: free.resumesOn,
-    tooSmall,
+    reason: accountCapReason(standing, now, depth, settings),
   };
 }
 
@@ -105,13 +104,7 @@ export async function getAccountCostOverview(
     total: visible ? total : null,
     quota,
     accountSpend: standing
-      ? shownAccountSpend(
-          standing,
-          visible,
-          now,
-          depth,
-          capStopsEmptyMonth(standing.limitUsd, depth, spendSettings),
-        )
+      ? shownAccountSpend(standing, visible, now, depth, spendSettings)
       : null,
     keywords: computed.reduce((sum, item) => sum + item.forecast.keywords, 0),
     overBudget: visible && budgetUsd !== null && total.typicalUsd > budgetUsd,

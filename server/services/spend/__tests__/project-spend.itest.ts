@@ -744,6 +744,78 @@ describeIntegration("an account cap too small for any task", () => {
   });
 });
 
+/* RANKH-133 (15): "Ausgabenlimit ändern" opens where the binding limit is
+   changed. Only an admin's answer says which limit that is and whose account
+   it is; the owner's and a member's answers do not carry the key at all. */
+describeIntegration("the binding limit, for admins only", () => {
+  async function arrange() {
+    await admin();
+    const owner = await makeUser();
+    const project = await makeProject({ userId: owner.id });
+    const member = await makeUser();
+    for (const userId of [member.id, ADMIN]) {
+      await makeProjectMember({
+        projectId: project.id,
+        userId,
+        role: "editor",
+      });
+    }
+    return { owner, project, member };
+  }
+
+  it("names the owner's account cap to an admin, to nobody else", async () => {
+    await withCleanDb(async () => {
+      const { owner, project, member } = await arrange();
+      await setAccountSpendLimit(ADMIN, owner.id, 1);
+      await db.insert(accountSpendDaily).values({
+        day: "2026-12-02",
+        userId: owner.id,
+        chargedUsd: 1,
+      });
+
+      const seen = (userId: string) =>
+        getProjectSpend(userId, project.cuid, NOW);
+      expect((await seen(ADMIN)).adminLimit).toEqual({
+        binding: "account",
+        ownerId: owner.id,
+      });
+      for (const reader of [owner.id, member.id]) {
+        const view = await seen(reader);
+        expect(view).toMatchObject({ scope: "account_month" });
+        expect("adminLimit" in view).toBe(false);
+        expect(JSON.stringify(view)).not.toContain(owner.id);
+      }
+    });
+  });
+
+  it("names the project's limit when that one binds", async () => {
+    await withCleanDb(async () => {
+      const { owner, project, member } = await arrange();
+      await setProjectSpendLimit(ADMIN, project.cuid, 0);
+
+      expect(
+        (await getProjectSpend(ADMIN, project.cuid, NOW)).adminLimit,
+      ).toEqual({ binding: "project", ownerId: owner.id });
+      for (const reader of [owner.id, member.id]) {
+        expect(
+          "adminLimit" in (await getProjectSpend(reader, project.cuid, NOW)),
+        ).toBe(false);
+      }
+    });
+  });
+
+  it("decides by the role in the database: a demoted admin gets no key", async () => {
+    await withCleanDb(async () => {
+      const { project } = await arrange();
+      await db.update(user).set({ role: "user" }).where(eq(user.id, ADMIN));
+
+      expect(
+        "adminLimit" in (await getProjectSpend(ADMIN, project.cuid, NOW)),
+      ).toBe(false);
+    });
+  });
+});
+
 describeIntegration("spend-limited days of a keyword", () => {
   it("lists the withheld days without the rank of that day", async () => {
     await withCleanDb(async () => {

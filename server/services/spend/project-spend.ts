@@ -3,13 +3,16 @@ import * as spendReservationRepo from "#server/repositories/spend-reservation.re
 import * as spendSkipRepo from "#server/repositories/spend-skip.repo";
 import type { SpendSkipRow } from "#server/repositories/spend-skip.repo";
 import { asSystem } from "#server/services/context";
+import { isActiveAdminUser } from "#server/services/mcp/admin-access";
 import { requireProjectAccess } from "#server/services/projects/access";
 import { roundLedgerUsd } from "~~/shared/utils/cost-estimate";
 import type {
+  AdminLimitTarget,
   ProjectFeatureSpend,
   ProjectSpend,
   ProjectSpendState,
 } from "~~/shared/types/spend";
+import type { AccountCapReason } from "~~/shared/utils/account-tracking";
 
 import type { SpendScope } from "./errors";
 import { VOLUME_TASK_USD } from "~~/shared/utils/serp-cost-prices";
@@ -136,6 +139,43 @@ export function accountCapTooSmall(
     capStopsEmptyMonth(account.limitUsd, depth, settings) &&
     (!spentCounts || account.spentUsd <= EPSILON)
   );
+}
+
+/**
+ * Why the owner's cap stops new orders, decided once for the account's cost
+ * page: its header and the notice under the table both read this, so they
+ * cannot name two reasons or two dates. Null while the cap leaves room.
+ *
+ * - `tooSmall`: the cap is below the cheapest task and nothing was spent.
+ * - `usedUp`: what was spent reached the cap (the guard skips the next
+ *   scheduled task). It ends with the month, unless the cap is too small for
+ *   any task: then `resumesOn` is null and only a higher cap helps.
+ * - `planned`: the planned rankings fill the rest; they go on, new orders
+ *   wait. Pausing keywords frees budget here.
+ */
+export function accountCapReason(
+  standing: AccountStanding,
+  now: Date,
+  /** The account's SERP depth. */
+  depth: number,
+  settings: SpendSettings,
+): AccountCapReason | null {
+  const reached = !fits(
+    standing.spentUsd,
+    smallestTaskUsd(depth),
+    standing.limitUsd,
+    "scheduled",
+    settings.adhocCeilingPercent,
+  );
+  if (reached) {
+    const tooSmall = capStopsEmptyMonth(standing.limitUsd, depth, settings);
+    return {
+      kind: tooSmall && standing.spentUsd <= EPSILON ? "tooSmall" : "usedUp",
+      resumesOn: tooSmall ? null : nextMonthStart(now),
+    };
+  }
+  const free = accountFreeState(standing, now, depth);
+  return free.usedUp ? { kind: "planned", resumesOn: free.resumesOn } : null;
 }
 
 /**
@@ -328,6 +368,14 @@ export async function getProjectSpend(
 
   const showAmounts = settings.ownersSeeAmounts;
   const room = freeInLimits(limit, spent, account);
+  // Decided from the signed-in user's role in the database, never from the
+  // request: only an admin learns which limit binds and whose account it is.
+  const adminLimit: AdminLimitTarget | null = (await isActiveAdminUser(userId))
+    ? {
+        binding: bindingLimit(reached.scope, !!free?.usedUp, state),
+        ownerId: project.userId,
+      }
+    : null;
   // The cap is the owner's own: a member learns neither that it binds nor what
   // it leaves. They read the project's limit as the one that applies, without
   // a free amount, since the true one would give the cap away.
@@ -362,7 +410,26 @@ export async function getProjectSpend(
       project.userId === userId,
     ),
     skips: mergeSkips(skipRows),
+    ...(adminLimit ? { adminLimit } : {}),
   };
+}
+
+/**
+ * The limit an admin would have to raise, see `AdminLimitTarget`: only one
+ * that stops something. A cap that merely leaves less room is not named, as
+ * nothing needs changing there.
+ */
+function bindingLimit(
+  scope: SpendScope | null,
+  accountFreeUsedUp: boolean,
+  state: ProjectSpendState,
+): AdminLimitTarget["binding"] {
+  if (scope === "account_month") return "account";
+  if (scope === "project_month") return "project";
+  if (scope === "instance_day" || scope === "instance_month") return "instance";
+  if (accountFreeUsedUp) return "account";
+  if (state === "warning") return "project";
+  return null;
 }
 
 /** One project's running month, as the account overview shows it. */

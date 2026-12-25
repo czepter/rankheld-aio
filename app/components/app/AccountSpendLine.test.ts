@@ -7,6 +7,7 @@ import { useMoney } from "../../composables/useMoney";
 import { germanT } from "../../test/locale-t";
 import { loadSfc, vue as sfcVue } from "../../test/load-sfc";
 import { findAll, mount, textOf } from "../../test/mount";
+import * as accountLimit from "../../utils/account-limit";
 import * as money from "~~/shared/utils/money";
 import type { AccountSpendState } from "../../../shared/utils/account-tracking";
 
@@ -15,9 +16,7 @@ const STATE: AccountSpendState = {
   spentUsd: 5,
   plannedUsd: 10,
   freeUsd: 5,
-  freeUsedUp: false,
-  resumesOn: null,
-  tooSmall: false,
+  reason: null,
 };
 
 const HIDDEN: AccountSpendState = {
@@ -30,7 +29,10 @@ async function open(spend: AccountSpendState | null) {
   const i18n = () => ({ t: germanT, locale: vue.ref("de") });
   vi.stubGlobal("useI18n", i18n);
   const component = await loadSfc("app/components/app/AccountSpendLine.vue", {
-    modules: { "~~/shared/utils/money": money },
+    modules: {
+      "~~/shared/utils/money": money,
+      "~/utils/account-limit": accountLimit,
+    },
     globals: { useI18n: i18n, useMoney, computed: sfcVue.computed },
     render: true,
   });
@@ -59,8 +61,7 @@ describe("AccountSpendLine", () => {
     const { text } = await open({
       ...STATE,
       freeUsd: 0,
-      freeUsedUp: true,
-      resumesOn: "2027-01-01",
+      reason: { kind: "planned", resumesOn: "2027-01-01" },
     });
 
     expect(text).toContain("Neue Aufträge gehen wieder ab 01.01.2027.");
@@ -75,7 +76,10 @@ describe("AccountSpendLine", () => {
   });
 
   it("adds the used up state for hidden amounts", async () => {
-    const { text } = await open({ ...HIDDEN, freeUsedUp: true });
+    const { text } = await open({
+      ...HIDDEN,
+      reason: { kind: "planned", resumesOn: null },
+    });
 
     expect(text).toContain("5,00 $ von 20,00 $ in diesem Monat verwendet.");
     expect(text).toContain("Das Monatsbudget des Kontos ist verplant.");
@@ -88,8 +92,7 @@ describe("AccountSpendLine", () => {
       ...HIDDEN,
       limitUsd: 0,
       spentUsd: 0,
-      freeUsedUp: true,
-      tooSmall: true,
+      reason: { kind: "tooSmall", resumesOn: null },
     });
 
     expect(text).toContain("0,00 $ von 0,00 $ in diesem Monat verwendet.");
@@ -106,8 +109,7 @@ describe("AccountSpendLine", () => {
       spentUsd: 0.5,
       plannedUsd: 0,
       freeUsd: 0,
-      freeUsedUp: true,
-      tooSmall: true,
+      reason: { kind: "usedUp", resumesOn: null },
     });
 
     expect(text).toContain("0,50 $ von 0,00 $ in diesem Monat verwendet");
@@ -122,9 +124,10 @@ describe("AccountSpendLine", () => {
       spentUsd: 1,
       plannedUsd: 4,
       freeUsd: 0,
-      freeUsedUp: true,
+      reason: { kind: "planned", resumesOn: null },
     });
 
+    expect(text).toContain("Das Monatsbudget des Kontos ist verplant.");
     expect(text).toContain("Pausiere Keywords");
     expect(text).not.toContain("reicht nicht");
   });

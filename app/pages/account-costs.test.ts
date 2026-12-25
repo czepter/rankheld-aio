@@ -12,6 +12,7 @@ import { germanT, localeT } from "../test/locale-t";
 import { loadSfc, vue as sfcVue } from "../test/load-sfc";
 import { click, findAll, mount, settle, textOf } from "../test/mount";
 import { uiKit } from "../test/ui-kit";
+import * as accountLimit from "../utils/account-limit";
 import * as money from "~~/shared/utils/money";
 import type {
   AccountCostOverview,
@@ -75,7 +76,10 @@ async function open(
   vi.stubGlobal("useI18n", i18n);
   const refresh = vi.fn();
   const component = await loadSfc("app/pages/account/costs.vue", {
-    modules: { "~~/shared/utils/money": money },
+    modules: {
+      "~~/shared/utils/money": money,
+      "~/utils/account-limit": accountLimit,
+    },
     globals: {
       definePageMeta: () => {},
       computed: sfcVue.computed,
@@ -92,7 +96,10 @@ async function open(
   });
   const line = withLine
     ? await loadSfc("app/components/app/AccountSpendLine.vue", {
-        modules: { "~~/shared/utils/money": money },
+        modules: {
+          "~~/shared/utils/money": money,
+          "~/utils/account-limit": accountLimit,
+        },
         globals: { computed: sfcVue.computed, useI18n: i18n, useMoney },
         render: true,
       })
@@ -235,9 +242,7 @@ describe("account cost page", () => {
           spentUsd: 5,
           plannedUsd: 10,
           freeUsd: 5,
-          freeUsedUp: false,
-          resumesOn: null,
-          tooSmall: false,
+          reason: null,
         },
       }),
     );
@@ -339,9 +344,7 @@ describe("account cost page", () => {
       spentUsd: 1,
       plannedUsd: null,
       freeUsd: null,
-      freeUsedUp: false,
-      resumesOn: null,
-      tooSmall: false,
+      reason: null,
     };
     const none = {
       limitSource: "none" as const,
@@ -385,8 +388,7 @@ describe("account cost page", () => {
             ...cap,
             limitUsd: 0,
             spentUsd: 0,
-            freeUsedUp: true,
-            tooSmall: true,
+            reason: { kind: "tooSmall" as const, resumesOn: null },
           },
           projects: [
             project({
@@ -540,25 +542,20 @@ describe("the account limit hint in the limit column", () => {
 });
 
 /* RANKH-133 (11b): the line above the table and the notice under it name the
-   same reason. */
-describe("account cap line and notice", () => {
+   same reason and the same date, both read from `accountSpend.reason`. Each
+   case checks both texts together, in German and English. */
+describe("account cap line and notice name one reason", () => {
   const line = (page: Awaited<ReturnType<typeof open>>) =>
     textOf(findAll(page.root, (node) => "aria-live" in node.props)[0]!).replace(
       /\s/g,
       " ",
     );
-  const cap = (
-    changes: Partial<AccountCostOverview["accountSpend"] & object>,
-  ) => ({
-    limitUsd: 0,
-    spentUsd: 0,
-    plannedUsd: 0,
-    freeUsd: 0,
-    freeUsedUp: true,
-    resumesOn: null,
-    tooSmall: true,
-    ...changes,
-  });
+  const notices = (page: Awaited<ReturnType<typeof open>>) =>
+    findAll(page.root, (node) => node.props.role === "alert").map((node) =>
+      textOf(node).replace(/\s/g, " ").trim(),
+    );
+  const askAdmin = (page: Awaited<ReturnType<typeof open>>) =>
+    findAll(page.root, (node) => "data-ask-admin" in node.props).length;
   const reachedProject = (changes: Partial<AccountProjectCost["month"]>) =>
     project({
       limitSource: "none",
@@ -569,16 +566,30 @@ describe("account cap line and notice", () => {
       endsOn: null,
       ...changes,
     });
+  const T = { de: germanT, en: localeT("en") };
+  const REASONS = {
+    de: /reicht nicht|verbraucht|verplant|Pausiere/g,
+    en: /too low|used up|fully planned|Pause keywords/g,
+  };
+  /* Every reason word of the page, each text on its own. */
+  const reasonsIn = (text: string, locale: "de" | "en") =>
+    new Set(text.match(REASONS[locale]) ?? []);
 
-  it.each([
-    ["de", "0,00 $ von 0,00 $", "Das Ausgabenlimit reicht nicht."],
-    ["en", "$0.00 of $0.00", "The spend limit is too low."],
-  ] as const)(
-    "%s: a cap of 0 $ with nothing used says it is too low above and below, never planned or pause",
-    async (locale, used, reason) => {
+  describe.each(["de", "en"] as const)("%s", (locale) => {
+    const t = (key: string, named: Record<string, unknown> = {}) =>
+      T[locale](key, named);
+    const day = money.formatUtcDay("2027-01-01", locale)!;
+
+    it("(a) a cap too small with nothing used: too low above and below, whom to ask", async () => {
       const page = await open(
         overview({
-          accountSpend: cap({}),
+          accountSpend: {
+            limitUsd: 0,
+            spentUsd: 0,
+            plannedUsd: 0,
+            freeUsd: 0,
+            reason: { kind: "tooSmall", resumesOn: null },
+          },
           projects: [reachedProject({ accountTooSmall: true })],
         }),
         undefined,
@@ -586,67 +597,143 @@ describe("account cap line and notice", () => {
         true,
       );
 
-      expect(line(page)).toContain(used);
+      const reason = t("cost.limit.tooSmallTitle");
+      const [notice, ...rest] = notices(page);
+      expect(rest).toEqual([]);
       expect(line(page)).toContain(reason);
-      expect(page.text().split(reason)).toHaveLength(3);
-      expect(page.text()).not.toMatch(
-        /verplant|fully planned|Pausiere|Pause keywords|verbraucht|used up/,
+      expect(notice).toContain(reason);
+      expect(reasonsIn(line(page), locale)).toEqual(reasonsIn(notice!, locale));
+      expect(`${line(page)} ${notice}`).not.toMatch(
+        /verbraucht|verplant|Pausiere|used up|fully planned|Pause keywords/,
       );
-    },
-  );
+      expect(askAdmin(page)).toBe(1);
+    });
 
-  it("a cap of 0 $ with 0.50 $ used says used up above and below", async () => {
-    const page = await open(
-      overview({
-        accountSpend: cap({ spentUsd: 0.5, tooSmall: true }),
-        projects: [reachedProject({ accountTooSmall: false })],
-      }),
-      undefined,
-      "de",
-      true,
-    );
-
-    const used = "Das Monatsbudget des Kontos ist verbraucht.";
-    expect(line(page)).toContain(used);
-    expect(page.text().split(used)).toHaveLength(3);
-    expect(page.text()).not.toMatch(/verplant|Pausiere|reicht nicht/);
-  });
-
-  it("with hidden amounts the line gives the same reason", async () => {
-    const page = await open(
-      overview({
-        amountsVisible: false,
-        accountSpend: cap({ plannedUsd: null, freeUsd: null }),
-        projects: [reachedProject({ accountTooSmall: true, spentUsd: null })],
-      }),
-      undefined,
-      "de",
-      true,
-    );
-
-    expect(line(page)).toContain("Das Ausgabenlimit reicht nicht.");
-    expect(page.text()).not.toMatch(/verplant|Pausiere/);
-  });
-
-  it("keeps the advice to pause where pausing helps: the planned rankings fill the cap", async () => {
-    const page = await open(
-      overview({
-        accountSpend: cap({
-          limitUsd: 5,
-          spentUsd: 1,
-          plannedUsd: 4,
-          freeUsd: 0,
-          tooSmall: false,
+    it("(b) a cap too small with something used: used up above and below, no date, whom to ask", async () => {
+      const page = await open(
+        overview({
+          accountSpend: {
+            limitUsd: 0,
+            spentUsd: 0.5,
+            plannedUsd: 0,
+            freeUsd: 0,
+            reason: { kind: "usedUp", resumesOn: null },
+          },
+          projects: [reachedProject({ accountTooSmall: false })],
         }),
-        projects: [],
+        undefined,
+        locale,
+        true,
+      );
+
+      const reason = t("cost.limit.accountReachedTitle");
+      const [notice, ...rest] = notices(page);
+      expect(rest).toEqual([]);
+      expect(line(page)).toContain(reason);
+      expect(notice).toContain(reason);
+      expect(reasonsIn(line(page), locale)).toEqual(reasonsIn(notice!, locale));
+      expect(`${line(page)} ${notice}`).not.toMatch(/\d{4}|2027/);
+      expect(`${line(page)} ${notice}`).not.toMatch(
+        /reicht nicht|verplant|Pausiere|too low|fully planned|Pause keywords/,
+      );
+      expect(askAdmin(page)).toBe(1);
+    });
+
+    it("(c) a cap used up by spending: used up and the same day above and below", async () => {
+      const page = await open(
+        overview({
+          accountSpend: {
+            limitUsd: 1,
+            spentUsd: 1,
+            plannedUsd: 0,
+            freeUsd: 0,
+            reason: { kind: "usedUp", resumesOn: "2027-01-01" },
+          },
+          projects: [
+            reachedProject({ accountTooSmall: false, endsOn: "2027-01-01" }),
+          ],
+        }),
+        undefined,
+        locale,
+        true,
+      );
+
+      const sentence = `${t("cost.limit.accountReachedTitle")} ${t(
+        "cost.limit.accountReachedFrom",
+        { date: day },
+      )}`;
+      const [notice, ...rest] = notices(page);
+      expect(rest).toEqual([]);
+      expect(line(page)).toContain(sentence);
+      expect(notice).toContain(sentence);
+      expect(`${line(page)} ${notice}`).not.toMatch(
+        /reicht nicht|verplant|Pausiere|too low|fully planned|Pause keywords/,
+      );
+      expect(`${line(page)} ${notice}`).not.toContain(
+        t("cost.limit.accountFrom", { date: day }),
+      );
+      expect(askAdmin(page)).toBe(0);
+    });
+
+    it.each([
+      ["visible", true],
+      ["hidden", false],
+    ])(
+      "(d) a cap planned full with %s amounts: planned and the advice to pause, no other reason below",
+      async (_, visible) => {
+        const page = await open(
+          overview({
+            amountsVisible: visible,
+            accountSpend: {
+              limitUsd: 0.2,
+              spentUsd: 0,
+              plannedUsd: visible ? 0.2 : null,
+              freeUsd: visible ? 0 : null,
+              reason: { kind: "planned", resumesOn: null },
+            },
+            projects: [project({ limitSource: "none", limitUsd: null })],
+          }),
+          undefined,
+          locale,
+          true,
+        );
+
+        expect(line(page)).toContain(t("cost.limit.accountTitle"));
+        expect(line(page)).toContain(t("cost.limit.accountHelp"));
+        expect(notices(page)).toEqual([]);
+        expect(line(page)).not.toMatch(
+          /reicht nicht|verbraucht|too low|used up/,
+        );
+      },
+    );
+  });
+
+  it("the notice reads the cap's reason and date, not the project's own fields", async () => {
+    const page = await open(
+      overview({
+        accountSpend: {
+          limitUsd: 1,
+          spentUsd: 1,
+          plannedUsd: 0,
+          freeUsd: 0,
+          reason: { kind: "usedUp", resumesOn: "2027-01-01" },
+        },
+        /* Two projects under the one cap: still one notice. */
+        projects: [
+          reachedProject({ accountTooSmall: false, endsOn: "2027-02-01" }),
+          { ...reachedProject({ accountTooSmall: true }), cuid: "def" },
+        ],
       }),
       undefined,
       "de",
       true,
     );
 
-    expect(line(page)).toContain("4,00 $ für geplante Rankings vorgemerkt");
-    expect(line(page)).toContain("Pausiere Keywords");
-    expect(line(page)).not.toContain("reicht nicht");
+    expect(notices(page)).toEqual([
+      "Das Monatsbudget des Kontos ist verbraucht. Weiter ab 01.01.2027.",
+    ]);
+    expect(line(page)).toContain(
+      "Das Monatsbudget des Kontos ist verbraucht. Weiter ab 01.01.2027.",
+    );
   });
 });

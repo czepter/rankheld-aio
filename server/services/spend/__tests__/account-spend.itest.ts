@@ -822,9 +822,7 @@ describeIntegration("account spend cap: what is shown", () => {
         (await getAccountCostOverview(owner.id)).accountSpend;
       /* Planned full, not too small: pausing keywords still frees budget. */
       const state = {
-        freeUsedUp: true,
-        resumesOn: "2026-08-01",
-        tooSmall: false,
+        reason: { kind: "planned", resumesOn: "2026-08-01" },
       };
       // The harness lets owners see amounts; the instance default hides them.
       expect(await shown()).toEqual({
@@ -864,9 +862,7 @@ describeIntegration("account spend cap: what is shown", () => {
         spentUsd: 0.4,
         plannedUsd: null,
         freeUsd: null,
-        freeUsedUp: false,
-        resumesOn: null,
-        tooSmall: false,
+        reason: null,
       });
       expect(overview).toMatchObject({ budgetUsd: null, total: null });
       expect(overview.projects).toEqual([
@@ -908,9 +904,7 @@ describeIntegration("account spend cap: what is shown", () => {
         spentUsd: 0,
         plannedUsd: null,
         freeUsd: null,
-        freeUsedUp: true,
-        resumesOn: null,
-        tooSmall: true,
+        reason: { kind: "tooSmall", resumesOn: null },
       });
     });
   });
@@ -928,15 +922,14 @@ describeIntegration("account spend cap: what is shown", () => {
       };
 
       expect(await tooSmall(0)).toMatchObject({
-        freeUsedUp: true,
-        tooSmall: true,
+        reason: { kind: "tooSmall", resumesOn: null },
       });
-      /* The cap's size alone decides, not what was spent against it. */
-      expect(await tooSmall(0, 0.5)).toMatchObject({ tooSmall: true });
-      expect(await tooSmall(2.5)).toMatchObject({
-        freeUsedUp: false,
-        tooSmall: false,
+      /* Spent against a cap too small for any task: used up, no end by
+         waiting (only a higher cap helps). */
+      expect(await tooSmall(0, 0.5)).toMatchObject({
+        reason: { kind: "usedUp", resumesOn: null },
       });
+      expect(await tooSmall(2.5)).toMatchObject({ reason: null });
     });
   });
 
@@ -950,7 +943,7 @@ describeIntegration("account spend cap: what is shown", () => {
       expect(overview.accountSpend).toMatchObject({
         limitUsd: 1,
         spentUsd: 1,
-        freeUsedUp: true,
+        reason: { kind: "usedUp", resumesOn: "2026-08-01" },
       });
       expect(overview.projects[0]!.month).toMatchObject({
         limitSource: "none",

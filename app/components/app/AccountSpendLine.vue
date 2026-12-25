@@ -1,8 +1,10 @@
 <script setup lang="ts">
 /* The owner's monthly spend cap this month. Renders nothing without a cap. The
-   cap and the spend always show; planned and free only with visible amounts. */
+   cap and the spend always show; planned and free only with visible amounts.
+   The reason a cap stops new orders comes from the server (`reason`), the same
+   one the notice under the table reads. */
+import { accountCapText } from "~/utils/account-limit";
 import type { AccountSpendState } from "~~/shared/utils/account-tracking";
-import { formatUtcDay } from "~~/shared/utils/money";
 
 const props = defineProps<{ spend?: AccountSpendState | null }>();
 
@@ -12,37 +14,17 @@ const { usd } = useMoney();
 const text = computed(() => {
   const spend = props.spend;
   if (!spend) return null;
-  /* A cap below the cheapest task is not "planned": the notice under the
-     table gives the same reason, and pausing keywords would free nothing. */
-  const reason = spend.tooSmall
-    ? t(
-        spend.spentUsd > 0
-          ? "cost.limit.accountReachedTitle"
-          : "cost.limit.tooSmallTitle",
-      )
-    : null;
-  const resume = !spend.freeUsedUp
-    ? null
-    : spend.resumesOn
-      ? t("cost.limit.accountFrom", {
-          date: formatUtcDay(spend.resumesOn, locale.value),
-        })
-      : t("cost.limit.accountHelp");
   const amounts = { spent: usd(spend.spentUsd), limit: usd(spend.limitUsd) };
-  if (spend.plannedUsd === null || spend.freeUsd === null) {
-    const state = t("account.costs.accountSpendHidden", amounts);
-    if (reason) return `${state}. ${reason}`;
-    return resume
-      ? `${state}. ${t("cost.limit.accountTitle")} ${resume}`
-      : state;
-  }
-  const state = t("account.costs.accountSpend", {
-    ...amounts,
-    planned: usd(spend.plannedUsd),
-    free: usd(spend.freeUsd),
-  });
-  if (reason) return `${state}. ${reason}`;
-  return resume ? `${state}. ${resume}` : state;
+  const state =
+    spend.plannedUsd === null || spend.freeUsd === null
+      ? t("account.costs.accountSpendHidden", amounts)
+      : t("account.costs.accountSpend", {
+          ...amounts,
+          planned: usd(spend.plannedUsd),
+          free: usd(spend.freeUsd),
+        });
+  if (!spend.reason) return state;
+  return `${state}. ${accountCapText(spend.reason, t, locale.value).sentence}`;
 });
 </script>
 
@@ -50,7 +32,7 @@ const text = computed(() => {
   <p
     v-if="text"
     aria-live="polite"
-    :class="spend?.freeUsedUp ? 'text-red' : 'text-fg-2'"
+    :class="spend?.reason ? 'text-red' : 'text-fg-2'"
   >
     {{ text }}
   </p>
