@@ -1,17 +1,16 @@
 name: Docker Image
 
 on:
-  push:
-    branches:
-      - main
+  release:
+    types: [published]
 
 permissions:
   contents: read
   packages: write
 
 concurrency:
-  group: docker-ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: docker-ci-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
 
 jobs:
   docker-image:
@@ -29,13 +28,21 @@ jobs:
             runner: ubuntu-24.04-arm
 
     steps:
+      - name: Release commit must be in main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)
+          case "$status" in
+            identical|behind) ;;
+            *) echo "::error::release commit $GITHUB_SHA is not in main ($status)"; exit 1 ;;
+          esac
       - name: Checkout repository
         uses: actions/checkout@v6
       - name: Set up Buildx
         uses: docker/setup-buildx-action@v4
 
       - name: Log in to GitHub Container Registry
-        if: github.event_name == 'push'
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
@@ -48,10 +55,12 @@ jobs:
         with:
           images: |
             ghcr.io/${{ github.repository }}
+          flavor: |
+            latest=false
           tags: |
             type=sha
-            type=ref,event=branch
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' }}
+            type=ref,event=tag
+            type=raw,value=latest,enable=${{ !github.event.release.prerelease }}
 
       - name: Prepare architecture tags
         id: arch-meta
@@ -69,14 +78,14 @@ jobs:
             echo 'EOF'
           } >> "$GITHUB_OUTPUT"
 
-      - name: Build and (on push) publish Docker images
+      - name: Build and publish Docker images
         uses: docker/build-push-action@v7
         with:
           context: .
           file: ./Dockerfile
           target: runtime
           platforms: ${{ matrix.platform }}
-          push: ${{ github.event_name == 'push' }}
+          push: true
           # Full sha rather than the short one in the `type=sha` tag: error
           # trackers link a release to a commit by full sha, and the tag's
           # `sha-abc1234` remains a prefix of it, so an event still maps back
@@ -92,7 +101,6 @@ jobs:
     name: docker-manifest
     runs-on: ubuntu-latest
     needs: docker-image
-    if: github.event_name == 'push'
     steps:
       - name: Set up Buildx
         uses: docker/setup-buildx-action@v4
@@ -110,10 +118,12 @@ jobs:
         with:
           images: |
             ghcr.io/${{ github.repository }}
+          flavor: |
+            latest=false
           tags: |
             type=sha
-            type=ref,event=branch
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' }}
+            type=ref,event=tag
+            type=raw,value=latest,enable=${{ !github.event.release.prerelease }}
 
       - name: Create multi-arch manifests
         env:
