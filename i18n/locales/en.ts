@@ -8190,6 +8190,56 @@ export default {
       error: "Error",
     },
   },
+  dashboard: {
+    searchLabel: "Search domain",
+    empty: "No properties yet.",
+    noMatch: "No property matches the search.",
+    chip: {
+      setup: "Setup",
+      current: "Up to date",
+      stale: "Synced {days} days ago",
+    },
+    clicks: "Clicks, 28 days",
+    counts: {
+      keywords: "{count} keyword | {count} keywords",
+      pages: "{count} page | {count} pages",
+      competitors: "{count} competitor | {count} competitors",
+    },
+    pending:
+      "The property is set up. Search Console access is still missing; sync and the first crawl start once it is connected.",
+    connect: "Connect Search Console",
+    usage: {
+      title: "Usage",
+      link: "Open account",
+      scope: "Across all properties",
+      keywords: "Active tracked keywords",
+      pages: "Pages found",
+    },
+    activity: {
+      title: "Latest activity",
+      empty: "No activity",
+      what: {
+        backfill: "History retrieved",
+        incremental: "Data updated",
+        serpDone: "Rankings updated",
+        serpFailed: "Measurement failed",
+        discovery: "Pages found",
+        statusCheck: "Pages checked",
+        cwv: "Core Web Vitals measured",
+      },
+    },
+    create: {
+      description:
+        "The domain must be verified in this account's Search Console.",
+      url: "Property URL",
+      name: "Display name",
+      namePlaceholder: "Optional, otherwise the domain",
+      cancel: "Cancel",
+      submit: "Add",
+      failed: "Property could not be created",
+      failedHint: "Please check the domain.",
+    },
+  },
   gscOauth: {
     cancelled: "Google was not connected. You can try again at any time.",
     reconnect: "Connect again",
