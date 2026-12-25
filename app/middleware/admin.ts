@@ -1,14 +1,8 @@
-import { authClient } from "~/lib/auth-client";
+import { useSessionCheck } from "~/composables/useSessionCheck";
 
 // Requires an authenticated session with role === "admin".
 export default defineNuxtRouteMiddleware(async (to) => {
-  const headers = import.meta.server
-    ? (useRequestHeaders(["cookie"]) as Record<string, string>)
-    : undefined;
-
-  const { data } = await authClient.getSession({
-    fetchOptions: headers ? { headers } : undefined,
-  });
+  const data = await useSessionCheck()();
 
   const locale = useLocalePath();
 
@@ -18,7 +12,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
     );
   }
 
-  const role = (data.user as { role?: string }).role;
+  const role = data.user.role;
   if (role !== "admin") {
     throw createError({
       statusCode: 403,

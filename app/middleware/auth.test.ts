@@ -22,6 +22,9 @@ describe("auth middleware, signed out", () => {
   ])("keeps the path and query (prefix %j)", async (prefix, fullPath) => {
     vi.stubGlobal("defineNuxtRouteMiddleware", (handler: unknown) => handler);
     vi.stubGlobal("isVisualPrototypeMode", () => false);
+    // The browser: no request being rendered, so the session is asked over HTTP
+    // (mocked above).
+    vi.stubGlobal("useRequestEvent", () => undefined);
     vi.stubGlobal("useLocalePath", () => (path: string) => `${prefix}${path}`);
     vi.stubGlobal("navigateTo", (to: string) => to);
     const { default: middleware } = await import("./auth");
