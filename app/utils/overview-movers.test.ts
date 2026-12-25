@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { MoverRow, MoverSource } from "~~/shared/types/movers";
 import de from "../../i18n/locales/de";
 import en from "../../i18n/locales/en";
-import { presentMover, splitMovers } from "./overview-movers";
+import { asOfLine } from "./as-of-line";
+import { presentMover, serpMoversAsOf, splitMovers } from "./overview-movers";
 import type { Translate } from "./serp-section";
 import {
   SCENARIO_EXPECTED,
@@ -226,5 +227,53 @@ describe("presentMover", () => {
 
   it("keeps only the source when a side is unknown", () => {
     expect(presentMover(row("gsc", 2), t).secondary).toBe("Search Console");
+  });
+});
+
+/* RANKH-147: the dashboard's lists name the days of their SERP rows. */
+describe("serpMoversAsOf", () => {
+  const serp = (day: string | null) =>
+    row("serp", 3, { key: `serp:${day}`, measuredOn: day });
+
+  it("names one day, or the span of several", () => {
+    expect(serpMoversAsOf([serp("2026-12-24"), serp("2026-12-24")])).toEqual({
+      from: "2026-12-24",
+      to: "2026-12-24",
+    });
+    expect(serpMoversAsOf([serp("2026-12-24"), serp("2026-12-17")])).toEqual({
+      from: "2026-12-17",
+      to: "2026-12-24",
+    });
+  });
+
+  it("leaves the rows of other sources out", () => {
+    expect(
+      serpMoversAsOf([row("gsc", 2), row("onpage", -1), serp("2026-12-20")]),
+    ).toEqual({ from: "2026-12-20", to: "2026-12-20" });
+  });
+
+  it("names no day without a SERP row, so a list without movement has none", () => {
+    expect(serpMoversAsOf([])).toBeNull();
+    expect(serpMoversAsOf([row("gsc", 2), row("onpage", 1)])).toBeNull();
+    expect(serpMoversAsOf([serp(null)])).toBeNull();
+  });
+
+  it("writes the line in German and English", () => {
+    const day = (iso: string) => iso.split("-").reverse().join(".");
+    const line = (messages: unknown, rows: MoverRow[]) => {
+      const tr = translator(messages);
+      const asOf = asOfLine(
+        (key, named) => tr(key, named),
+        serpMoversAsOf(rows),
+        day,
+      );
+      return tr("serp.overview.movers.serpAsOf", { asOf });
+    };
+    expect(line(de, [serp("2026-12-24")])).toBe(
+      "SERP Tracking: Stand 24.12.2026",
+    );
+    expect(line(en, [serp("2026-12-17"), serp("2026-12-24")])).toBe(
+      "SERP Tracking: As of 17.12.2026–24.12.2026",
+    );
   });
 });

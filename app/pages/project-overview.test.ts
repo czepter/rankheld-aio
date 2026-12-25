@@ -341,3 +341,19 @@ describe("overview payload", () => {
     );
   });
 });
+
+/* RANKH-147: winners and losers name the day of their SERP rows. */
+describe("winners and losers as-of line", () => {
+  it("names the SERP rows' days with the shared as-of helpers", () => {
+    const source = page();
+    expect(source).toContain("serpMoversAsOf(rows)");
+    expect(source).toContain("asOfLine(");
+    expect(source).toContain('"serp.overview.movers.serpAsOf"');
+  });
+
+  it("keeps the subtitle as it was when a list has no SERP row", () => {
+    expect(page()).toContain(
+      "list.serpAsOf ? `${MOVERS_BASIS} · ${list.serpAsOf}` : MOVERS_BASIS",
+    );
+  });
+});

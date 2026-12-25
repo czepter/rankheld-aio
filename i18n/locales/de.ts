@@ -5942,6 +5942,7 @@ export default {
         noLosers: "Keine Verlierer.",
         asOf: "Stand {date}",
         asOfSpan: "Stand {from}–{to}",
+        serpAsOf: "SERP Tracking: {asOf}",
       },
       extras: {
         steadier: "{value} stabiler",
@@ -5970,8 +5971,9 @@ export default {
       kpiTop10: "Top 10",
       kpiPagesTop3: "Seiten Top 3",
       kpiPagesTop10: "Seiten Top 10",
-      kpiVisibility: "Sichtbarkeit",
-      kpiVisibilityLatestDay: "Letzter Messtag, ungewichtet",
+      kpiVisibility: "Sichtbarkeit, jedes Keyword gleich",
+      kpiVisibilityLatestDay:
+        "Letzter vollständiger Messtag. Jedes Keyword zählt gleich viel, egal wie oft danach gesucht wird.",
       kpiVolatility: "Volatilität",
       kpiMoved: "Bewegte Keywords",
       dateRangeLabel: "Zeitraum",

@@ -19,6 +19,11 @@ export type MoverRow = {
    * movement says what happened ("4 → 30+").
    */
   movement?: RankMovement;
+  /**
+   * serp only: the day of the keyword's newest measurement, the one its
+   * movement ends on. The SERP overview reads the same field (RANKH-144).
+   */
+  measuredOn?: string | null;
   /** Unit label rendered after the delta, e.g. "Plätze" or "s LCP". */
   unit: string;
   /** Where the object stands now, e.g. "Pos. 4". */

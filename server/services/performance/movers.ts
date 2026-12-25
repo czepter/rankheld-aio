@@ -144,6 +144,7 @@ export async function getProjectMovers(
       label: keyword.keyword,
       delta: movement.kind === "moved" ? movement.from - movement.to : null,
       movement,
+      measuredOn: keyword.measuredOn,
       unit: "Plätze",
       current: keyword.position === null ? "—" : `Pos. ${keyword.position}`,
       before: movement.kind === "entered" ? null : movement.from,

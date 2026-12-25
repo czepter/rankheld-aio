@@ -16,7 +16,13 @@ import {
   cardSource,
   performanceCardKpis,
 } from "~/utils/search-performance-overview";
-import { presentMover, splitMovers } from "~/utils/overview-movers";
+import {
+  presentMover,
+  serpMoversAsOf,
+  splitMovers,
+} from "~/utils/overview-movers";
+import { asOfLine } from "~/utils/as-of-line";
+import { formatLongDay } from "~/utils/ai-visibility";
 import { noteKindLabel } from "~/utils/note-kind";
 import { clicksAfter, type NoteTimeline } from "~/utils/notes-timeline";
 import {
@@ -236,16 +242,29 @@ const moverLists = computed(() => {
       ),
     );
 
+  /* Only the SERP rows know their day; the line names it for them alone. */
+  const serpAsOf = (rows: MoverRow[]) => {
+    const asOf = asOfLine(
+      (key, named) => t(key, named),
+      serpMoversAsOf(rows),
+      /* Written as the SERP overview writes its days (RANKH-146). */
+      (day) => formatLongDay(day, "de-DE"),
+    );
+    return asOf ? t("serp.overview.movers.serpAsOf", { asOf }) : "";
+  };
+
   return [
     {
       key: "winners",
       title: "Top-Gewinner",
       rows: present(split.winners),
+      serpAsOf: serpAsOf(split.winners),
     },
     {
       key: "losers",
       title: "Top-Verlierer",
       rows: present(split.losers),
+      serpAsOf: serpAsOf(split.losers),
     },
   ];
 });
@@ -435,7 +454,13 @@ const MOVERS_BASIS = `${formatDayRange(
 
     <div class="mt-10 grid grid-cols-1 gap-x-14 gap-y-10 xl:grid-cols-2">
       <div v-for="list in moverLists" :key="list.key" class="min-w-0">
-        <RhRowList :title="list.title" :subtitle="MOVERS_BASIS">
+        <RhRowList
+          :title="list.title"
+          :subtitle="
+            list.serpAsOf ? `${MOVERS_BASIS} · ${list.serpAsOf}` : MOVERS_BASIS
+          "
+          :stacked="list.serpAsOf ? 'always' : 'narrow'"
+        >
           <RhRow
             v-for="row in list.rows"
             :key="row.key"
