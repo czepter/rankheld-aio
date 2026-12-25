@@ -11,7 +11,11 @@ import {
 import { sitemapSourcesLabel } from "~/utils/sitemap-source";
 import { searchConsoleSent } from "~/utils/sitemap-search-console";
 
-definePageMeta({ middleware: "auth", layout: "app", title: "Sitemap-Details" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "pageTitles.sitemapDetails",
+});
 
 const route = useRoute();
 const localePath = useLocalePath();

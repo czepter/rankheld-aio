@@ -7,7 +7,11 @@ import { formatUtcDay } from "~~/shared/utils/money";
 import type { AccountCostOverview } from "~~/shared/utils/account-tracking";
 import type { ProjectSpend } from "~~/shared/types/spend";
 
-definePageMeta({ middleware: "auth", layout: "app", title: "Einstellungen" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "settingsNav.title",
+});
 
 const route = useRoute();
 const projectId = route.params.project as string;

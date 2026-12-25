@@ -31,16 +31,13 @@ export const SECTION_LOADING = "Lädt …";
 export const SECTION_FAILED = "Konnte nicht geladen werden.";
 
 /**
- * What a block says instead of its content while it is not ready. With `t` in
- * the page's language; without it, it is German.
+ * What a block says instead of its content while it is not ready, in the
+ * page's language. `t` is required: a page that forgets it would show German.
  */
 export const stateText = (
   state: Exclude<SectionState, "ready">,
-  t?: (key: string) => string,
-) => {
-  if (t) return t(state === "failed" ? "common.loadFailed" : "common.loading");
-  return state === "failed" ? SECTION_FAILED : SECTION_LOADING;
-};
+  t: (key: string) => string,
+) => t(state === "failed" ? "common.loadFailed" : "common.loading");
 
 /** One cell of a KPI strip, ready for `RhKpi` and what sits below it. */
 export type SectionKpi = KpiChart & {

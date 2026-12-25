@@ -6,7 +6,7 @@ import { normalizeOwnProfileUrl } from "~~/shared/utils/own-profiles";
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "SERP-Tracking",
+  title: "serp.settings.title",
 });
 
 const route = useRoute();

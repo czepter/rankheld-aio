@@ -2,14 +2,14 @@
 import type { OnpageEvent } from "~~/shared/types/onpage-events";
 import { displayProjectRelativeUrl } from "~/utils/prototype-format";
 import {
-  CATEGORY_LABELS,
+  categoryLabel,
   eventChip,
   eventDetail,
   eventLabel,
   eventLink,
   eventPath,
   eventTime,
-  SEVERITY_LABELS,
+  severityLabel,
   urlListRest,
 } from "~/utils/onpage-events";
 
@@ -28,14 +28,15 @@ const props = defineProps<{
 }>();
 
 const localePath = useLocalePath();
+const { t } = useI18n();
 const open = ref(false);
 
 const link = computed(() => {
   const path = eventLink(props.event, props.projectId);
   return path ? localePath(path) : null;
 });
-const chip = computed(() => eventChip(props.event));
-const detail = computed(() => eventDetail(props.event, props.domain));
+const chip = computed(() => eventChip(props.event, t));
+const detail = computed(() => eventDetail(props.event, props.domain, t));
 const rest = computed(() => urlListRest(props.event));
 
 const hasUrls = computed(
@@ -63,12 +64,12 @@ const DOT_CLASS = {
       class="size-2 rounded-full"
       :class="DOT_CLASS[event.severity]"
       role="img"
-      :aria-label="SEVERITY_LABELS[event.severity]"
+      :aria-label="severityLabel(event.severity, t)"
     />
     <div class="min-w-0">
       <div class="flex min-w-0 items-baseline gap-2.5">
         <span class="shrink-0 text-[14px] whitespace-nowrap text-fg">
-          {{ eventLabel(event) }}
+          {{ eventLabel(event, t) }}
         </span>
         <NuxtLink
           v-if="link"
@@ -76,14 +77,14 @@ const DOT_CLASS = {
           class="min-w-0 truncate font-mono text-[13.5px] text-blue-ink"
           :title="event.url"
         >
-          {{ eventPath(event, domain) }}
+          {{ eventPath(event, domain, t) }}
         </NuxtLink>
         <span
           v-else
           class="min-w-0 truncate font-mono text-[13.5px] text-fg-2"
           :title="event.url"
         >
-          {{ eventPath(event, domain) }}
+          {{ eventPath(event, domain, t) }}
         </span>
       </div>
       <p class="mt-[3px] truncate text-[13.5px] text-fg-2">
@@ -112,7 +113,9 @@ const DOT_CLASS = {
         :aria-expanded="open"
         @click="open = !open"
       >
-        <RhChip>{{ open ? "Einklappen" : "URLs zeigen" }}</RhChip>
+        <RhChip>{{
+          open ? t("onpageEvents.collapse") : t("onpageEvents.showUrls")
+        }}</RhChip>
       </button>
     </div>
     <span v-else class="hidden sm:block" />
@@ -120,7 +123,7 @@ const DOT_CLASS = {
       v-if="!compact"
       class="hidden w-[104px] text-right text-[13px] whitespace-nowrap text-fg-3 sm:block"
     >
-      {{ CATEGORY_LABELS[event.category] }}
+      {{ categoryLabel(event.category, t) }}
     </span>
     <span v-else class="hidden sm:block" />
 
@@ -149,11 +152,19 @@ const DOT_CLASS = {
         class="col-span-full mt-1 font-sans text-[13px] text-fg-3"
       >
         <template v-if="rest.added > 0">
-          … {{ rest.added.toLocaleString("de-DE") }} weitere neue URLs
+          {{
+            t("onpageEvents.moreAdded", {
+              n: rest.added.toLocaleString("de-DE"),
+            })
+          }}
         </template>
         <template v-if="rest.added > 0 && rest.removed > 0"> · </template>
         <template v-if="rest.removed > 0">
-          … {{ rest.removed.toLocaleString("de-DE") }} weitere entfernte URLs
+          {{
+            t("onpageEvents.moreRemoved", {
+              n: rest.removed.toLocaleString("de-DE"),
+            })
+          }}
         </template>
       </p>
     </div>

@@ -12,7 +12,11 @@ import { countRuleRows, ruleRows } from "~/utils/rule-rows";
 import { serpGroupRuleTree } from "~/utils/serp-group-rule-tree";
 import { summarizeSerpGroup } from "~/utils/serp-group-summary";
 
-definePageMeta({ middleware: "auth", layout: "app", title: "SERP-Gruppe" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "pageTitles.serpGroup",
+});
 
 const route = useRoute();
 const localePath = useLocalePath();

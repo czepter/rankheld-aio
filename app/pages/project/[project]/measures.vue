@@ -26,7 +26,7 @@ import type {
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "Meine Maßnahmen",
+  title: "nav.recommendations.mine",
 });
 
 const route = useRoute();
@@ -42,7 +42,10 @@ const project = computed(
   () => projects.value.find((item) => item.id === projectId) ?? null,
 );
 if (!project.value) {
-  throw createError({ statusCode: 404, message: "Project not found" });
+  throw createError({
+    statusCode: 404,
+    message: t("overview.projectNotFound"),
+  });
 }
 const domain = computed(() => displayDomain(project.value?.domain ?? ""));
 

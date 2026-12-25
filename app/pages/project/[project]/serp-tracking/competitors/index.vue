@@ -10,7 +10,11 @@ import { sectionState } from "~/utils/section-state";
 import { unknownRankLabel } from "~/utils/unknown-rank";
 import { formatIsoDay } from "~~/shared/utils/detail-format";
 
-definePageMeta({ middleware: "auth", layout: "app", title: "Wettbewerber" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "nav.serpTracking.competitors",
+});
 
 type BoardResponse = {
   ownDomain: string;

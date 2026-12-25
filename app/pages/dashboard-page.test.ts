@@ -39,7 +39,7 @@ describe("usage on the properties page", () => {
 
   it("prints no number before the answer and does not block the list", () => {
     expect(page).toContain("sectionState(usageStatus.value, usage.value)");
-    expect(page).toContain("{{ stateText(usageState) }}");
+    expect(page).toContain("{{ stateText(usageState, t) }}");
     expect(page).toContain("server: false,");
     expect(page).not.toMatch(/await useAsyncData\(\s*"user-usage"/);
   });

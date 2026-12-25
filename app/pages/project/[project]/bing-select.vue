@@ -2,7 +2,7 @@
 definePageMeta({
   middleware: "auth",
   layout: false,
-  title: "Bing-Site auswählen",
+  title: "bing.select.title",
 });
 
 type BingSite = { siteUrl: string; verified: boolean };

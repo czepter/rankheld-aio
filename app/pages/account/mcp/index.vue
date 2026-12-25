@@ -2,7 +2,7 @@
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "MCP access",
+  title: "account.mcp.heading",
 });
 
 const { $toast } = useNuxtApp();

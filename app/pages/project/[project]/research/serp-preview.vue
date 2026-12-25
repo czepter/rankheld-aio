@@ -18,7 +18,7 @@ import type { SerpPreviewDepth } from "~~/shared/utils/serp-preview";
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "SERP-Vorschau",
+  title: "nav.research.serpPreview",
 });
 
 const route = useRoute();

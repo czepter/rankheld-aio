@@ -38,7 +38,11 @@ import {
   projectPerformanceFiltersToQuery,
 } from "~/utils/project-performance-filters";
 
-definePageMeta({ middleware: "auth", layout: "app", title: "SERP Tracking" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "nav.groups.serpTracking",
+});
 
 const route = useRoute();
 const router = useRouter();

@@ -63,7 +63,7 @@ import type { ResearchSearchSummary } from "~~/shared/types/research-history";
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "Domain-Recherche",
+  title: "research.domain.title",
 });
 
 type Estimate = Quote & { cached?: boolean };

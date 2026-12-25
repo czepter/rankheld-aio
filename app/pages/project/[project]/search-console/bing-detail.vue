@@ -15,7 +15,7 @@ import { sectionState } from "~/utils/section-state";
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "Bing",
+  title: "nav.searchConsole.bing",
 });
 
 /* The weekly history of one query or one page as Bing reports it. */
@@ -31,7 +31,10 @@ const project = computed(
   () => projects.value.find((item) => item.id === projectId) ?? null,
 );
 if (!project.value) {
-  throw createError({ statusCode: 404, message: "Project not found" });
+  throw createError({
+    statusCode: 404,
+    message: t("overview.projectNotFound"),
+  });
 }
 
 const one = (value: unknown) =>

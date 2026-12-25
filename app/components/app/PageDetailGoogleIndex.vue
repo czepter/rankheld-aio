@@ -168,7 +168,7 @@ function richResults(record: UrlInspectionRecord) {
   const found = record.richResults;
   if (!found) return t("googleIndex.richNone");
   const problems = found.byType.flatMap(({ type, errors, warnings }) => {
-    const name = richResultLabel(type);
+    const name = richResultLabel(type, t);
     return [
       errors
         ? t("googleIndex.richErrors", { type: name, n: errors }, errors)

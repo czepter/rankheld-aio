@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { englishT, germanT } from "../test/locale-t";
 import {
   blankKpi,
   combineStates,
@@ -41,8 +42,10 @@ describe("combineStates", () => {
 
 describe("state texts", () => {
   it("tells loading and failed apart", () => {
-    expect(stateText("loading")).toBe(SECTION_LOADING);
-    expect(stateText("failed")).toBe(SECTION_FAILED);
+    expect(stateText("loading", germanT)).toBe(SECTION_LOADING);
+    expect(stateText("failed", germanT)).toBe(SECTION_FAILED);
+    expect(stateText("loading", englishT)).toBe("Loading …");
+    expect(stateText("failed", englishT)).toBe("Could not be loaded.");
     expect(SECTION_LOADING).toBe("Lädt …");
     expect(SECTION_FAILED).toBe("Konnte nicht geladen werden.");
   });

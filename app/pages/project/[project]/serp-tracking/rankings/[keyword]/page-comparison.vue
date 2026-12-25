@@ -2,7 +2,7 @@
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "Seitenvergleich",
+  title: "pageComparison.title",
 });
 
 const route = useRoute();

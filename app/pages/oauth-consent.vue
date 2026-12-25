@@ -2,7 +2,7 @@
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "Authorize access",
+  title: "pageTitles.authorizeAccess",
 });
 
 const route = useRoute();
