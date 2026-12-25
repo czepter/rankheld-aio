@@ -13,6 +13,12 @@ describe("auth middleware, signed out", () => {
   it.each([
     ["", "/project/proj_1/settings/project?section=weekly-report"],
     ["/en", "/en/project/proj_1/settings/project?section=weekly-report"],
+    // RANKH-149: the rankings link of the English mail keeps its week.
+    [
+      "/en",
+      "/en/project/proj_1/serp-tracking?startDate=2026-12-14&endDate=2026-12-20&compare=previous",
+    ],
+    ["/en", "/en/project/proj_1/recommendations"],
   ])("keeps the path and query (prefix %j)", async (prefix, fullPath) => {
     vi.stubGlobal("defineNuxtRouteMiddleware", (handler: unknown) => handler);
     vi.stubGlobal("isVisualPrototypeMode", () => false);

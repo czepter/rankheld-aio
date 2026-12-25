@@ -20,6 +20,7 @@ import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import { projectDomain } from "#server/services/serp/constants";
 import { coverageOf } from "#server/services/serp/coverage";
 import { isPositionKnown } from "~~/shared/utils/serp-coverage";
+import { localizedAppPath } from "~~/shared/utils/oauth-locale";
 import {
   isCompleteTrendDay,
   lastCompleteDay,
@@ -337,11 +338,37 @@ export type RunRankingSummaryDeps = {
   loadFirstThisWeek?: (
     context: projectRepo.ProjectNotificationContextRow,
     baseUrl: string,
+    locale: EmailLocale,
   ) => Promise<SummaryFirstThisWeek | null>;
 };
 
-function recommendationsLink(baseUrl: string, projectCuid: string) {
-  return `${baseUrl.replace(/\/+$/, "")}/project/${encodeURIComponent(projectCuid)}/recommendations`;
+/**
+ * Every link of the weekly report into the app goes through here (RANKH-149):
+ * it opens the app in the mail's language, German without a prefix and
+ * English under `/en`, the same rule as the Google and Bing sign-in returns.
+ */
+export function weeklyReportAppLink(
+  baseUrl: string,
+  path: string,
+  locale: EmailLocale,
+): string {
+  return `${baseUrl.replace(/\/+$/, "")}${localizedAppPath(path, locale)}`;
+}
+
+function projectPath(projectCuid: string, rest: string): string {
+  return `/project/${encodeURIComponent(projectCuid)}${rest}`;
+}
+
+export function recommendationsLink(
+  baseUrl: string,
+  projectCuid: string,
+  locale: EmailLocale,
+) {
+  return weeklyReportAppLink(
+    baseUrl,
+    projectPath(projectCuid, "/recommendations"),
+    locale,
+  );
 }
 
 /**
@@ -351,6 +378,7 @@ function recommendationsLink(baseUrl: string, projectCuid: string) {
 export async function loadFirstThisWeek(
   context: projectRepo.ProjectNotificationContextRow,
   baseUrl: string,
+  locale: EmailLocale,
 ): Promise<SummaryFirstThisWeek | null> {
   try {
     const report = await withDbRetry(() =>
@@ -362,7 +390,7 @@ export async function loadFirstThisWeek(
 
     return pickFirstThisWeek(
       report,
-      recommendationsLink(baseUrl, context.projectCuid),
+      recommendationsLink(baseUrl, context.projectCuid, locale),
     );
   } catch (error) {
     log.warn(
@@ -382,13 +410,18 @@ export function rankingsLink(
   baseUrl: string,
   projectCuid: string,
   window: ReportWindow,
+  locale: EmailLocale,
 ) {
   const query = new URLSearchParams({
     startDate: window.startDate,
     endDate: window.endDate,
     compare: "previous",
   });
-  return `${baseUrl.replace(/\/+$/, "")}/project/${encodeURIComponent(projectCuid)}/serp-tracking?${query}`;
+  return weeklyReportAppLink(
+    baseUrl,
+    projectPath(projectCuid, `/serp-tracking?${query}`),
+    locale,
+  );
 }
 
 /**
@@ -401,8 +434,11 @@ export function weeklyReportSettingsLink(
   projectCuid: string,
   locale: EmailLocale,
 ) {
-  const prefix = locale === "en" ? "/en" : "";
-  return `${baseUrl.replace(/\/+$/, "")}${prefix}/project/${encodeURIComponent(projectCuid)}/settings/project?section=weekly-report`;
+  return weeklyReportAppLink(
+    baseUrl,
+    projectPath(projectCuid, "/settings/project?section=weekly-report"),
+    locale,
+  );
 }
 
 export async function runRankingSummaryForProject(
@@ -423,6 +459,8 @@ export async function runRankingSummaryForProject(
   const baseUrl =
     deps.baseUrl ?? process.env.BETTER_AUTH_URL ?? "http://localhost:9999";
   const today = deps.today ?? new Date().toISOString().slice(0, 10);
+  // The language of the mail, and with it of every link in it.
+  const locale: EmailLocale = context.ownerLocale ?? "en";
 
   const window = lastCompleteWeek(today);
   const prior = previousWindow(window);
@@ -440,7 +478,7 @@ export async function runRankingSummaryForProject(
       loadWeekHeadline(context.projectId, context.rootUrl, window),
     ),
     withDbRetry(() => loadGscBlock(context.projectId)),
-    (deps.loadFirstThisWeek ?? loadFirstThisWeek)(context, baseUrl),
+    (deps.loadFirstThisWeek ?? loadFirstThisWeek)(context, baseUrl, locale),
   ]);
 
   const serp: SummarySerp = {
@@ -464,13 +502,12 @@ export async function runRankingSummaryForProject(
   }
   if (!reserved) return { status: "skipped", reason: "deduped" };
 
-  const locale: EmailLocale = context.ownerLocale ?? "en";
   const props: RankingSummaryProps = {
     projectName: context.projectName,
     weekNumber: isoWeekNumber(window.startDate),
     periodStart: window.startDate,
     periodEnd: window.endDate,
-    link: rankingsLink(baseUrl, context.projectCuid, window),
+    link: rankingsLink(baseUrl, context.projectCuid, window, locale),
     serp,
     gsc,
     firstThisWeek,
