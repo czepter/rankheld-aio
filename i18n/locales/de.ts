@@ -1836,6 +1836,8 @@ export default {
       sentenceComplete: "{pages} Seiten ab {url}, vollständig.",
       compared:
         "Verglichen mit dem Lauf vom {date}: {new} Befunde neu, {fixed} behoben.",
+      notCompared:
+        "Nur {pages} Seite geprüft, deshalb kein Vergleich mit dem Lauf vom {date}. | Nur {pages} Seiten geprüft, deshalb kein Vergleich mit dem Lauf vom {date}.",
       lighthouseOff: "Lighthouse war für diesen Lauf aus.",
     },
     pages: {
@@ -1875,7 +1877,7 @@ export default {
       },
       refusedBySite: {
         title: "Deine Website hat den Audit abgewiesen",
-        text: "Erlaube in der Firewall den User-Agent RankheldAudit oder die IP des Servers. Die {pages} bis dahin geprüften Seiten bleiben sichtbar.",
+        text: "Deine Website lässt unsere Prüfung nicht durch. Bitte deinen Hoster oder Webmaster, den Zugriff für „RankheldAudit“ zu erlauben. Starte den Audit danach erneut.",
       },
       robotsDisallowed: {
         title: "robots.txt erlaubt den Audit nicht",

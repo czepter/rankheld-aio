@@ -222,7 +222,7 @@ describeIntegration("site audit crawl", () => {
     // robots.txt, the sitemap and ten pages, each with the audit's own name.
     expect(site.requests).toHaveLength(12);
     expect(new Set(site.requests.map((r) => r.userAgent))).toEqual(
-      new Set(["RankheldAudit/1.0 (+https://rankheld.io)"]),
+      new Set(["RankheldAudit/1.0 (+https://rankheld.de)"]),
     );
     expect(injected.waitForSlot).toHaveBeenCalledTimes(12);
     expect(await db.select().from(auditFrontier)).toEqual([]);

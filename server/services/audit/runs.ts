@@ -16,6 +16,7 @@ import { resolveAuditOptions, type AuditOptionsInput } from "./options";
 import { enqueueRun, removeRunJob } from "./queue";
 
 import type { AuditTrigger } from "~~/shared/types/audit";
+import { readableSummary } from "~~/shared/utils/audit-comparison";
 
 const log = componentLogger("auditRuns");
 
@@ -44,7 +45,7 @@ function viewOfRun(run: AuditRunRow) {
     isComplete: run.isComplete,
     blockReason: run.blockReason,
     errorMessage: run.errorMessage,
-    summary: run.summary,
+    summary: readableSummary(run),
     prunedAt: run.prunedAt,
   };
 }

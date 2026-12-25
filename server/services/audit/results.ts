@@ -29,6 +29,10 @@ import type {
   AuditPageQuery,
   AuditSeverity,
 } from "~~/shared/types/audit";
+import {
+  auditComparisonOf,
+  isComparableRun,
+} from "~~/shared/utils/audit-comparison";
 
 export { AUDIT_PAGE_SORTS } from "#server/repositories/audit-page.repo";
 export type { AuditPageSort };
@@ -64,7 +68,7 @@ export async function listFindingChecks(
     runCuid,
     "project.read",
   );
-  const comparison = run.summary?.comparison;
+  const comparison = auditComparisonOf(run);
   const rows = await findingRepo.summarizeByCheck({
     runId: run.id,
     projectId: project.id,
@@ -114,13 +118,17 @@ export async function listFindingChecks(
 
 type FindingListRow = Awaited<ReturnType<typeof findingRepo.list>>[number];
 
-export function viewOfFinding(row: FindingListRow): AuditFindingDto {
+/** `compared`: whether the run is compared with one before it. */
+export function viewOfFinding(
+  row: FindingListRow,
+  compared = true,
+): AuditFindingDto {
   return {
     checkId: row.checkId,
     severity: row.severity,
     url: row.url,
     value: row.value,
-    change: row.isNew === null ? null : row.isNew ? "new" : "open",
+    change: !compared || row.isNew === null ? null : row.isNew ? "new" : "open",
     pageCuid: row.pageCuid,
     pageUrl: row.pageUrl,
     clicks28d: row.clicks,
@@ -151,10 +159,12 @@ export async function listFindingUrls(
   if (!AUDIT_CHECKS.some((check) => check.id === checkId)) {
     throw new ServiceError(404, "Unknown check");
   }
+  const compared = isComparableRun(run);
   const filter = {
     runId: run.id,
     checkIds: [checkId],
-    change: options.change,
+    // Without a comparison nothing is new or open.
+    change: compared ? options.change : undefined,
   };
   const offset = options.cursor ?? 0;
   const rows = await findingRepo.list({
@@ -170,7 +180,7 @@ export async function listFindingUrls(
   const total = await findingRepo.countMatching(filter);
   const next = offset + rows.length;
   return {
-    findings: rows.map(viewOfFinding),
+    findings: rows.map((row) => viewOfFinding(row, compared)),
     total,
     nextCursor: next < total ? next : null,
   };
@@ -334,11 +344,12 @@ export async function exportFindings(
     runCuid,
     "project.read",
   );
+  const compared = isComparableRun(run);
   const filter = {
     runId: run.id,
     checkIds: options.checkIds,
     severity: options.severity,
-    change: options.change,
+    change: compared ? options.change : undefined,
   };
   const rows = await findingRepo.list({
     ...filter,
@@ -351,7 +362,7 @@ export async function exportFindings(
   });
   return {
     // Stable: within a severity the rows keep their order by check and URL.
-    rows: rows.map(viewOfFinding).sort(bySeverity),
+    rows: rows.map((row) => viewOfFinding(row, compared)).sort(bySeverity),
     total: await findingRepo.countMatching(filter),
     date: run.startedAt ?? run.createdAt,
   };

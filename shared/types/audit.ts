@@ -75,15 +75,29 @@ export type AuditChange = {
   notRechecked: number;
 };
 
-/** Against the previous completed run, computed when the run ends. */
+/**
+ * Against the previous completed run, computed when the run ends. Only a
+ * completed run has one: `auditComparisonOf` hides any other's.
+ */
 export type AuditComparison = {
   previousRun: string;
   previousStartedAt: string | null;
   /** What the previous run counted, for the deltas of the numbers. */
   previousPages: number;
   previousBySeverity: Record<AuditSeverity, number>;
+  /**
+   * New minus fixed, by severity: the change counted only where both runs
+   * looked. Missing on runs evaluated before it existed.
+   */
+  changeBySeverity?: Record<AuditSeverity, number>;
   totals: AuditChange;
   byCheck: Record<string, AuditChange>;
+};
+
+/** The run a cancelled, blocked or failed run is not compared with. */
+export type AuditSkippedComparison = {
+  previousRun: string;
+  previousStartedAt: string | null;
 };
 
 /**
@@ -152,6 +166,8 @@ export type AuditSummary = {
   /** Missing on runs that were never evaluated. */
   findings?: AuditFindingCounts;
   comparison?: AuditComparison;
+  /** Set instead of `comparison` when the run ended before it was complete. */
+  skippedComparison?: AuditSkippedComparison;
   /** Only on runs that measured pages with Lighthouse. */
   lighthouse?: AuditLighthouseSummary;
   /** Missing on runs from before the profile existed. */

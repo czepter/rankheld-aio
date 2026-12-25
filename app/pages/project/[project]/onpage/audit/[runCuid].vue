@@ -27,7 +27,7 @@ definePageMeta({
 
 const route = useRoute();
 const router = useRouter();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const localePath = useLocalePath();
 const projectId = route.params.project as string;
 const runCuid = route.params.runCuid as string;
@@ -239,7 +239,7 @@ const title = computed(() => {
 
 const sentence = computed(() => {
   if (!run.value || active.value) return undefined;
-  const text = runSentence(t, run.value);
+  const text = runSentence(t, run.value, locale.value);
   return measuredSuffix.value
     ? `${text.replace(/\.$/, "")}, ${measuredSuffix.value}`
     : text;
@@ -410,14 +410,14 @@ const tabClass = (current: boolean) =>
         <AppAuditRunNotice class="mb-5" :project-id="projectId" :run="run" />
 
         <nav
-          class="mb-5 flex gap-5 border-b border-line text-sm"
+          class="mb-5 flex gap-5 overflow-x-auto shadow-[inset_0_-1px_0_var(--color-line)] text-sm"
           :aria-label="$t('audit.run.tabs.label')"
         >
           <NuxtLink
             v-for="item in tabs"
             :key="item.key"
             :to="{ query: tabQuery(item.key) }"
-            class="-mb-px border-b-2 px-1 py-2.5"
+            class="border-b-2 px-1 py-2.5 whitespace-nowrap"
             :class="tabClass(tab === item.key)"
             :aria-current="tab === item.key ? 'page' : undefined"
           >

@@ -9,11 +9,15 @@ import type {
   AuditSeverity,
 } from "~~/shared/types/audit";
 
+import {
+  auditComparisonOf,
+  skippedComparisonOf,
+} from "~~/shared/utils/audit-comparison";
 import { formatCount, formatTimestampDay } from "~~/shared/utils/detail-format";
 import type { SectionKpi } from "./section-state";
 
 type Params = Record<string, string | number>;
-type Translate = (key: string, params?: Params) => string;
+type Translate = (key: string, params?: Params, plural?: number) => string;
 
 export const SEVERITIES: AuditSeverity[] = ["critical", "warning", "info"];
 
@@ -31,11 +35,7 @@ const signed = (value: number) =>
   value > 0 ? `+${formatCount(value)}` : `−${formatCount(-value)}`;
 
 /** More findings are worse, fewer are better. */
-function findingChange(
-  now: number,
-  before: number,
-): Pick<SectionKpi, "change" | "tone"> {
-  const delta = now - before;
+function findingChange(delta: number): Pick<SectionKpi, "change" | "tone"> {
   return {
     change: delta === 0 ? "±0" : signed(delta),
     tone: delta > 0 ? "worse" : delta < 0 ? "better" : "neutral",
@@ -45,7 +45,7 @@ function findingChange(
 /** Pages, findings by severity and the mean response time of one run. */
 export function runKpis(t: Translate, run: AuditRunDto): SectionKpi[] {
   const summary = run.summary;
-  const comparison = summary?.comparison;
+  const comparison = auditComparisonOf(run);
   const pagesDelta = comparison
     ? run.pagesCrawled - comparison.previousPages
     : 0;
@@ -66,7 +66,10 @@ export function runKpis(t: Translate, run: AuditRunDto): SectionKpi[] {
         label: t(`audit.kpi.${severity}`),
         value: count === undefined ? "—" : formatCount(count),
         ...(count !== undefined && comparison
-          ? findingChange(count, comparison.previousBySeverity[severity])
+          ? findingChange(
+              comparison.changeBySeverity?.[severity] ??
+                count - comparison.previousBySeverity[severity],
+            )
           : { change: null, tone: "neutral" as const }),
       };
     }),
@@ -85,24 +88,51 @@ export function runKpis(t: Translate, run: AuditRunDto): SectionKpi[] {
   ];
 }
 
+/**
+ * Why an ended run that is not complete has no comparison, when there was a
+ * run to compare it with.
+ */
+export function skippedComparisonText(
+  t: Translate,
+  run: AuditRunDto,
+  locale = "de",
+): string | null {
+  const skipped = skippedComparisonOf(run);
+  if (!skipped?.previousStartedAt) return null;
+  return t(
+    "audit.run.notCompared",
+    {
+      pages: formatCount(run.pagesCrawled, locale),
+      date: formatTimestampDay(skipped.previousStartedAt, locale),
+    },
+    run.pagesCrawled,
+  );
+}
+
 /** The sentence under a run's title. */
-export function runSentence(t: Translate, run: AuditRunDto): string {
+export function runSentence(
+  t: Translate,
+  run: AuditRunDto,
+  locale = "de",
+): string {
   const parts = [
     t(run.isComplete ? "audit.run.sentenceComplete" : "audit.run.sentence", {
       pages: formatCount(run.pagesCrawled),
       url: run.startUrl,
     }),
   ];
-  const comparison = run.summary?.comparison;
+  const comparison = auditComparisonOf(run);
   if (comparison?.previousStartedAt) {
     parts.push(
       t("audit.run.compared", {
-        date: formatTimestampDay(comparison.previousStartedAt),
-        new: formatCount(comparison.totals.new),
-        fixed: formatCount(comparison.totals.fixed),
+        date: formatTimestampDay(comparison.previousStartedAt, locale),
+        new: formatCount(comparison.totals.new, locale),
+        fixed: formatCount(comparison.totals.fixed, locale),
       }),
     );
   }
+  const skipped = skippedComparisonText(t, run, locale);
+  if (skipped) parts.push(skipped);
   return parts.join(" ");
 }
 

@@ -29,7 +29,7 @@ import {
   type RunLink,
   type TileKey,
 } from "~/utils/audit-overview";
-import { shortDay } from "~/utils/audit-results";
+import { shortDay, skippedComparisonText } from "~/utils/audit-results";
 import {
   DETAIL_TABLE_CLASS,
   DETAIL_TABLE_SCROLL_CLASS,
@@ -74,7 +74,7 @@ const emit = defineEmits<{
   startLighthouse: [];
 }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 const open = ref<TileKey | null>(
   props.initialTile === undefined ? DEFAULT_TILE : props.initialTile,
@@ -98,6 +98,9 @@ const tiles = computed(() =>
   overviewTiles(t, props.run, props.runs, stateOptions.value),
 );
 const day = computed(() => shortDay(props.run.createdAt));
+const notCompared = computed(() =>
+  skippedComparisonText(t, props.run, locale.value),
+);
 
 /* ── What has to be read, once the tile that needs it is open ─────────── */
 
@@ -423,6 +426,12 @@ const headCaption = computed(() => {
           <span v-else-if="headCaption" class="text-[13px] text-fg-2">
             {{ headCaption }}
           </span>
+          <p
+            v-if="open === 'findings' && !history && notCompared"
+            class="mt-3 text-[13px] text-fg-2"
+          >
+            {{ notCompared }}
+          </p>
         </div>
 
         <div class="flex flex-wrap items-center gap-x-3.5 gap-y-2.5">
