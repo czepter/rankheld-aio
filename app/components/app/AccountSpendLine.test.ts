@@ -17,6 +17,7 @@ const STATE: AccountSpendState = {
   freeUsd: 5,
   freeUsedUp: false,
   resumesOn: null,
+  tooSmall: false,
 };
 
 const HIDDEN: AccountSpendState = {
@@ -82,16 +83,49 @@ describe("AccountSpendLine", () => {
     expect(text).not.toContain("vorgemerkt");
   });
 
-  it("shows a cap of 0 $", async () => {
+  it("names a cap of 0 $ with nothing used as too low, not planned", async () => {
     const { text, root } = await open({
       ...HIDDEN,
       limitUsd: 0,
       spentUsd: 0,
       freeUsedUp: true,
+      tooSmall: true,
     });
 
     expect(text).toContain("0,00 $ von 0,00 $ in diesem Monat verwendet.");
+    expect(text).toContain("Das Ausgabenlimit reicht nicht.");
+    expect(text).not.toMatch(/verplant|Pausiere|verbraucht/);
     const line = findAll(root, (node) => node.tag === "p")[0]!;
     expect(line.props.class).toContain("text-red");
+  });
+
+  it("names a cap of 0 $ with something used as used up, never to pause", async () => {
+    const { text } = await open({
+      ...STATE,
+      limitUsd: 0,
+      spentUsd: 0.5,
+      plannedUsd: 0,
+      freeUsd: 0,
+      freeUsedUp: true,
+      tooSmall: true,
+    });
+
+    expect(text).toContain("0,50 $ von 0,00 $ in diesem Monat verwendet");
+    expect(text).toContain("Das Monatsbudget des Kontos ist verbraucht.");
+    expect(text).not.toMatch(/verplant|Pausiere|reicht nicht/);
+  });
+
+  it("keeps the advice to pause where the planned rankings fill the cap", async () => {
+    const { text } = await open({
+      ...STATE,
+      limitUsd: 5,
+      spentUsd: 1,
+      plannedUsd: 4,
+      freeUsd: 0,
+      freeUsedUp: true,
+    });
+
+    expect(text).toContain("Pausiere Keywords");
+    expect(text).not.toContain("reicht nicht");
   });
 });

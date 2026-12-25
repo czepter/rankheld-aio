@@ -630,7 +630,7 @@ describe("PaidActionConfirm at an account cap that is too small", () => {
     expect(button("Ausgabenlimit ändern")).toBeDefined();
   });
 
-  it("keeps the used-up text once something was spent", async () => {
+  it("keeps the used-up text once something was spent, and says whom to ask instead of advising to pause", async () => {
     const { open, text } = await setup({
       spend: { ...CAP_ZERO, accountTooSmall: false },
     });
@@ -638,7 +638,8 @@ describe("PaidActionConfirm at an account cap that is too small", () => {
     await open();
 
     expect(text()).toContain("Das Monatsbudget des Kontos ist verbraucht.");
-    expect(text()).toContain("Pausiere Keywords");
+    expect(text()).toContain("Nur ein Rankheld-Admin kann das Ausgabenlimit");
+    expect(text()).not.toMatch(/Pausiere|Weiter ab/);
     expect(text()).not.toContain("Das Ausgabenlimit reicht nicht.");
   });
 
@@ -646,6 +647,157 @@ describe("PaidActionConfirm at an account cap that is too small", () => {
     const { paid } = await setup({ spend: CAP_ZERO });
     expect(paid.blocked).not.toBeNull();
   });
+});
+
+/* RANKH-133 (11a): the grey button's own note, closed bar, says whom to ask. */
+describe("PaidActionConfirm note while the bar is closed", () => {
+  const ASK_DE = "Nur ein Rankheld-Admin kann das Ausgabenlimit ändern.";
+  const ASK_EN = "Only a Rankheld admin can change the spend limit.";
+  const asked = (root: Awaited<ReturnType<typeof setup>>["root"]) =>
+    findAll(root, (node) => "data-ask-admin" in node.props).length;
+
+  const TOO_SMALL: ProjectSpend = {
+    ...SPEND,
+    state: "reached",
+    scope: "account_month",
+    accountTooSmall: true,
+  };
+
+  it.each([
+    ["de", "Das Ausgabenlimit reicht nicht.", ASK_DE],
+    ["en", "The spend limit is too low.", ASK_EN],
+  ] as const)(
+    "%s: a limit that is too low names whom to ask without opening the bar",
+    async (locale, title, ask) => {
+      language = locale;
+      const { text, root, paid } = await setup(
+        { spend: TOO_SMALL },
+        { blockNote: true },
+      );
+
+      expect(paid.phase).toBe("closed");
+      expect(text()).toContain(title);
+      expect(text()).toContain(ask);
+      expect(asked(root)).toBe(1);
+    },
+  );
+
+  it("offers an admin the way to change it on the closed note", async () => {
+    isAdmin = true;
+    const { root, button } = await setup(
+      { spend: TOO_SMALL },
+      { blockNote: true },
+    );
+
+    expect(button("Ausgabenlimit ändern")).toBeDefined();
+    expect(asked(root)).toBe(0);
+  });
+
+  it("says it once: closed note and open bar never show together", async () => {
+    const { open, text, root } = await setup(
+      { spend: TOO_SMALL },
+      { blockNote: true },
+    );
+
+    await open();
+
+    expect(text().split(ASK_DE)).toHaveLength(2);
+    expect(asked(root)).toBe(1);
+  });
+
+  it("leaves the closed note off when the page shows its own", async () => {
+    const { text } = await setup({ spend: TOO_SMALL }, { blockNote: false });
+
+    expect(text()).toBe("");
+  });
+
+  it("keeps the advice to pause where pausing frees budget: planned rankings fill the cap", async () => {
+    const planned: ProjectSpend = {
+      ...SPEND,
+      accountFreeUsedUp: { resumesOn: null },
+    };
+    const closed = await setup({ spend: planned }, { blockNote: true });
+    expect(closed.text()).toContain(
+      "Das Monatsbudget des Kontos ist verplant.",
+    );
+    expect(closed.text()).toContain(
+      "Pausiere Keywords oder wähle ein längeres Intervall",
+    );
+    expect(asked(closed.root)).toBe(0);
+    vi.unstubAllGlobals();
+
+    language = "en";
+    const english = await setup({ spend: planned }, { blockNote: true });
+    expect(english.text()).toContain("Pause keywords or choose a longer");
+  });
+
+  /* The table of RANKH-133: what an owner and a member of a foreign project
+     read, from the same two facts the server gives them. */
+  it.each([
+    {
+      row: "limit 0 $, nothing used",
+      owner: { accountTooSmall: true, limitEndsOn: null },
+      member: { accountTooSmall: true, limitEndsOn: null },
+      ownerText: "Das Ausgabenlimit reicht nicht.",
+      memberText: "Das Ausgabenlimit reicht nicht.",
+      owner_asks: true,
+      member_asks: true,
+    },
+    {
+      row: "limit 0 $, 0.50 $ used",
+      owner: { accountTooSmall: false, limitEndsOn: null },
+      member: { accountTooSmall: true, limitEndsOn: null },
+      ownerText: "Das Monatsbudget des Kontos ist verbraucht.",
+      memberText: "Das Ausgabenlimit reicht nicht.",
+      owner_asks: true,
+      member_asks: true,
+    },
+    {
+      row: "limit 1 $, 1 $ used",
+      owner: { accountTooSmall: false, limitEndsOn: "2027-01-01" },
+      member: { accountTooSmall: false, limitEndsOn: "2027-01-01" },
+      ownerText:
+        "Das Monatsbudget des Kontos ist verbraucht. Weiter ab 01.01.2027.",
+      memberText:
+        "Das Monatsbudget des Kontos ist verbraucht. Weiter ab 01.01.2027.",
+      owner_asks: false,
+      member_asks: false,
+    },
+  ])(
+    "$row: owner and member read what the table says, closed and open",
+    async ({
+      owner,
+      member,
+      ownerText,
+      memberText,
+      owner_asks,
+      member_asks,
+    }) => {
+      for (const [view, said, asks] of [
+        [owner, ownerText, owner_asks],
+        [member, memberText, member_asks],
+      ] as const) {
+        const spend: ProjectSpend = {
+          ...SPEND,
+          state: "reached",
+          scope: "account_month",
+          ...view,
+        };
+        for (const closedBar of [true, false]) {
+          const { text, root, open } = await setup(
+            { spend },
+            { blockNote: closedBar },
+          );
+          if (!closedBar) await open();
+          expect(text()).toContain(said);
+          expect(text()).not.toMatch(/Pausiere/);
+          expect(text()).not.toMatch(/\d,\d\d \$/);
+          expect(asked(root)).toBe(asks ? 1 : 0);
+          vi.unstubAllGlobals();
+        }
+      }
+    },
+  );
 });
 
 /* RANKH-131: in a narrow side card a long price left the card. Only the bar

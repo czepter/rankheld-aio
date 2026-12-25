@@ -30,7 +30,10 @@
  * - `quota`: usage of the weekly measurement quota after this action; an
  *   action that does not fit cannot be confirmed.
  * - `paid.blocked`: disable the trigger. Add `block-note` on a form so the
- *   reason shows while the bar is closed (once per page is enough).
+ *   reason shows while the bar is closed (once per page is enough). The note
+ *   carries the way out of a limit that is too low (whom to ask) like the open
+ *   bar does. A page that shows its own note with that sentence leaves
+ *   `block-note` off while its own note is up.
  * - Prices inside `rows`/`facts`/`subtitle` come from `useMoney()`, which turns
  *   hidden amounts into units.
  * - `layout="row"` (default): title and buttons on one line (research, tables).
@@ -406,12 +409,15 @@ const SECONDARY = computed(
       :class="ICON_CLASS[closedNote.tone]"
       aria-hidden="true"
     />
-    <span>
+    <div>
       <b v-if="closedNote.title" class="font-medium text-fg">{{
         `${closedNote.title} `
       }}</b
       >{{ closedNote.text }}
-    </span>
+      <div v-if="closedNote.help" class="mt-2">
+        <AppAiVisibilityLimitHelp />
+      </div>
+    </div>
   </div>
 
   <div

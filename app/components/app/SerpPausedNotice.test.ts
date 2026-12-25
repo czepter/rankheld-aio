@@ -85,7 +85,23 @@ describe("SerpPausedNotice", () => {
 
     expect(dated.text).toContain(germanT("cost.paused.account"));
     expect(dated.text).toContain("01.01.2027");
-    expect(undated.text).toContain(germanT("cost.limit.accountHelp"));
+    expect(undated.text).toContain(germanT("cost.paused.account"));
+  });
+
+  /* RANKH-133: a reached cap that waiting does not end is stopped by its size.
+     Pausing keywords frees nothing there, so the notice does not advise it. */
+  it("does not advise to pause keywords for a reached cap that never ends by waiting", async () => {
+    const { text } = await open({
+      ...REACHED,
+      scope: "account_month",
+      limitEndsOn: null,
+      accountTooSmall: false,
+      skips: [],
+    });
+
+    expect(text).toContain(germanT("cost.paused.account"));
+    expect(text).not.toContain(germanT("cost.limit.accountHelp"));
+    expect(text).not.toMatch(/Pausiere/);
   });
 
   it("calls a cap that nothing fits under too small, not used up", async () => {

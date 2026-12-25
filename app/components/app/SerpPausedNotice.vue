@@ -27,16 +27,14 @@ const notice = computed(() => {
           : "project";
   /* A cap too small for any task is not "used up": nothing was spent. */
   const tooSmall = reason === "account" && now.accountTooSmall;
-  /* A cap the planned rankings do not fit under never ends by waiting. */
-  const resume = tooSmall
-    ? ""
-    : now.limitEndsOn
+  /* A reached cap that never ends by waiting is stopped by its size: pausing
+     keywords frees nothing, so no advice here; the cost page names whom to ask. */
+  const resume =
+    !tooSmall && now.limitEndsOn
       ? t("cost.paused.resume", {
           date: formatUtcDay(now.limitEndsOn, locale.value),
         })
-      : reason === "account"
-        ? t("cost.limit.accountHelp")
-        : "";
+      : "";
   return {
     lead: since
       ? t("cost.paused.since", {

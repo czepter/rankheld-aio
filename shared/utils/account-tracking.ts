@@ -89,6 +89,11 @@ export type AccountSpendState = {
   freeUsedUp: boolean;
   /** The UTC day it is free again, or null when waiting does not help. */
   resumesOn: string | null;
+  /**
+   * The cap itself is below the cheapest task, whatever was spent: a new month
+   * or fewer keywords change nothing, only a higher cap does. Not "planned".
+   */
+  tooSmall: boolean;
 };
 
 /** Response of `GET /api/account/tracking-costs`. */

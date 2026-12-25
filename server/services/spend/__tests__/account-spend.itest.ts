@@ -820,7 +820,12 @@ describeIntegration("account spend cap: what is shown", () => {
       });
       const shown = async () =>
         (await getAccountCostOverview(owner.id)).accountSpend;
-      const state = { freeUsedUp: true, resumesOn: "2026-08-01" };
+      /* Planned full, not too small: pausing keywords still frees budget. */
+      const state = {
+        freeUsedUp: true,
+        resumesOn: "2026-08-01",
+        tooSmall: false,
+      };
       // The harness lets owners see amounts; the instance default hides them.
       expect(await shown()).toEqual({
         ...state,
@@ -861,6 +866,7 @@ describeIntegration("account spend cap: what is shown", () => {
         freeUsd: null,
         freeUsedUp: false,
         resumesOn: null,
+        tooSmall: false,
       });
       expect(overview).toMatchObject({ budgetUsd: null, total: null });
       expect(overview.projects).toEqual([
@@ -904,6 +910,32 @@ describeIntegration("account spend cap: what is shown", () => {
         freeUsd: null,
         freeUsedUp: true,
         resumesOn: null,
+        tooSmall: true,
+      });
+    });
+  });
+
+  /* RANKH-133 (11b): the header names the cap's size as the reason, so it can
+     agree with the notice under the table. A cap that is only planned full is
+     not too small: pausing keywords still frees budget there. */
+  it("tells a cap that is too small from one that is planned full", async () => {
+    await withCleanDb(async () => {
+      const { owner } = await account();
+      const tooSmall = async (usd: number, spent = 0) => {
+        await cap(owner.id, usd);
+        if (spent > 0) await seedSpent(owner.id, spent);
+        return (await getAccountCostOverview(owner.id)).accountSpend;
+      };
+
+      expect(await tooSmall(0)).toMatchObject({
+        freeUsedUp: true,
+        tooSmall: true,
+      });
+      /* The cap's size alone decides, not what was spent against it. */
+      expect(await tooSmall(0, 0.5)).toMatchObject({ tooSmall: true });
+      expect(await tooSmall(2.5)).toMatchObject({
+        freeUsedUp: false,
+        tooSmall: false,
       });
     });
   });

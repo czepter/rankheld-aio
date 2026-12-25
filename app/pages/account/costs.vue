@@ -47,33 +47,31 @@ function limitText({ name, month }: AccountProjectCost) {
 }
 
 function reachedText(project: AccountProjectCost) {
-  const { endsOn, reachedScope, accountTooSmall } = project.month;
+  const { endsOn } = project.month;
   return [
     limitText(project),
     endsOn
       ? t("account.costs.resume", {
           date: formatUtcDay(endsOn, locale.value),
         })
-      : reachedScope === "account_month" && !accountTooSmall
-        ? t("cost.limit.accountHelp")
-        : "",
+      : "",
   ]
     .filter(Boolean)
     .join(" ");
 }
 
-/* An instance limit reads the same for every project, so it shows once. A cap
-   too small for any task also says whom to ask for more. */
+/* A reached cap that waiting does not end is stopped by its size: pausing
+   keywords frees nothing, only whoever may change the limit can help. */
+const needsAdmin = ({ month }: AccountProjectCost) =>
+  month.reachedScope === "account_month" &&
+  (month.accountTooSmall || !month.endsOn);
+
+/* An instance limit reads the same for every project, so it shows once. */
 const notices = computed(() => [
   ...new Map(
     reached.value.map((project) => [
       reachedText(project),
-      {
-        text: reachedText(project),
-        help:
-          project.month.reachedScope === "account_month" &&
-          project.month.accountTooSmall,
-      },
+      { text: reachedText(project), help: needsAdmin(project) },
     ]),
   ).values(),
 ]);

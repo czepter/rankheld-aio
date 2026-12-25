@@ -10,6 +10,7 @@ import * as priceFacts from "../composables/usePriceFacts";
 import * as spend from "../composables/useProjectSpend";
 import * as history from "../composables/useResearchHistory";
 import * as market from "../composables/useResearchMarket";
+import { accountLimitText } from "../utils/account-limit";
 import * as downloadFile from "../utils/download-file";
 import * as lockedReason from "../utils/locked-reason";
 import * as moneyUtil from "~~/shared/utils/money";
@@ -69,6 +70,7 @@ const modules = {
 };
 
 const CHILDREN: Record<string, string> = {
+  AppAiVisibilityLimitHelp: "app/components/app/AiVisibilityLimitHelp.vue",
   AppPaidActionConfirm: "app/components/app/PaidActionConfirm.vue",
   RhPageHeader: "app/components/rh/RhPageHeader.vue",
   RhCard: "app/components/rh/RhCard.vue",
@@ -105,7 +107,8 @@ export const settle = async () => {
   }
 };
 
-const SPEND = {
+/** What the project's spend route answers unless a test changes it. */
+export const SPEND = {
   state: "ok",
   scope: null,
   month: "2026-12",
@@ -134,6 +137,8 @@ export async function mountPage(
   page: "domain" | "competitors" | "keyword-gap",
   answer: (call: Call) => unknown,
   query: Record<string, string> = {},
+  /** Who reads it: an admin gets the button, everyone else the sentence. */
+  { admin = false }: { admin?: boolean } = {},
 ) {
   const calls: Call[] = [];
   const fetch = async (url: string, options: Partial<Call> = {}) => {
@@ -178,6 +183,8 @@ export async function mountPage(
   vi.stubGlobal("useLocalePath", () => (path: string) => path);
   vi.stubGlobal("useRequestHeaders", () => ({}));
   vi.stubGlobal("useProjectSpend", spend.useProjectSpend);
+  vi.stubGlobal("useAuth", () => ({ isAdmin: vue.ref(admin) }));
+  vi.stubGlobal("accountLimitText", accountLimitText);
   vi.stubGlobal(
     "useAsyncData",
     (_key: unknown, handler: () => Promise<unknown>) => {
@@ -205,6 +212,7 @@ export async function mountPage(
     (app) => {
       mounted.push(app);
       app.config.warnHandler = () => {};
+      app.config.globalProperties.$t = germanT as never;
       for (const [name, child] of children) app.component(name, child);
     },
   );

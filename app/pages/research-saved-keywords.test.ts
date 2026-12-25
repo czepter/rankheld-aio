@@ -2,7 +2,7 @@
    visible amounts, and what a selection sends. */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { BASE, mountPage, type Answer } from "../test/research-page";
+import { BASE, mountPage, type Answer, SPEND } from "../test/research-page";
 import type { SavedKeywordDto } from "../../shared/types/saved-keywords";
 
 const PAGE = "app/pages/project/[project]/research/saved-keywords.vue";
@@ -204,6 +204,29 @@ describe("saved keywords page", () => {
 
     expect(page.text()).toContain(
       "Die Auswahl enthält mehrere Märkte. Filtere zuerst nach Markt.",
+    );
+  });
+});
+
+/* RANKH-133: the closed note under a blocked trigger names whom to ask, once. */
+describe("saved keywords while the account's cap is too low", () => {
+  it("says so on the closed note and names whom to ask, once", async () => {
+    const page = await mountPage(PAGE, answers(list([])), {
+      spend: {
+        ...SPEND,
+        state: "reached",
+        scope: "account_month",
+        limitEndsOn: null,
+        accountTooSmall: true,
+      },
+    });
+
+    expect(page.text().split("Das Ausgabenlimit reicht nicht.")).toHaveLength(
+      2,
+    );
+    expect(page.marked("data-ask-admin")).toHaveLength(1);
+    expect(page.text()).toContain(
+      "Nur ein Rankheld-Admin kann das Ausgabenlimit",
     );
   });
 });
