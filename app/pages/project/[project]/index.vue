@@ -494,6 +494,7 @@ const MOVERS_BASIS = t("overview.movers.basis", {
             :secondary="row.secondary"
             :value="row.value"
             :tone="row.tone"
+            wrap-secondary
           />
           <p v-if="list.rows.length === 0" class="py-3.5 text-sm text-fg-2">
             {{
