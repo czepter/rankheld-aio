@@ -63,13 +63,41 @@ beforeEach(async () => {
   }
 });
 
+/** Our proxy's own address: every request from outside arrives from it. */
+const PROXY = "10.0.0.1";
+
+/**
+ * A visitor at `ip` through our proxy, which writes that address into
+ * X-Forwarded-For. Without `ip`, the call the page renderer makes in process
+ * with nothing to pass on.
+ */
 const get = (token: string, ip?: string, query?: Record<string, string>) =>
   callEndpointWithResponse<Record<string, unknown>>(route, {
     method: "GET",
     params: { token },
     ...(query ? { query } : {}),
-    ...(ip ? { headers: { "x-forwarded-for": `${ip}, 10.0.0.1` } } : {}),
+    ...(ip ? { peer: PROXY, headers: { "x-forwarded-for": ip } } : {}),
   });
+
+/** A request with the given X-Forwarded-For, from `peer` or in process. */
+const raw = (token: string, forwardedFor?: string, peer?: string) =>
+  callEndpointWithResponse<Record<string, unknown>>(route, {
+    method: "GET",
+    params: { token },
+    ...(peer ? { peer } : {}),
+    ...(forwardedFor ? { headers: { "x-forwarded-for": forwardedFor } } : {}),
+  });
+
+/** Calls until the first refusal; how many were let through before it. */
+async function allowedBefore429(call: (n: number) => ReturnType<typeof raw>) {
+  let allowed = 0;
+  while (allowed < 100) {
+    const answer = await call(allowed);
+    if (answer.statusCode === 429) return allowed;
+    allowed += 1;
+  }
+  return allowed;
+}
 
 type LinkInput = Partial<Parameters<typeof makeProjectShareLink>[0]>;
 
@@ -351,6 +379,72 @@ describeIntegration("GET /api/share/:token", () => {
       expect(last.headers).toEqual({ ...HEADERS, "retry-after": "1" });
       expect((await get(unknown, "203.0.113.8")).statusCode).toBe(404);
       expect(JSON.stringify(await getRedis().keys("*"))).not.toContain(unknown);
+    });
+  });
+
+  it.each([
+    ["replaces the header", (_: number) => "203.0.113.7"],
+    [
+      "appends to the header",
+      (n: number) => `198.51.100.${n}, 10.9.${n % 7}.1, 203.0.113.7`,
+    ],
+  ])(
+    "stops a visitor whose own entries change on every call, when the proxy %s",
+    async (_, header) => {
+      await withCleanDb(async () => {
+        const unknown = newShareToken().token;
+        const allowed = await allowedBefore429((n) =>
+          raw(unknown, header(n), PROXY),
+        );
+        expect(allowed).toBeGreaterThanOrEqual(60);
+        expect(allowed).toBeLessThan(75);
+      });
+    },
+  );
+
+  it("does not spend another address's budget on an entry the visitor wrote", async () => {
+    await withCleanDb(async () => {
+      const unknown = newShareToken().token;
+      for (let n = 0; n < 80; n += 1) {
+        await raw(unknown, "203.0.113.8, 203.0.113.7", PROXY);
+      }
+      expect((await raw(unknown, "203.0.113.8", PROXY)).statusCode).toBe(404);
+    });
+  });
+
+  it("lets two visitors with different addresses through while each other is stopped", async () => {
+    await withCleanDb(async () => {
+      const unknown = newShareToken().token;
+      await allowedBefore429(() =>
+        raw(unknown, "198.51.100.1, 203.0.113.7", PROXY),
+      );
+      expect(
+        (await raw(unknown, "198.51.100.1, 203.0.113.8", PROXY)).statusCode,
+      ).toBe(404);
+    });
+  });
+
+  it("counts the address of the connection when there is no header, and still limits", async () => {
+    await withCleanDb(async () => {
+      const unknown = newShareToken().token;
+      const allowed = await allowedBefore429(() =>
+        raw(unknown, undefined, "203.0.113.7"),
+      );
+      expect(allowed).toBeGreaterThanOrEqual(60);
+      expect(allowed).toBeLessThan(75);
+      expect((await raw(unknown, undefined, "203.0.113.8")).statusCode).toBe(
+        404,
+      );
+    });
+  });
+
+  it("counts the page renderer's call for the visitor whose address it passes on", async () => {
+    await withCleanDb(async () => {
+      const unknown = newShareToken().token;
+      await allowedBefore429(() => raw(unknown, "203.0.113.7", PROXY));
+      /* In process, no connection, the resolved address passed on. */
+      expect((await raw(unknown, "203.0.113.7")).statusCode).toBe(429);
+      expect((await raw(unknown, "203.0.113.8")).statusCode).toBe(404);
     });
   });
 

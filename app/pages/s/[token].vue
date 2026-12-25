@@ -19,7 +19,8 @@ definePageMeta({ layout: false });
 const route = useRoute();
 const { t, locale } = useI18n();
 const token = route.params.token as string;
-/* The server's render passes the visitor's address on for the rate limit. */
+/* The server's render passes the visitor's address on for the rate limit:
+   X-Forwarded-For holds only the address resolved for this page request. */
 const headers = useRequestHeaders(["x-forwarded-for"]);
 
 const knownArea = (value: unknown) =>
