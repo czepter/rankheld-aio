@@ -748,3 +748,172 @@ describe("KI-Sichtbarkeit: no next run while nothing will run", () => {
     expect(text).not.toContain("nächste Versuch");
   });
 });
+
+/* RANKH-133 (14, 15): a limit greys "Fortsetzen" and "KI-Suchen bestätigen".
+   The reason stands next to them without a click, once per view, with the
+   texts of every other paid button; an admin is sent to the binding limit. */
+describe("KI-Sichtbarkeit: buttons a limit blocks", () => {
+  const NOTE_ID = "ai-visibility-limit-note";
+  const USED_UP = {
+    kind: "accountMonth",
+    reached: true,
+    resumesOn: null,
+  } as const;
+  /* One active question, two paused ones and an AI search to confirm. */
+  const crowded = {
+    settings: {
+      ...settingsView(),
+      activeEngines: ["chatgpt", "google_ai_mode"],
+      pendingEngines: ["gemini"],
+    },
+    questions: [
+      question(
+        "q1",
+        "Welcher Fotograf in Jena macht natürliche Hochzeitsfotos?",
+      ),
+      question(
+        "q22",
+        "Was kostet ein Hochzeitsfotograf in Thüringen?",
+        "paused",
+      ),
+      question("q333", "Wer fotografiert Hochzeiten in Weimar?", "paused"),
+    ],
+  };
+  const count = (html: string, needle: string) => html.split(needle).length - 1;
+  /* The opening tags of the grey buttons. */
+  const buttons = (html: string, marker: string) =>
+    [...html.matchAll(/<button[^>]*>/g)]
+      .map((match) => match[0])
+      .filter((tag) => tag.includes(marker));
+
+  it.each([
+    ["de", "Das Monatsbudget des Kontos ist verbraucht.", "Wende dich an ihn"],
+    ["en", "monthly budget is used up.", "admin"],
+  ] as const)(
+    "%s: says why once for two paused questions and the confirmation, beside the grey buttons",
+    async (locale, reason, ask) => {
+      const html = await renderScreen(INDEX, {
+        ...crowded,
+        blocked: USED_UP,
+        locale,
+      });
+      const text = visibleText(html);
+
+      expect(count(html, "data-paid-blocked")).toBe(1);
+      expect(count(html, `id="${NOTE_ID}"`)).toBe(1);
+      expect(count(text, reason)).toBe(1);
+      expect(text).toContain(ask);
+      expect(count(html, "data-ask-admin")).toBe(1);
+      const grey = [
+        ...buttons(html, "data-resume"),
+        ...buttons(html, "data-confirm-engines"),
+      ];
+      expect(grey).toHaveLength(3);
+      for (const tag of grey) {
+        expect(tag).toContain("disabled");
+        expect(tag).toContain(`aria-describedby="${NOTE_ID}"`);
+      }
+    },
+  );
+
+  it("names a limit too small for any task the way the other buttons do", async () => {
+    const text = visibleText(
+      await renderScreen(INDEX, {
+        ...crowded,
+        blocked: {
+          kind: "accountMonth",
+          reached: true,
+          resumesOn: null,
+          tooSmall: true,
+        },
+      }),
+    );
+
+    expect(count(text, "Das Ausgabenlimit reicht nicht.")).toBe(1);
+    expect(text).toContain("Wende dich an ihn");
+  });
+
+  it("names the day a used up cap ends, without the admin sentence", async () => {
+    const html = await renderScreen(INDEX, {
+      ...crowded,
+      blocked: { kind: "accountMonth", reached: true, resumesOn: "2027-01-01" },
+    });
+
+    expect(visibleText(html)).toContain(
+      "Das Monatsbudget des Kontos ist verbraucht. Weiter ab 01.01.2027.",
+    );
+    expect(html).not.toContain("data-ask-admin");
+  });
+
+  it("shows it on the page of a paused question too", async () => {
+    const html = await renderScreen(DETAIL, {
+      detail: { ...detail(), state: "paused" },
+      route: { question: "q1" },
+      blocked: USED_UP,
+    });
+
+    expect(count(html, "data-paid-blocked")).toBe(1);
+    const [tag] = buttons(html, "data-resume");
+    expect(tag).toContain(`aria-describedby="${NOTE_ID}"`);
+  });
+
+  it("shows nothing without a limit, and no pointer from the buttons", async () => {
+    const html = await renderScreen(INDEX, crowded);
+
+    expect(html).not.toContain("data-paid-blocked");
+    expect(html).not.toContain("aria-describedby");
+  });
+
+  it("shows no note to someone who may not spend", async () => {
+    const html = await renderScreen(INDEX, {
+      ...crowded,
+      blocked: USED_UP,
+      role: "viewer",
+    });
+
+    expect(html).not.toContain("data-paid-blocked");
+  });
+
+  const changeLink = (html: string) =>
+    [...html.matchAll(/<a[^>]*data-change-limit[^>]*>/g)].map((m) => m[0]);
+
+  it("sends an admin to the owner in the user administration when the account cap blocks", async () => {
+    const html = await renderScreen(INDEX, {
+      ...crowded,
+      blocked: USED_UP,
+      admin: true,
+      spend: { adminLimit: { binding: "account", ownerId: "owner-1" } },
+    });
+
+    const links = changeLink(html);
+    expect(links).toHaveLength(1);
+    expect(links[0]).toContain('to="/admin/users/owner-1"');
+  });
+
+  it.each([
+    ["the account cap", "account", "/admin/users/owner-1"],
+    ["the project limit", "project", "/admin/dataforseo"],
+    ["an instance limit", "instance", "/admin/dataforseo"],
+  ] as const)(
+    "sends an admin to where %s is changed from a skipped run",
+    async (_, binding, target) => {
+      const html = await renderScreen(INDEX, {
+        admin: true,
+        spend: { adminLimit: { binding, ownerId: "owner-1" } },
+        results: {
+          latestRun: {
+            periodStart: "2026-12-21",
+            createdAt: "2026-12-21T08:00:00.000Z",
+            state: "skipped",
+            skipReason: "spend_limit:project_month",
+          },
+          results: [],
+        },
+      });
+
+      const links = changeLink(html);
+      expect(links).toHaveLength(1);
+      expect(links[0]).toContain(`to="${target}"`);
+    },
+  );
+});

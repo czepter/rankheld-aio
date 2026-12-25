@@ -69,6 +69,22 @@ export type ProjectSpend = {
   accountTooSmall: boolean;
   /** What was left out this month because of a limit. */
   skips: { feature: string; scope: SpendScope; units: number; since: string }[];
+  /**
+   * Only for a Rankheld admin, decided by the server from the session: which
+   * limit binds and whose account it is, so "Ausgabenlimit ändern" opens the
+   * place where that limit is changed. The key is missing for everyone else.
+   */
+  adminLimit?: AdminLimitTarget;
+};
+
+/**
+ * `account`: the owner's monthly cap (changed in the user administration);
+ * `project`: the project's own or default limit; `instance`: a day or month
+ * limit of the whole instance; null while no limit binds.
+ */
+export type AdminLimitTarget = {
+  binding: "account" | "project" | "instance" | null;
+  ownerId: string;
 };
 
 /** How far back `GET /api/projects/[cuid]/spend-history` looks. */

@@ -2,7 +2,10 @@
    real result cells and table, and stand-ins for dialogs and menus. Nothing
    here reaches a provider: every request is answered by the fixtures. */
 import * as aiVisibilityComposable from "../composables/useAiVisibility";
+import type { LimitNotice } from "../composables/usePaidAction";
+import { accountLimitText } from "../utils/account-limit";
 import * as aiVisibility from "../utils/ai-visibility";
+import * as money from "~~/shared/utils/money";
 import * as sectionState from "../utils/section-state";
 import * as sharedAiVisibility from "~~/shared/utils/ai-visibility";
 import type {
@@ -142,6 +145,15 @@ export type ScreenOptions = {
   route?: Record<string, string>;
   /** Replaces registered components, e.g. a real icon for a screenshot. */
   components?: Record<string, unknown>;
+  /**
+   * A limit blocks the project's paid buttons: "Fortsetzen", the limit note
+   * and the closed paid bar are then the real components.
+   */
+  blocked?: LimitNotice;
+  /** The signed-in user is a Rankheld admin. */
+  admin?: boolean;
+  /** The project's spend answer, as an admin's carries `adminLimit`. */
+  spend?: Record<string, unknown>;
 };
 
 const passSlots = (tag: string) =>
@@ -165,6 +177,7 @@ export async function renderScreen(path: string, options: ScreenOptions = {}) {
     "ai-visibility-questions": options.questions ?? QUESTIONS,
     "ai-visibility-results": options.results ?? RESULTS,
     "ai-visibility-question": options.detail ?? null,
+    "project-spend": options.spend ?? null,
   };
   const locale = options.locale ?? "de";
   const t = locale === "en" ? englishT : germanT;
@@ -188,7 +201,14 @@ export async function renderScreen(path: string, options: ScreenOptions = {}) {
       ]),
     }),
     useProjectCapabilities: capabilities,
-    useAuth: () => ({ isAdmin: vue.ref(false) }),
+    useAuth: () => ({
+      isAdmin: vue.ref(options.admin ?? false),
+      user: vue.ref({ id: "me" }),
+    }),
+    useProjectSpend: () => ({
+      data: vue.ref(data["project-spend"]),
+    }),
+    accountLimitText,
     createError: (input: { statusCode: number; message: string }) =>
       Object.assign(new Error(input.message), input),
     navigateTo: async () => {},
@@ -224,14 +244,39 @@ export async function renderScreen(path: string, options: ScreenOptions = {}) {
     },
     "~/utils/ai-visibility": aiVisibility,
     "~/utils/section-state": sectionState,
-    /* A render test never opens a paid bar. */
+    /* A render test never opens a paid bar; it may be blocked. */
     "~/composables/usePaidAction": {
-      usePaidAction: () => vue.reactive({ phase: "closed", blocked: null }),
+      usePaidAction: () =>
+        vue.reactive({ phase: "closed", blocked: options.blocked ?? null }),
+      useStandingLimit: () => vue.computed(() => options.blocked ?? null),
     },
+    "~~/shared/utils/money": money,
     "~~/shared/utils/ai-visibility": sharedAiVisibility,
   };
   const load = (file: string) =>
     loadSfc(file, { modules, globals, render: true });
+  /* "Fortsetzen" with the same closed, maybe blocked bar as every other. */
+  const resume = () =>
+    loadSfc("app/components/app/AiVisibilityResume.vue", {
+      modules: {
+        ...modules,
+        "~/composables/useAiVisibility": {
+          ...aiVisibilityComposable,
+          useOneMoreQuestion: () => ({
+            paid: vue.reactive({
+              phase: "closed",
+              blocked: options.blocked ?? null,
+            }),
+            rows: undefined,
+            fits: true,
+            blockedText: null,
+            confirmText: () => "",
+          }),
+        },
+      },
+      globals,
+      render: true,
+    });
 
   const page = await load(path);
   const app = vue.createSSRApp({
@@ -244,6 +289,7 @@ export async function renderScreen(path: string, options: ScreenOptions = {}) {
     AppAiVisibilityResult: "app/components/app/AiVisibilityResult.vue",
     AppAiVisibilityTable: "app/components/app/AiVisibilityTable.vue",
     AppAiVisibilityLimitHelp: "app/components/app/AiVisibilityLimitHelp.vue",
+    AppAiVisibilityLimitNote: "app/components/app/AiVisibilityLimitNote.vue",
     AppAiVisibilityPendingEngines:
       "app/components/app/AiVisibilityPendingEngines.vue",
     AppCapabilityGate: "app/components/app/CapabilityGate.vue",
@@ -273,13 +319,24 @@ export async function renderScreen(path: string, options: ScreenOptions = {}) {
         vue.h("button", { "data-locked": "" }, props.label),
     }),
   );
-  app.component("AppPaidActionConfirm", { render: () => null });
+  if (options.blocked) {
+    app.component(
+      "AppPaidActionConfirm",
+      await load("app/components/app/PaidActionConfirm.vue"),
+    );
+  } else {
+    app.component("AppPaidActionConfirm", { render: () => null });
+  }
   app.component("AppAiVisibilitySetup", {
     render: () => vue.h("div", { "data-setup-form": "" }),
   });
-  app.component("AppAiVisibilityResume", {
-    render: () => vue.h("button", { "data-resume": "" }, "Fortsetzen"),
-  });
+  if (options.blocked) {
+    app.component("AppAiVisibilityResume", await resume());
+  } else {
+    app.component("AppAiVisibilityResume", {
+      render: () => vue.h("button", { "data-resume": "" }, "Fortsetzen"),
+    });
+  }
   for (const name of [
     "DropdownMenu",
     "DropdownMenuTrigger",

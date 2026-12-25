@@ -1,14 +1,19 @@
 <script setup lang="ts">
 /*
  * "Fortsetzen" for a paused question, with the paid bar right under it: a
- * resumed question is asked, and paid, every week again.
+ * resumed question is asked, and paid, every week again. While a limit
+ * blocks it, the view's one `AppAiVisibilityLimitNote` says why.
  */
 import {
   aiVisibilityApi,
   errorCode,
   useOneMoreQuestion,
 } from "~/composables/useAiVisibility";
-import { formatLongDay, nextRunDay } from "~/utils/ai-visibility";
+import {
+  AI_VISIBILITY_LIMIT_NOTE_ID,
+  formatLongDay,
+  nextRunDay,
+} from "~/utils/ai-visibility";
 import type { AiVisibilityQuestionDto } from "~~/shared/types/ai-visibility";
 
 const props = defineProps<{
@@ -49,6 +54,9 @@ const { paid, rows, fits, blockedText, confirmText } = useOneMoreQuestion({
         v-if="paid.phase === 'closed'"
         variant="secondary"
         :disabled="!!paid.blocked || full"
+        :aria-describedby="
+          paid.blocked ? AI_VISIBILITY_LIMIT_NOTE_ID : undefined
+        "
         data-resume
         @click="paid.open()"
       >

@@ -3,6 +3,7 @@ import type {
   AccountCostOverview,
   AccountProjectCost,
 } from "~~/shared/utils/account-tracking";
+import { accountCapText } from "~/utils/account-limit";
 import { formatUtcDay } from "~~/shared/utils/money";
 
 definePageMeta({
@@ -30,6 +31,15 @@ const reached = computed(() =>
   projects.value.filter((project) => project.month.reached),
 );
 
+/* The owner's cap has one reason and one date on this page, decided by the
+   server: the line above the table reads the same (`accountCapText`). */
+const accountCap = computed(() => {
+  const reason = overview.value?.accountSpend?.reason;
+  return reason && reason.kind !== "planned"
+    ? accountCapText(reason, t, locale.value)
+    : null;
+});
+
 function limitText({ name, month }: AccountProjectCost) {
   /* An instance limit is not the project's, and its amount stays unnamed. */
   if (month.reachedScope === "instance_day") return t("cost.paused.day");
@@ -47,6 +57,9 @@ function limitText({ name, month }: AccountProjectCost) {
 }
 
 function reachedText(project: AccountProjectCost) {
+  if (project.month.reachedScope === "account_month" && accountCap.value) {
+    return accountCap.value.sentence;
+  }
   const { endsOn } = project.month;
   return [
     limitText(project),
@@ -62,16 +75,22 @@ function reachedText(project: AccountProjectCost) {
 
 /* A reached cap that waiting does not end is stopped by its size: pausing
    keywords frees nothing, only whoever may change the limit can help. */
-const needsAdmin = ({ month }: AccountProjectCost) =>
-  month.reachedScope === "account_month" &&
-  (month.accountTooSmall || !month.endsOn);
+const needsAdmin = ({ month }: AccountProjectCost) => {
+  if (month.reachedScope !== "account_month") return false;
+  if (accountCap.value) return accountCap.value.help;
+  return month.accountTooSmall || !month.endsOn;
+};
 
 /* An instance limit reads the same for every project, so it shows once. */
 const notices = computed(() => [
   ...new Map(
     reached.value.map((project) => [
       reachedText(project),
-      { text: reachedText(project), help: needsAdmin(project) },
+      {
+        text: reachedText(project),
+        help: needsAdmin(project),
+        account: project.month.reachedScope === "account_month",
+      },
     ]),
   ).values(),
 ]);
@@ -297,7 +316,9 @@ const NUM = `${TD} text-right tabular-nums whitespace-nowrap`;
           <div>
             {{ notice.text }}
             <div v-if="notice.help" class="mt-2">
-              <AppAiVisibilityLimitHelp />
+              <AppAiVisibilityLimitHelp
+                :limit="notice.account ? 'account' : undefined"
+              />
             </div>
           </div>
         </div>
