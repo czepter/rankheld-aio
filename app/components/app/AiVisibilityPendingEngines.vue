@@ -2,7 +2,8 @@
 /*
  * AI searches switched on since the cost was confirmed (RANKH-129): they are
  * not asked until someone who may spend confirms the month of all of them.
- * Everyone else reads the notice, without a button.
+ * Everyone else reads the notice, without a button. While a limit blocks
+ * the button, the view's one `AppAiVisibilityLimitNote` says why.
  */
 import { computed, ref } from "vue";
 
@@ -15,7 +16,7 @@ import {
   monthEstimate,
 } from "~/composables/useAiVisibility";
 import { usePaidAction } from "~/composables/usePaidAction";
-import { engineList } from "~/utils/ai-visibility";
+import { AI_VISIBILITY_LIMIT_NOTE_ID, engineList } from "~/utils/ai-visibility";
 import type {
   AiVisibilityCostPreviewDto,
   AiVisibilitySettingsViewDto,
@@ -142,6 +143,9 @@ const confirmText = computed(() => {
           v-if="paid.phase === 'closed'"
           variant="secondary"
           :disabled="!!paid.blocked"
+          :aria-describedby="
+            paid.blocked ? AI_VISIBILITY_LIMIT_NOTE_ID : undefined
+          "
           data-confirm-engines
           @click="paid.open()"
         >

@@ -305,6 +305,8 @@ export type ProjectNotificationContextRow = {
   ownerLocale: "de" | "en" | null;
   /** The owner has not switched this project's mails off. */
   mailsEnabled: boolean;
+  /** The owner has not switched this project's weekly report off. */
+  weeklyReportEnabled: boolean;
 };
 
 /**
@@ -328,6 +330,7 @@ export async function listNotificationContexts(): Promise<
       ownerName: user.name,
       ownerLocale: user.locale,
       mailsEnabled: projects.mailsEnabled,
+      weeklyReportEnabled: projects.weeklyReportEnabled,
     })
     .from(projects)
     .innerJoin(user, eq(projects.userId, user.id))
@@ -501,6 +504,19 @@ export async function setMailsEnabled(
   const rows = await db
     .update(projects)
     .set({ mailsEnabled })
+    .where(eq(projects.id, projectId))
+    .returning({ id: projects.id });
+  return rows.length > 0;
+}
+
+/** Switches a project's weekly report on or off. False when the project is gone. */
+export async function setWeeklyReportEnabled(
+  projectId: number,
+  weeklyReportEnabled: boolean,
+): Promise<boolean> {
+  const rows = await db
+    .update(projects)
+    .set({ weeklyReportEnabled })
     .where(eq(projects.id, projectId))
     .returning({ id: projects.id });
   return rows.length > 0;

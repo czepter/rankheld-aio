@@ -415,7 +415,7 @@ const SECONDARY = computed(
       }}</b
       >{{ closedNote.text }}
       <div v-if="closedNote.help" class="mt-2">
-        <AppAiVisibilityLimitHelp />
+        <AppAiVisibilityLimitHelp limit="account" />
       </div>
     </div>
   </div>
@@ -549,7 +549,7 @@ const SECONDARY = computed(
             }}</b
             >{{ note.text }}
             <div v-if="note.help" class="mt-2">
-              <AppAiVisibilityLimitHelp />
+              <AppAiVisibilityLimitHelp limit="account" />
             </div>
           </div>
         </div>

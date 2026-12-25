@@ -7,7 +7,7 @@ import { passwordField } from "~/utils/auth-schemas";
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "Security settings",
+  title: "account.security.pageTitle",
 });
 
 z.config({ jitless: true });
@@ -61,7 +61,7 @@ const submitPw = pwForm.handleSubmit(async (values) => {
 </script>
 
 <template>
-  <AppAccountSettingsShell title="Security">
+  <AppAccountSettingsShell :title="$t('account.nav.security')">
     <Card>
       <CardHeader>
         <CardTitle>{{ $t("account.password.heading") }}</CardTitle>

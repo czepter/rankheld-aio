@@ -313,6 +313,13 @@ export const projects = pgTable(
      * choice belongs to the property and resets when it changes hands.
      */
     mailsEnabled: boolean("mails_enabled").notNull().default(true),
+    /**
+     * The weekly ranking report only (RANKH-150); alerts and the other mails
+     * follow `mailsEnabled`. Belongs to the owner and resets on a hand-over.
+     */
+    weeklyReportEnabled: boolean("weekly_report_enabled")
+      .notNull()
+      .default(true),
     // The own-domain backlink archive (RANKH-54): off | weekly | daily. Paid and
     // scheduled, so it starts only when the user switches it on.
     backlinkArchiveInterval: text("backlink_archive_interval")

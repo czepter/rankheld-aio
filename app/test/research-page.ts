@@ -156,6 +156,8 @@ export async function mountPage(
     useLocalePath: () => (to: string) => to,
     useRequestHeaders: () => ({}),
     useAuth: () => ({ isAdmin: vue.ref(admin) }),
+    /* Only an admin's limit button reads it; the binding limit is unknown. */
+    useProjectSpend: () => ({ data: vue.ref(null) }),
     useAsyncData,
     useMoney,
     accountLimitText: accountLimit.accountLimitText,

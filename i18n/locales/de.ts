@@ -177,6 +177,14 @@ export default {
       tracking: "Tracking",
       sessions: "Sitzungen",
     },
+    security: {
+      pageTitle: "Sicherheitseinstellungen",
+    },
+    sessions: {
+      pageTitle: "Sitzungseinstellungen",
+      current: "Aktuelle Sitzung",
+      signedInAs: "Angemeldet als",
+    },
     costs: {
       heading: "Tracking & Kosten",
       monthlyBudget: "Monatsbudget",
@@ -5790,6 +5798,72 @@ export default {
       measures: { tile: "Erledigte Maßnahmen", row: "Erledigte Maßnahmen" },
     },
   },
+  overview: {
+    title: "Übersicht",
+    projectFallback: "Projekt",
+    open: "Öffnen",
+    compared: "{current} gegenüber {before}",
+    asOf: "Stand {date}",
+    asOfCompared: "Stand {date} gegenüber {baseline}",
+    gscStatus: {
+      missingRefreshToken:
+        "Google hat keinen Refresh Token geliefert. Bitte starte die Verbindung erneut.",
+      connected: "Property verbunden. Der Sync läuft.",
+      other: "GSC-Status: {status}",
+    },
+    serp: {
+      sinceLastWeek: "Gegenüber letzter Woche",
+      keywords: "{n} Keyword | {n} Keywords",
+      noComparable: "Keine vergleichbaren Messungen.",
+      top3: "Keywords Top 3",
+      top10: "Keywords Top 10",
+    },
+    onpage: {
+      pagesLive: "Seiten live",
+      httpErrors: "HTTP-Fehler",
+      cwvGood: "CWV gut",
+      sitemapCoverage: "Sitemap-Abdeckung",
+      noPages: "Keine Seiten erfasst.",
+      notMeasured: "Noch kein Stand",
+    },
+    clicks: {
+      title: "Klicks pro Tag",
+      unit: "Klicks",
+      summary: "Klicks pro Tag vom {from} bis {to}, zusammen {total}",
+      day: "Tag",
+    },
+    position: {
+      against: "{range}, gegen {name}",
+      ownDomain: "Eigene Domain",
+      noKeywords: "Keine getrackten Keywords.",
+      summary: "Durchschnittliche Position vom {from} bis {to}: {names}",
+      and: " und ",
+      date: "Datum",
+    },
+    movers: {
+      winners: "Top-Gewinner",
+      losers: "Top-Verlierer",
+      basis: "{range}, alle Quellen",
+      none: "Keine Bewegungen.",
+      searchConsole: "Search Console",
+      lcp: "LCP {from} s → {to} s",
+      places: "{sign}{n} Platz | {sign}{n} Plätze",
+      positions: "{sign}{n} Positionen",
+    },
+    notes: {
+      title: "Letzte Notizen",
+      open: "Notizen öffnen",
+      none: "Noch keine Notizen.",
+      create: "Notiz anlegen",
+      kind: "Typ: ",
+    },
+  },
+  noteKind: {
+    note: "Notiz",
+    measure: "Maßnahme",
+    incident: "Vorfall",
+    experiment: "Experiment",
+  },
   setupChecklist: {
     title: "Projekt einrichten",
     progress: "{done} von {total} erledigt",
@@ -5942,6 +6016,7 @@ export default {
         noLosers: "Keine Verlierer.",
         asOf: "Stand {date}",
         asOfSpan: "Stand {from}–{to}",
+        serpAsOf: "SERP Tracking: {asOf}",
       },
       extras: {
         steadier: "{value} stabiler",
@@ -5970,8 +6045,9 @@ export default {
       kpiTop10: "Top 10",
       kpiPagesTop3: "Seiten Top 3",
       kpiPagesTop10: "Seiten Top 10",
-      kpiVisibility: "Sichtbarkeit",
-      kpiVisibilityLatestDay: "Letzter Messtag, ungewichtet",
+      kpiVisibility: "Sichtbarkeit, jedes Keyword gleich",
+      kpiVisibilityLatestDay:
+        "Letzter vollständiger Messtag. Jedes Keyword zählt gleich viel, egal wie oft danach gesucht wird.",
       kpiVolatility: "Volatilität",
       kpiMoved: "Bewegte Keywords",
       dateRangeLabel: "Zeitraum",
@@ -6083,6 +6159,8 @@ export default {
       deltaColumn: {
         pendingSecondMeasurement:
           "Veränderung ab der zweiten Messung verfügbar",
+        left: "Von Platz {from} aus den Top {depth} gefallen",
+        entered: "Neu auf Platz {to}, vorher nicht in den Top {depth}",
       },
       bulkBar: {
         selectedCount: "{count} ausgewählt",
@@ -7814,5 +7892,21 @@ export default {
       siteFullUser: "Voller Zugriff",
       siteRestrictedUser: "Eingeschränkter Zugriff",
     },
+  },
+  weeklyReport: {
+    title: "Wochenbericht",
+    on: "Jeden Montag um 07:00 kommt eine Mail mit den Rankings der letzten Woche. Ranking-Warnungen kommen weiter, auch wenn du ihn abschaltest.",
+    off: "Aus",
+    offText:
+      "Für {property} kommt kein Wochenbericht. Ranking-Warnungen kommen weiter.",
+    paused: "Pausiert",
+    mailsOff:
+      "Für {property} sind gerade alle Mails aus, auch der Wochenbericht. Das änderst du unter Mitglieder bei „Mails zu {property}“.",
+    mailsOffLink: "Zu den Mitgliedern",
+    switchLabel: "Wochenbericht für {property}",
+    loadFailed: "Ob der Wochenbericht an ist, ließ sich nicht laden.",
+    retry: "Erneut laden",
+    saveFailed: "Die Änderung ließ sich nicht speichern.",
+    loading: "Wird geladen …",
   },
 };

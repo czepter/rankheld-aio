@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parse } from "vue/compiler-sfc";
 import { loadSfc, renderToString, vue } from "./load-sfc";
-import { englishT } from "./locale-t";
+import { englishT, germanT } from "./locale-t";
 
 const IMPORT_SOURCE =
   /^import\s+(?!type\s)[\s\S]*?\s+from\s+["']([^"']+)["']/gm;
@@ -29,7 +29,10 @@ async function modulesOf(script: string) {
   return Object.fromEntries(entries) as Record<string, unknown>;
 }
 
-const SHOWN_SLOTS = ["default", "actions", "chips", "note"];
+const SHOWN_SLOTS = ["default", "actions", "chips", "chip", "note"];
+
+/* What a form field hands its slot, so a page that reads it renders. */
+const SLOT_PROPS = { field: {}, errors: [] };
 
 const printing = vue.defineComponent({
   inheritAttrs: false,
@@ -38,7 +41,7 @@ const printing = vue.defineComponent({
     () =>
       vue.h("div", [
         JSON.stringify(attrs),
-        ...SHOWN_SLOTS.map((name) => slots[name]?.() as never),
+        ...SHOWN_SLOTS.map((name) => slots[name]?.(SLOT_PROPS) as never),
       ]),
 });
 
@@ -56,11 +59,20 @@ export const i18nGlobals = {
 };
 
 /** The HTML of the screen, unescaped: texts, labels and handed-over values. */
-export async function renderEnglish(
+export const renderEnglish = (
+  path: string,
+  globals: Record<string, unknown>,
+  props: Record<string, unknown> = {},
+) => renderScreen("en", path, globals, props);
+
+/** `renderEnglish` in either language, for comparing de with en. */
+export async function renderScreen(
+  locale: "de" | "en",
   path: string,
   globals: Record<string, unknown>,
   props: Record<string, unknown> = {},
 ): Promise<string> {
+  const t = locale === "en" ? englishT : germanT;
   const { descriptor } = parse(readFileSync(path, "utf8"));
   const all = {
     ref: vue.ref,
@@ -74,7 +86,7 @@ export async function renderEnglish(
     definePageMeta: () => {},
     useHead: () => {},
     useLocalePath: () => (to: string) => to,
-    ...i18nGlobals,
+    useI18n: () => ({ t, locale: vue.ref(locale) }),
     ...globals,
   };
   const component = await loadSfc(path, {
@@ -88,7 +100,7 @@ export async function renderEnglish(
         default: () => vue.h(component as never, props),
       }),
   });
-  app.config.globalProperties.$t = englishT as never;
+  app.config.globalProperties.$t = t as never;
   const tags = descriptor.template!.content.matchAll(/<([A-Z][A-Za-z0-9]*)/g);
   for (const tag of new Set([...tags].map((found) => found[1]!))) {
     app.component(tag, printing);

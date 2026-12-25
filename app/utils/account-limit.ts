@@ -1,3 +1,4 @@
+import type { AccountCapReason } from "~~/shared/utils/account-tracking";
 import { formatUtcDay } from "~~/shared/utils/money";
 
 /**
@@ -45,5 +46,30 @@ export function accountLimitText(
       ? resume
       : `${t("cost.limit.accountPlanned", {})} ${resume}`,
     help: false,
+  };
+}
+
+/**
+ * The account cost page's one reason for its cap, for the line above the table
+ * and the notice under it alike (RANKH-133 11b). `title` and `text` are
+ * `accountLimitText`'s, `sentence` both together.
+ */
+export function accountCapText(
+  reason: AccountCapReason,
+  t: (key: string, named: Record<string, unknown>) => string,
+  locale: string,
+): { title: string; text: string; help: boolean; sentence: string } {
+  const shown = accountLimitText(
+    {
+      reached: reason.kind !== "planned",
+      resumesOn: reason.resumesOn,
+      tooSmall: reason.kind === "tooSmall",
+    },
+    t,
+    locale,
+  );
+  return {
+    ...shown,
+    sentence: [shown.title, shown.text].filter(Boolean).join(" "),
   };
 }

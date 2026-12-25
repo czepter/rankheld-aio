@@ -149,21 +149,23 @@ export function searchConsoleKpis(
   }));
 }
 
+/* The labels are i18n keys, worded as on the SERP overview. */
 const SERP_KPIS: Array<{ key: SerpWeekKey; label: string }> = [
-  { key: "top1", label: "Keywords Top 1" },
-  { key: "top3", label: "Keywords Top 3" },
-  { key: "top10", label: "Keywords Top 10" },
-  { key: "pagesTop10", label: "Seiten in Top 10" },
+  { key: "top1", label: "serp.overview.kpi.top1" },
+  { key: "top3", label: "overview.serp.top3" },
+  { key: "top10", label: "overview.serp.top10" },
+  { key: "pagesTop10", label: "serp.overview.kpi.pagesTop10" },
 ];
 
 export function serpTrackingKpis(
+  t: DeltaTranslate,
   trend: readonly SerpTrendPoint[],
 ): OverviewKpi[] {
   return SERP_KPIS.map(({ key, label }) => {
     const week = serpWeekOverWeek(trend, key);
     return {
       key,
-      label,
+      label: t(label, {}),
       /* A gap day stays a gap: its count is not comparable. */
       spark: dailySeries(trend, null, (point) => point[key]),
       value: week.value === null ? "—" : whole(week.value),
@@ -192,15 +194,28 @@ export function serpBasis(trend: readonly SerpTrendPoint[]) {
  * "11.11.–08.12. gegenüber 14.10.–10.11.": the period shown and the equal
  * period right before it that the changes are measured against.
  */
-export function comparedPeriods(window: {
-  startDate: string;
-  endDate: string;
-}) {
+export function comparedPeriods(
+  t: DeltaTranslate,
+  window: { startDate: string; endDate: string },
+) {
   const before = previousIsoWindow(window.startDate, window.endDate);
-  return `${formatDayRange(window.startDate, window.endDate)} gegenüber ${formatDayRange(before.startDate, before.endDate)}`;
+  return t("overview.compared", {
+    current: formatDayRange(window.startDate, window.endDate),
+    before: formatDayRange(before.startDate, before.endDate),
+  });
 }
 
-export const OVERVIEW_LOAD_ERROR = "Konnte nicht geladen werden.";
+/** The i18n key of "Konnte nicht geladen werden." on every overview card. */
+export const OVERVIEW_LOAD_ERROR = "searchConsole.loadFailed";
+
+/** "Stand 08.12.", with the day it is compared against when there is one. */
+const asOf = (t: DeltaTranslate, date: string, baseline: string | null) =>
+  baseline
+    ? t("overview.asOfCompared", {
+        date: formatShortDay(date),
+        baseline: formatShortDay(baseline),
+      })
+    : t("overview.asOf", { date: formatShortDay(date) });
 
 export type RequestStatus = "idle" | "pending" | "success" | "error";
 
@@ -218,13 +233,14 @@ export type SerpCardState = {
  * said once the request has answered: a failed or running one says so.
  */
 export function serpCardState(
+  t: DeltaTranslate,
   status: RequestStatus,
   trend: readonly SerpTrendPoint[],
 ): SerpCardState {
   const without = (notice: string, offerKeywords = false) => ({
-    subtitle: "Gegenüber letzter Woche",
+    subtitle: t("overview.serp.sinceLastWeek", {}),
     kpis: [],
-    notice,
+    notice: t(notice, {}),
     offerKeywords,
   });
 
@@ -232,21 +248,23 @@ export function serpCardState(
 
   const basis = serpBasis(trend);
   if (basis) {
-    const noun = basis.keywords === 1 ? "Keyword" : "Keywords";
-    const days = basis.baselineDate
-      ? `Stand ${formatShortDay(basis.asOf)} gegenüber ${formatShortDay(basis.baselineDate)}`
-      : `Stand ${formatShortDay(basis.asOf)}`;
+    /* The count keeps its German number format (RANKH-146). */
+    const keywords = t(
+      "overview.serp.keywords",
+      { n: basis.keywords.toLocaleString("de-DE") },
+      basis.keywords,
+    );
     return {
-      subtitle: `${basis.keywords.toLocaleString("de-DE")} ${noun}, ${days}`,
-      kpis: serpTrackingKpis(trend),
+      subtitle: `${keywords}, ${asOf(t, basis.asOf, basis.baselineDate)}`,
+      kpis: serpTrackingKpis(t, trend),
       notice: null,
       offerKeywords: false,
     };
   }
 
   return status === "success"
-    ? without("Keine vergleichbaren Messungen.", true)
-    : without("Lädt …");
+    ? without("overview.serp.noComparable", true)
+    : without("searchConsole.loading");
 }
 
 export function onpageKpis(
@@ -277,7 +295,7 @@ export function onpageKpis(
   return [
     {
       key: "pagesLive",
-      label: "Seiten live",
+      label: t("overview.onpage.pagesLive", {}),
       value: whole(summary.pagesLive),
       /* More or fewer pages is neither good nor bad by itself. */
       ...change(
@@ -288,7 +306,7 @@ export function onpageKpis(
     },
     {
       key: "httpErrors",
-      label: "HTTP-Fehler",
+      label: t("overview.onpage.httpErrors", {}),
       value: whole(summary.httpErrors),
       ...change(
         delta("httpErrors"),
@@ -299,13 +317,13 @@ export function onpageKpis(
     /* No "mobil": the device profile of the CWV runs is not known here. */
     {
       key: "cwvGoodPct",
-      label: "CWV gut",
+      label: t("overview.onpage.cwvGood", {}),
       ...percent("cwvGoodPct"),
       meter: summary.cwvGoodPct,
     },
     {
       key: "sitemapCoveragePct",
-      label: "Sitemap-Abdeckung",
+      label: t("overview.onpage.sitemapCoverage", {}),
       ...percent("sitemapCoveragePct"),
       meter: summary.sitemapCoveragePct,
     },
@@ -319,7 +337,11 @@ export function onpageCardState(
   failed: boolean,
 ) {
   if (failed) {
-    return { subtitle: undefined, kpis: [], notice: OVERVIEW_LOAD_ERROR };
+    return {
+      subtitle: undefined,
+      kpis: [],
+      notice: t(OVERVIEW_LOAD_ERROR, {}),
+    };
   }
 
   const kpis = onpageKpis(t, onpage);
@@ -327,19 +349,22 @@ export function onpageCardState(
     return {
       subtitle: undefined,
       kpis,
-      notice: "Keine Seiten erfasst.",
+      notice: t("overview.onpage.noPages", {}),
     };
   }
 
   const baseline = onpageBaselineDate(onpage);
   const measured = onpage.measuredOn
-    ? `Stand ${formatShortDay(onpage.measuredOn)}`
-    : "Noch kein Stand";
+    ? asOf(t, onpage.measuredOn, baseline)
+    : baseline
+      ? t("overview.compared", {
+          current: t("overview.onpage.notMeasured", {}),
+          before: formatShortDay(baseline),
+        })
+      : t("overview.onpage.notMeasured", {});
 
   return {
-    subtitle: baseline
-      ? `${measured} gegenüber ${formatShortDay(baseline)}`
-      : measured,
+    subtitle: measured,
     kpis,
     notice: null,
   };

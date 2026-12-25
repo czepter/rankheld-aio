@@ -160,6 +160,33 @@ describe("getProjectMovers", () => {
     ]);
   });
 
+  /* RANKH-147: the dashboard names the day of its SERP rows. */
+  it("carries the day of a SERP row's newest measurement", async () => {
+    mocks.listTrackedKeywordDtos.mockResolvedValue([
+      {
+        id: "tk-1",
+        keyword: "rank tracker",
+        active: true,
+        pending: false,
+        change: 8,
+        position: 6,
+        measuredOn: "2026-12-24",
+        movement: { kind: "moved", from: 14, to: 6 },
+      },
+    ]);
+    mocks.getProjectOverview.mockResolvedValue({
+      topQueries: [topQuery({})],
+    });
+
+    const rows = await movers();
+    expect(rows.find((row) => row.source === "serp")?.measuredOn).toBe(
+      "2026-12-24",
+    );
+    expect(rows.find((row) => row.source === "gsc")).not.toHaveProperty(
+      "measuredOn",
+    );
+  });
+
   /* RANKH-148: the SERP overview's rule, order and count per direction. */
   it("lists keywords that left or entered the list, the biggest of each direction first", async () => {
     mocks.listTrackedKeywordDtos.mockResolvedValue(

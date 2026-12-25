@@ -93,6 +93,13 @@ async function setup(
     globals: {
       useAuth: () => ({ isAdmin: vue.ref(isAdmin) }),
       useLocalePath: () => (to: string) => to,
+      useRoute: () => ({ params: { project: "p" } }),
+      /* What the server adds for an admin only (RANKH-133 15). */
+      useProjectSpend: () => ({
+        data: vue.ref({
+          adminLimit: { binding: "account", ownerId: "owner-1" },
+        }),
+      }),
     },
     render: true,
   });
@@ -690,6 +697,11 @@ describe("PaidActionConfirm note while the bar is closed", () => {
     );
 
     expect(button("Ausgabenlimit ändern")).toBeDefined();
+    /* RANKH-133 (15): the account cap is changed at its owner, not on the
+       provider page with the project limits. */
+    expect(button("Ausgabenlimit ändern")!.props.to).toBe(
+      "/admin/users/owner-1",
+    );
     expect(asked(root)).toBe(0);
   });
 

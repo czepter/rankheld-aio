@@ -178,6 +178,16 @@ function standingNotice(spend: ProjectSpend | null): LimitNotice | null {
   return null;
 }
 
+/**
+ * What blocks a project's paid buttons right now, the `blocked` of every
+ * `usePaidAction` of that project. For one note that stands for several
+ * buttons (`AppAiVisibilityLimitNote`).
+ */
+export function useStandingLimit(projectId: string) {
+  const { data } = useProjectSpend(projectId);
+  return computed(() => standingNotice(data.value ?? null));
+}
+
 export function usePaidAction<I, E extends PaidEstimate, R>(
   options: PaidActionOptions<I, E, R>,
 ) {

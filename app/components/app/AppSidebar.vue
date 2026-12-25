@@ -175,7 +175,8 @@ const itemClass = (active: boolean, nested = false) => [
                     : t("nav.sidebar.selectProperty")
                 }}
               </span>
-              <span class="block truncate text-[12.5px] text-fg-3">
+              <!-- fg-2, not fg-3: 4.5:1 on the shell and its hover, light and dark. -->
+              <span class="block truncate text-[12.5px] text-fg-2">
                 {{ t("nav.sidebar.propertyCount", listed.length) }}
               </span>
             </span>

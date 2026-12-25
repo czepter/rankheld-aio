@@ -893,6 +893,18 @@ describe("further figures", () => {
     ]);
   });
 
+  /* RANKH-147: the card counts every keyword the same; the overview's
+     "Sichtbarkeit" is weighted by search volume. The card stays off the page. */
+  it("never shows the unweighted visibility card", () => {
+    const withVisibility = [
+      ...cards,
+      { key: "visibility", label: "visibility", value: "7", metric: null },
+    ];
+    expect(
+      serpExtraKpis(t, withVisibility, deltas).map((kpi) => kpi.key),
+    ).not.toContain("visibility");
+  });
+
   it("gives the moved keywords their own as-of line (RANKH-144)", () => {
     const notes = serpExtraKpis(
       t,

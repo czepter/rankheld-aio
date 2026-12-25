@@ -76,6 +76,19 @@ export type AccountProjectCost = {
 };
 
 /**
+ * Why the owner's cap stops new orders, and from which UTC day it runs again
+ * (null: waiting does not help). Decided once on the server; the cost page's
+ * header and its notice both read it, so they name the same reason and date.
+ * `tooSmall`: the cap is below the cheapest task, nothing was spent.
+ * `usedUp`: spending reached the cap. `planned`: the planned rankings fill the
+ * rest of it, they go on and pausing keywords frees budget.
+ */
+export type AccountCapReason = {
+  kind: "tooSmall" | "usedUp" | "planned";
+  resumesOn: string | null;
+};
+
+/**
  * This month against the account's cap. The cap and the spend are always
  * shown to the owner; planned and free are null while amounts are hidden.
  */
@@ -85,15 +98,8 @@ export type AccountSpendState = {
   /** Expected cost of the planned rankings still to come this month. */
   plannedUsd: number | null;
   freeUsd: number | null;
-  /** The free part cannot take even the smallest task. */
-  freeUsedUp: boolean;
-  /** The UTC day it is free again, or null when waiting does not help. */
-  resumesOn: string | null;
-  /**
-   * The cap itself is below the cheapest task, whatever was spent: a new month
-   * or fewer keywords change nothing, only a higher cap does. Not "planned".
-   */
-  tooSmall: boolean;
+  /** Null while the cap still takes the smallest task. */
+  reason: AccountCapReason | null;
 };
 
 /** Response of `GET /api/account/tracking-costs`. */

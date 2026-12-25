@@ -107,6 +107,7 @@ async function sendSummary(days: Days) {
       rootUrl: `https://${OWN}/`,
       ownerEmail: owner.email,
       mailsEnabled: true,
+      weeklyReportEnabled: true,
       ownerName: owner.name,
       ownerLocale: "en",
     },
@@ -153,14 +154,17 @@ describeIntegration("weekly summary mail with incomplete days", () => {
       expect(stable(sent.html)).toBe(stable(expected.html));
 
       expect(sent.text).toContain(`as of ${isoDay("en", DAY)}`);
-      expect(sent.text).toContain("Visibility 12.5 +8.3");
+      expect(sent.text).toContain("Visibility 12.5% +8.3 points");
       expect(sent.text).not.toContain(isoDay("en", INCOMPLETE));
       /* Average of 6 and 8, five better than that of 9 and 15. */
       expect(sent.text).toMatch(/Avg\. position 7\.0 5\.0 better/i);
       expect(sent.text).toMatch(/Keywords in top 10 2 \+1/i);
-      /* Keyword, change, position, volume (none stored). */
+      /* Top rankings: keyword, change, position, volume (none stored). */
       expect(sent.text).toContain("wanderschuhe +7 8 —");
       expect(sent.text).toContain("laufschuhe +3 6 —");
+      /* Gains: keyword, old and new place, volume (RANKH-148). */
+      expect(sent.text).toContain("wanderschuhe 15 → 8 —");
+      expect(sent.text).toContain("laufschuhe 9 → 6 —");
     });
   });
 

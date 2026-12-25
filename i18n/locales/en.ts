@@ -172,6 +172,14 @@ export default {
       tracking: "Tracking",
       sessions: "Sessions",
     },
+    security: {
+      pageTitle: "Security settings",
+    },
+    sessions: {
+      pageTitle: "Session settings",
+      current: "Current session",
+      signedInAs: "Signed in as",
+    },
     costs: {
       heading: "Tracking & costs",
       monthlyBudget: "Monthly budget",
@@ -5740,6 +5748,72 @@ export default {
       measures: { tile: "Finished measures", row: "Finished measures" },
     },
   },
+  overview: {
+    title: "Overview",
+    projectFallback: "Project",
+    open: "Open",
+    compared: "{current} vs. {before}",
+    asOf: "As of {date}",
+    asOfCompared: "As of {date} vs. {baseline}",
+    gscStatus: {
+      missingRefreshToken:
+        "Google did not return a refresh token. Please start the connection again.",
+      connected: "Property connected. The sync is running.",
+      other: "GSC status: {status}",
+    },
+    serp: {
+      sinceLastWeek: "Compared with last week",
+      keywords: "{n} keyword | {n} keywords",
+      noComparable: "No comparable measurements.",
+      top3: "Keywords in top 3",
+      top10: "Keywords in top 10",
+    },
+    onpage: {
+      pagesLive: "Live pages",
+      httpErrors: "HTTP errors",
+      cwvGood: "Good CWV",
+      sitemapCoverage: "Sitemap coverage",
+      noPages: "No pages recorded.",
+      notMeasured: "Not measured yet",
+    },
+    clicks: {
+      title: "Clicks per day",
+      unit: "clicks",
+      summary: "Clicks per day from {from} to {to}, {total} in total",
+      day: "Day",
+    },
+    position: {
+      against: "{range}, against {name}",
+      ownDomain: "Own domain",
+      noKeywords: "No tracked keywords.",
+      summary: "Average position from {from} to {to}: {names}",
+      and: " and ",
+      date: "Date",
+    },
+    movers: {
+      winners: "Top winners",
+      losers: "Top losers",
+      basis: "{range}, all sources",
+      none: "No movements.",
+      searchConsole: "Search Console",
+      lcp: "LCP {from} s → {to} s",
+      places: "{sign}{n} place | {sign}{n} places",
+      positions: "{sign}{n} positions",
+    },
+    notes: {
+      title: "Latest notes",
+      open: "Open notes",
+      none: "No notes yet.",
+      create: "Add note",
+      kind: "Type: ",
+    },
+  },
+  noteKind: {
+    note: "Note",
+    measure: "Action",
+    incident: "Incident",
+    experiment: "Experiment",
+  },
   setupChecklist: {
     title: "Set up your project",
     progress: "{done} of {total} done",
@@ -5892,6 +5966,7 @@ export default {
         noLosers: "No losers.",
         asOf: "As of {date}",
         asOfSpan: "As of {from}–{to}",
+        serpAsOf: "SERP Tracking: {asOf}",
       },
       extras: {
         steadier: "{value} steadier",
@@ -5920,8 +5995,9 @@ export default {
       kpiTop10: "Top 10",
       kpiPagesTop3: "Pages Top 3",
       kpiPagesTop10: "Pages Top 10",
-      kpiVisibility: "Visibility",
-      kpiVisibilityLatestDay: "Latest measured day, unweighted",
+      kpiVisibility: "Visibility, every keyword equal",
+      kpiVisibilityLatestDay:
+        "Latest complete measuring day. Every keyword counts the same, however often people search for it.",
       kpiVolatility: "Volatility",
       kpiMoved: "Moved keywords",
       dateRangeLabel: "Date range",
@@ -6033,6 +6109,8 @@ export default {
       deltaColumn: {
         pendingSecondMeasurement:
           "Change available from the second measurement",
+        left: "Dropped from position {from} out of the top {depth}",
+        entered: "New at position {to}, not in the top {depth} before",
       },
       bulkBar: {
         selectedCount: "{count} selected",
@@ -7749,5 +7827,21 @@ export default {
       siteFullUser: "Full user",
       siteRestrictedUser: "Restricted user",
     },
+  },
+  weeklyReport: {
+    title: "Weekly report",
+    on: "Every Monday at 07:00 you get a mail with last week's rankings. Ranking alerts keep coming even if you turn it off.",
+    off: "Off",
+    offText:
+      "No weekly report is sent for {property}. Ranking alerts keep coming.",
+    paused: "Paused",
+    mailsOff:
+      "All mails for {property} are off right now, including the weekly report. You can change that under Members at “Mails for {property}”.",
+    mailsOffLink: "Go to members",
+    switchLabel: "Weekly report for {property}",
+    loadFailed: "Couldn't load whether the weekly report is on.",
+    retry: "Try again",
+    saveFailed: "Couldn't save the change.",
+    loading: "Loading …",
   },
 };

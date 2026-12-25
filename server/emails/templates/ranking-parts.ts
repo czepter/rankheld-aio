@@ -76,6 +76,9 @@ export type StatCell = {
   dir: Direction;
 };
 
+/** Tiles with this class stand one under the other below 480px (see ./layout.ts). */
+export const STACKED_ON_MOBILE = "rh-stack";
+
 /**
  * Metric cells, `perRow` to a row. The SERP block uses three across; the
  * Search Console block uses two, because "118.940" does not fit a quarter of
@@ -87,6 +90,12 @@ export function statCells(cells: readonly StatCell[], perRow: number): string {
     rows.push(cells.slice(i, i + perRow));
   }
   const width = `${Math.floor(100 / perRow)}%`;
+  /* A third of a phone is too narrow for "10,5 %" over "−3 Punkte"; tiles
+     without a change ("neu in Top 10: 2") fit. */
+  const stacked =
+    perRow >= 3 && cells.some((cell) => cell.delta)
+      ? ` class="${STACKED_ON_MOBILE}"`
+      : "";
 
   const body = rows
     .map(
@@ -99,7 +108,7 @@ ${row
     (
       cell,
       i,
-    ) => `              <td width="${width}" style="padding:0 ${i === row.length - 1 ? 0 : 4}px 8px ${i === 0 ? 0 : 4}px" valign="top">
+    ) => `              <td${stacked} width="${width}" style="padding:0 ${i === row.length - 1 ? 0 : 4}px 8px ${i === 0 ? 0 : 4}px" valign="top">
                 <div style="background:${COLORS.inset};border:1px solid ${COLORS.hairSoft};border-radius:8px;padding:12px 14px">
                   <div style="font-size:12px;color:${COLORS.body}">${esc(cell.label)}</div>
                   <div style="margin-top:6px;font-family:${MONO};font-size:20px;font-weight:500;letter-spacing:-0.01em;color:${COLORS.ink}">${esc(cell.value)}</div>
@@ -132,12 +141,33 @@ export function sectionHead(label: string, note?: string): string {
         </mj-text>`;
 }
 
-export type TableColumn = { label: string; width?: number };
+export type TableColumn = {
+  label: string;
+  width?: number;
+  /**
+   * False: only drawn on a screen wider than 480px (`DESKTOP_ONLY`). A client
+   * that ignores media queries leaves it out too, so a phone never gets a
+   * keyword column a few letters wide.
+   */
+  mobile?: false;
+};
 
 /**
- * Four-column table: the first column flexes, the rest are fixed-width and
- * right-aligned. Cells after the first are raw HTML — build them with
+ * Hidden by an inline style, shown above 480px by ./layout.ts. Outlook on
+ * Windows ignores both and shows it, which suits a desktop client.
+ */
+export const DESKTOP_ONLY = "rh-desk";
+
+/**
+ * A table whose first column flexes and whose other columns are fixed-width
+ * and right-aligned. Cells after the first are raw HTML — build them with
  * `figure`, `dim` and `change`.
+ *
+ * The layout is fixed, so the first column gets every pixel the others leave
+ * rather than shrinking to its narrowest word piece; and the first column
+ * breaks between words, inside a word only when the word alone is wider than
+ * the column. MJML's text block sets `word-break:break-word`, which let a
+ * narrow screen split "hochzeitsfoto|graf" (RANKH-148).
  */
 export function dataTable({
   cols,
@@ -146,13 +176,17 @@ export function dataTable({
   cols: readonly TableColumn[];
   rows: readonly (readonly string[])[];
 }): string {
+  const desktopOnly = (i: number) => cols[i]?.mobile === false;
+  const desk = (i: number) =>
+    desktopOnly(i) ? ` class="${DESKTOP_ONLY}"` : "";
+  const hidden = (i: number) => (desktopOnly(i) ? ";display:none" : "");
   const header = cols
     .map(
       (col, i) =>
         // `white-space:nowrap` on the fixed columns, not the first: a German
         // header like "Änderung" would otherwise wrap inside its fixed width
         // and collide with the next one. The keyword column absorbs the width.
-        `              <th ${i === 0 ? 'align="left"' : `align="right" width="${col.width}"`} style="padding:10px 0 8px${i === 0 ? "" : ";padding-left:12px"};border-bottom:1px solid ${COLORS.hair};font-size:12px;font-weight:500;color:${COLORS.body}${i === 0 ? "" : ";white-space:nowrap"}">${esc(col.label)}</th>`,
+        `              <th${desk(i)} ${i === 0 ? 'align="left"' : `align="right" width="${col.width}"`} style="padding:10px 0 8px${i === 0 ? "" : `;padding-left:12px;width:${col.width}px`};border-bottom:1px solid ${COLORS.hair};font-size:12px;font-weight:500;color:${COLORS.body}${i === 0 ? "" : ";white-space:nowrap"}${hidden(i)}">${esc(col.label)}</th>`,
     )
     .join("\n");
 
@@ -162,7 +196,7 @@ export function dataTable({
 ${row
   .map(
     (cell, i) =>
-      `              <td ${i === 0 ? 'align="left"' : 'align="right"'} style="padding:10px 0;border-bottom:1px solid ${COLORS.hairSoft};${i === 0 ? `font-size:14px;color:${COLORS.ink}` : "padding-left:12px"}">${cell}</td>`,
+      `              <td${desk(i)} ${i === 0 ? 'align="left"' : 'align="right"'} style="padding:10px 0;border-bottom:1px solid ${COLORS.hairSoft};${i === 0 ? `font-size:14px;color:${COLORS.ink};word-break:normal;overflow-wrap:break-word;word-wrap:break-word;hyphens:manual` : "padding-left:12px"}${hidden(i)}">${cell}</td>`,
   )
   .join("\n")}
             </tr>`,
@@ -171,7 +205,7 @@ ${row
 
   return `
         <mj-text padding-top="0" padding-bottom="0">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout:fixed;width:100%">
             <tr>
 ${header}
             </tr>
@@ -253,10 +287,16 @@ export function button(label: string, href: string): string {
   return primaryButton(esc(label), href, 28);
 }
 
-export function footNote(text: string): string {
+export function footNote(
+  text: string,
+  link?: { label: string; href: string },
+): string {
+  const extra = link
+    ? `<br /><a href="${esc(link.href)}" style="color:${COLORS.body};text-decoration:underline">${esc(link.label)}</a>`
+    : "";
   return `
         <mj-divider border-width="1px" border-color="${COLORS.hair}" padding-top="28px" padding-bottom="16px" />
         <mj-text font-size="12px" line-height="1.55" color="${COLORS.body}">
-          ${esc(text)}
+          ${esc(text)}${extra}
         </mj-text>`;
 }

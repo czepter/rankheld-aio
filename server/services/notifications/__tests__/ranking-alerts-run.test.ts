@@ -130,6 +130,7 @@ const context: ProjectNotificationContextRow = {
   rootUrl: `https://${DOMAIN}/`,
   ownerEmail: "owner@example.com",
   mailsEnabled: true,
+  weeklyReportEnabled: true,
   ownerName: "Owner",
   ownerLocale: "de",
 };
@@ -297,6 +298,20 @@ describe("runRankingAlertsForProject: the owner switched the mails off", () => {
     jump();
     const h = harness();
     expect(await h.run("2026-11-02")).toEqual({ status: "sent", alerts: 1 });
+  });
+});
+
+describe("runRankingAlertsForProject: the weekly report is switched off", () => {
+  it("still mails the alert", async () => {
+    const unit = track({ alertEvaluatedThrough: "2026-10-25" });
+    measure(unit, "2026-10-25", 12);
+    measure(unit, "2026-11-02", 25);
+    const h = harness();
+
+    expect(
+      await h.run("2026-11-02", { ...context, weeklyReportEnabled: false }),
+    ).toEqual({ status: "sent", alerts: 1 });
+    expect(h.sent).toHaveLength(1);
   });
 });
 

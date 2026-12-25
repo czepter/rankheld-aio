@@ -114,6 +114,15 @@ const rows = computed(() =>
   ),
 );
 
+/* "Fortsetzen" and "KI-Suchen bestätigen" share one limit note, also with
+   several paused questions (RANKH-133 14). */
+const limitNoteShown = computed(
+  () =>
+    canSpend.value &&
+    (allQuestions.value.some((item) => item.state === "paused") ||
+      (pending.value.length > 0 && activeNow.value > 0)),
+);
+
 /* Nothing was ever set up: the start. */
 const notSetUp = computed(
   () => !enabled.value && allQuestions.value.length === 0,
@@ -341,6 +350,11 @@ async function changed(message: string) {
             :active-now="activeNow"
             :can-spend="canSpend"
             @updated="settings.data.value = $event"
+          />
+
+          <AppAiVisibilityLimitNote
+            v-if="limitNoteShown"
+            :project-id="projectId"
           />
 
           <div

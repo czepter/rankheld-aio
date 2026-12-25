@@ -343,6 +343,13 @@ const storedAnswers = computed(
         </div>
       </div>
 
+      <AppCapabilityGate
+        v-if="question.state === 'paused'"
+        capability="project.spend"
+      >
+        <AppAiVisibilityLimitNote :project-id="projectId" class="mt-4" />
+      </AppCapabilityGate>
+
       <div
         role="tablist"
         :aria-label="t('aiVisibility.detail.engineTabs')"
