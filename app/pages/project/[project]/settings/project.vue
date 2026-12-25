@@ -5,11 +5,16 @@ import {
   matchesDeleteConfirmation,
 } from "~/utils/project-delete-confirmation";
 
-definePageMeta({ middleware: "auth", layout: "app", title: "Projekt" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "settingsNav.project",
+});
 
 const route = useRoute();
 const localePath = useLocalePath();
 const { $toast } = useNuxtApp();
+const { t } = useI18n();
 const projectId = route.params.project as string;
 const deleteDialogOpen = ref(false);
 const deleteConfirmation = ref("");
@@ -65,9 +70,9 @@ const closeDeleteDialog = () => {
 const copyProjectId = async () => {
   try {
     await navigator.clipboard.writeText(projectId);
-    $toast.success("Project-ID kopiert");
+    $toast.success(t("projectSettings.idCopied"));
   } catch {
-    $toast.error("Project-ID konnte nicht kopiert werden.");
+    $toast.error(t("projectSettings.idCopyFailed"));
   }
 };
 
@@ -87,39 +92,42 @@ const deleteProject = async () => {
       error && typeof error === "object" && "data" in error
         ? (error as { data?: { message?: string } }).data?.message
         : undefined;
-    deleteError.value = message ?? "Projekt konnte nicht gelöscht werden.";
+    deleteError.value = message ?? t("projectSettings.deleteFailed");
   } finally {
     deletePending.value = false;
   }
 };
 
 const deletedData = [
-  "Search-Console-Daten",
-  "SERP-Keywords mit Verlauf",
-  "Gruppen und Seiten",
-  "Notizen",
-  "Einstellungen",
+  "searchConsole",
+  "serpKeywords",
+  "groupsAndPages",
+  "notes",
+  "settings",
 ];
 </script>
 
 <template>
   <div class="space-y-6" data-settings-project>
     <h2 class="font-serif text-[23px] leading-tight font-normal text-fg">
-      Projekt
+      {{ t("settingsNav.project") }}
     </h2>
 
-    <RhCard title="Projekt-ID" subtitle="Für MCP-Clients und Exporte.">
+    <RhCard
+      :title="t('projectSettings.id')"
+      :subtitle="t('projectSettings.idHint')"
+    >
       <div class="mt-4 flex items-center gap-2">
         <Input
           id="project-id"
           :model-value="projectId"
           readonly
-          aria-label="Projekt-ID"
+          :aria-label="t('projectSettings.id')"
           class="max-w-md font-mono"
         />
         <Button type="button" variant="outline" @click="copyProjectId">
           <Icon name="lucide:copy" class="size-4" aria-hidden="true" />
-          Kopieren
+          {{ t("account.mcp.copy") }}
         </Button>
       </div>
 
@@ -127,12 +135,17 @@ const deletedData = [
         class="mt-6 flex flex-col gap-4 border-t border-line-soft pt-5 sm:flex-row sm:items-center sm:justify-between"
       >
         <div>
-          <p class="text-[15px] font-medium text-fg">Projekt löschen</p>
+          <p class="text-[15px] font-medium text-fg">
+            {{ t("projectSettings.delete") }}
+          </p>
           <p class="mt-0.5 text-sm text-fg-2">
-            Entfernt alle Daten dieses Projekts endgültig.
+            {{ t("projectSettings.deleteHint") }}
           </p>
         </div>
-        <AppCapabilityGate capability="project.delete" label="Projekt löschen">
+        <AppCapabilityGate
+          capability="project.delete"
+          :label="t('projectSettings.delete')"
+        >
           <Button
             type="button"
             class="bg-red-bg text-red shadow-none hover:bg-red-bg/70"
@@ -140,7 +153,7 @@ const deletedData = [
             @click="openDeleteDialog"
           >
             <Icon name="lucide:trash-2" class="size-4" aria-hidden="true" />
-            Projekt löschen
+            {{ t("projectSettings.delete") }}
           </Button>
         </AppCapabilityGate>
       </div>
@@ -163,15 +176,14 @@ const deletedData = [
           id="delete-project-title"
           class="font-serif text-[22px] leading-tight font-normal text-fg"
         >
-          {{ confirmationTarget }} löschen?
+          {{ t("projectSettings.deleteTitle", { target: confirmationTarget }) }}
         </h2>
         <p class="mt-2 text-sm text-fg-2">
-          Diese Daten werden endgültig entfernt. Laufendes SERP-Tracking endet
-          sofort.
+          {{ t("projectSettings.deleteText") }}
         </p>
         <ul class="mt-4 divide-y divide-line-soft border-y border-line-soft">
           <li v-for="item in deletedData" :key="item" class="py-2 text-sm">
-            {{ item }}
+            {{ t(`projectSettings.deletedData.${item}`) }}
           </li>
         </ul>
 
@@ -180,9 +192,11 @@ const deletedData = [
             for="delete-project-confirmation"
             class="block text-sm text-fg-2"
           >
-            Tippe
-            <span class="font-mono text-fg">{{ confirmationTarget }}</span>
-            zur Bestätigung
+            <i18n-t keypath="projectSettings.confirmType" scope="global">
+              <template #target>
+                <span class="font-mono text-fg">{{ confirmationTarget }}</span>
+              </template>
+            </i18n-t>
           </label>
           <Input
             id="delete-project-confirmation"
@@ -203,7 +217,7 @@ const deletedData = [
             :disabled="deletePending"
             @click="closeDeleteDialog"
           >
-            Abbrechen
+            {{ t("members.cancel") }}
           </Button>
           <Button
             variant="destructive"
@@ -211,7 +225,7 @@ const deletedData = [
             :disabled="!canDeleteProject"
             @click="deleteProject"
           >
-            Endgültig löschen
+            {{ t("projectSettings.deleteConfirm") }}
           </Button>
         </div>
       </div>

@@ -30,9 +30,9 @@ describe("project settings routes", () => {
   it("renders the sub-navigation and the three sub-pages", () => {
     const parent = page("settings.vue");
     expect(parent).toContain("<NuxtPage");
-    expect(parent).toContain("Einstellungen");
+    expect(parent).toContain("settingsNav.title");
     expect(parent).toContain("settingsNav.searchPerformance");
-    for (const entry of ["SERP Tracking", "Projekt"]) {
+    for (const entry of ["SERP Tracking", "settingsNav.project"]) {
       expect(parent).toContain(entry);
     }
   });

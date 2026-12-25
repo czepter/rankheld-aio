@@ -299,7 +299,7 @@ describeIntegration("shared OnPage area", () => {
       );
       expect(data.problems.length).toBeGreaterThan(1);
       expect(data.problems).toEqual(
-        problemTypes(technical.pages).map((type) => ({
+        problemTypes(technical.pages, (key) => key).map((type) => ({
           key: type.key,
           pages: type.count,
         })),
@@ -307,6 +307,7 @@ describeIntegration("shared OnPage area", () => {
       const appRows = sitemapRows(
         sitemaps.sitemaps.filter((row) => row.state !== "ignored"),
         "example.com",
+        (key) => key,
       );
       expect(data.sitemaps.map((row) => row.path)).toEqual(
         appRows.map((row) => row.path),

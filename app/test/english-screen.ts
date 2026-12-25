@@ -18,12 +18,14 @@ const fileOf = (source: string) =>
       ? resolve(process.cwd(), "app", `${source.slice(2)}.ts`)
       : source;
 
-async function modulesOf(script: string) {
+async function modulesOf(script: string, stubs: Record<string, unknown>) {
   const sources = [...script.matchAll(IMPORT_SOURCE)].map((found) => found[1]!);
   const entries = await Promise.all(
     sources.map(async (source) => [
       source,
-      source === "vue" ? vue : await import(/* @vite-ignore */ fileOf(source)),
+      source === "vue"
+        ? vue
+        : (stubs[source] ?? (await import(/* @vite-ignore */ fileOf(source)))),
     ]),
   );
   return Object.fromEntries(entries) as Record<string, unknown>;
@@ -80,6 +82,8 @@ export async function renderScreen(
   path: string,
   globals: Record<string, unknown>,
   props: Record<string, unknown> = {},
+  /* Stands in for imports that need Nuxt to run, by their specifier. */
+  stubs: Record<string, unknown> = {},
 ): Promise<string> {
   const t = locale === "en" ? englishT : germanT;
   const { descriptor } = parse(readFileSync(path, "utf8"));
@@ -99,7 +103,7 @@ export async function renderScreen(
     ...globals,
   };
   const component = await loadSfc(path, {
-    modules: await modulesOf(descriptor.scriptSetup?.content ?? ""),
+    modules: await modulesOf(descriptor.scriptSetup?.content ?? "", stubs),
     globals: all,
     render: true,
   });
@@ -110,6 +114,28 @@ export async function renderScreen(
       }),
   });
   app.config.globalProperties.$t = t as never;
+  /* `<i18n-t>`: the message with each named part filled from its slot. */
+  app.component(
+    "i18n-t",
+    vue.defineComponent({
+      props: { keypath: { type: String, required: true } },
+      setup:
+        (translated, { slots }) =>
+        () =>
+          /* Each placeholder is kept, so its slot can take its place. */
+          t(
+            translated.keypath,
+            Object.fromEntries(
+              Object.keys(slots).map((name) => [name, `{${name}}`]),
+            ),
+          )
+            .split(/(\{\w+\})/)
+            .map((part) => {
+              const name = /^\{(\w+)\}$/.exec(part)?.[1];
+              return name ? (slots[name]?.() as never) : part;
+            }),
+    }),
+  );
   const tags = descriptor.template!.content.matchAll(/<([A-Z][A-Za-z0-9]*)/g);
   for (const tag of new Set([...tags].map((found) => found[1]!))) {
     app.component(tag, printing);

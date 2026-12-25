@@ -181,6 +181,7 @@ export default {
       signedInAs: "Signed in as",
     },
     costs: {
+      pageTitle: "Cost settings",
       heading: "Tracking & costs",
       monthlyBudget: "Monthly budget",
       project: "Project",
@@ -210,6 +211,7 @@ export default {
       loadFailed: "The costs could not be loaded.",
     },
     tracking: {
+      pageTitle: "Tracking settings",
       heading: "Tracking",
       description:
         "Defaults for new projects and new keywords. Projects can have their own values.",
@@ -1180,7 +1182,31 @@ export default {
       invitation_used: "The invitation has been accepted in the meantime.",
     },
   },
+  projectSettings: {
+    id: "Project ID",
+    idHint: "For MCP clients and exports.",
+    idCopied: "Project ID copied",
+    idCopyFailed: "The project ID could not be copied.",
+    delete: "Delete project",
+    deleteHint: "Permanently removes all data of this project.",
+    deleteTitle: "Delete {target}?",
+    deleteText:
+      "This data is removed permanently. Running SERP tracking stops immediately.",
+    confirmType: "Type {target} to confirm",
+    deleteConfirm: "Delete permanently",
+    deleteFailed: "The project could not be deleted.",
+    deletedData: {
+      searchConsole: "Search Console data",
+      serpKeywords: "SERP keywords with history",
+      groupsAndPages: "Groups and pages",
+      notes: "Notes",
+      settings: "Settings",
+    },
+  },
   settingsNav: {
+    title: "Settings",
+    overview: "Overview",
+    project: "Project",
     analytics: "Analytics",
     indexnow: "IndexNow",
     brand: "Brand",

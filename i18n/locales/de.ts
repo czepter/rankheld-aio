@@ -186,6 +186,7 @@ export default {
       signedInAs: "Angemeldet als",
     },
     costs: {
+      pageTitle: "Kosteneinstellungen",
       heading: "Tracking & Kosten",
       monthlyBudget: "Monatsbudget",
       project: "Projekt",
@@ -215,6 +216,7 @@ export default {
       loadFailed: "Die Kosten konnten nicht geladen werden.",
     },
     tracking: {
+      pageTitle: "Tracking-Einstellungen",
       heading: "Tracking",
       description:
         "Standardwerte für neue Projekte und neue Keywords. Projekte können eigene Werte haben.",
@@ -1198,7 +1200,31 @@ export default {
       invitation_used: "Die Einladung wurde inzwischen angenommen.",
     },
   },
+  projectSettings: {
+    id: "Projekt-ID",
+    idHint: "Für MCP-Clients und Exporte.",
+    idCopied: "Project-ID kopiert",
+    idCopyFailed: "Project-ID konnte nicht kopiert werden.",
+    delete: "Projekt löschen",
+    deleteHint: "Entfernt alle Daten dieses Projekts endgültig.",
+    deleteTitle: "{target} löschen?",
+    deleteText:
+      "Diese Daten werden endgültig entfernt. Laufendes SERP-Tracking endet sofort.",
+    confirmType: "Tippe {target} zur Bestätigung",
+    deleteConfirm: "Endgültig löschen",
+    deleteFailed: "Projekt konnte nicht gelöscht werden.",
+    deletedData: {
+      searchConsole: "Search-Console-Daten",
+      serpKeywords: "SERP-Keywords mit Verlauf",
+      groupsAndPages: "Gruppen und Seiten",
+      notes: "Notizen",
+      settings: "Einstellungen",
+    },
+  },
   settingsNav: {
+    title: "Einstellungen",
+    overview: "Übersicht",
+    project: "Projekt",
     analytics: "Analytics",
     indexnow: "IndexNow",
     brand: "Marke",

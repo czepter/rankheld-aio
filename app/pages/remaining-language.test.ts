@@ -1,12 +1,13 @@
-/* RANKH-151: the notes and OnPage pages, the account titles, two page titles,
-   the 404 of a property and the own names of the shared parts, in German and
+/* RANKH-151: the notes and OnPage pages, the project settings, the account
+   titles, two page titles, the 404 of a property and the own names of the
+   shared parts, in German and
    English. The fixtures hold no German word, so a German word in the English
    output is a text of the screen. */
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { germanLeftovers, renderScreen } from "../test/english-screen";
-import { vue } from "../test/load-sfc";
+import { loadSfc, renderToString, vue } from "../test/load-sfc";
 import { englishT, germanT } from "../test/locale-t";
 
 type Locale = "de" | "en";
@@ -278,7 +279,257 @@ describe("OnPage overview", () => {
   });
 });
 
+/* ── Project settings ──────────────────────────────────────────────────── */
+
+/* Words of these two screens that `leftovers` does not know. */
+const SETTINGS_GERMAN = /Kopieren|Tippe|Kopiert|kopiert|Entfernt|Kosten/;
+
+const settingsGlobals = (locale: Locale, toasts: string[] = []) => ({
+  useI18n: () => ({ t: tOf(locale), locale: vue.ref(locale) }),
+  useRoute: () => ({
+    params: { project: "c1" },
+    query: {},
+    path: "/project/c1/settings/project",
+  }),
+  useProjectData: async () => ({
+    projects: vue.ref([{ id: "c1", name: "Shop", domain: "example.com" }]),
+  }),
+  useNuxtApp: () => ({
+    $toast: {
+      success: (text: string) => toasts.push(text),
+      error: (text: string) => toasts.push(text),
+    },
+  }),
+  navigateTo: () => {},
+});
+
+async function projectSettings(locale: Locale, dialog = false) {
+  let meta: { title?: string } = {};
+  let falses = 0;
+  const output = await renderScreen(
+    locale,
+    "app/pages/project/[project]/settings/project.vue",
+    {
+      ...settingsGlobals(locale),
+      definePageMeta: (value: { title?: string }) => {
+        meta = value;
+      },
+      /* The first `ref(false)` of the page opens the delete dialog. */
+      ref: (value: unknown) =>
+        vue.ref(value === false && dialog && falses++ === 0 ? true : value),
+    },
+  );
+  return `${tOf(locale)(meta.title ?? "")} ${output}`;
+}
+
+type Bindings = {
+  copyProjectId: () => Promise<void>;
+  deleteProject: () => Promise<void>;
+  deleteConfirmation: { value: string };
+  deleteError: { value: string };
+};
+
+/** The page's own functions, to reach its toasts and error message. */
+async function projectSettingsScript(locale: Locale, toasts: string[]) {
+  const component = (await loadSfc(
+    "app/pages/project/[project]/settings/project.vue",
+    {
+      modules: {
+        "~/utils/prototype-format": await import("../utils/prototype-format"),
+        "~/utils/project-delete-confirmation":
+          await import("../utils/project-delete-confirmation"),
+      },
+      globals: {
+        ...settingsGlobals(locale, toasts),
+        ref: vue.ref,
+        computed: vue.computed,
+        definePageMeta: () => {},
+        useLocalePath: () => (to: string) => to,
+      },
+    },
+  )) as unknown as {
+    setup: (props: object, context: object) => Promise<Bindings>;
+  };
+  let bindings!: Bindings;
+  await renderToString(
+    vue.createSSRApp({
+      async setup() {
+        bindings = await component.setup({}, { expose: () => {} });
+        return () => null;
+      },
+    }),
+  );
+  return bindings;
+}
+
+const capabilities = {
+  "~/composables/useProjectCapabilities": {
+    useProjectCapabilities: () => ({
+      teamsEnabled: vue.ref(true),
+      can: () => true,
+    }),
+  },
+  "~/composables/useAnalyticsAccess": {
+    useAnalyticsAccess: () => ({ visible: vue.ref(true) }),
+  },
+  "~/composables/useBingStatus": {
+    useBingStatus: () => ({ data: vue.ref(null) }),
+    bingNavDot: () => null,
+    searchPerformanceDot: () => null,
+  },
+  "~/utils/project-syncs-state": { syncNavDot: () => null },
+};
+
+async function settingsShell(locale: Locale, sub = "project") {
+  let meta: { title?: string } = {};
+  const output = await renderScreen(
+    locale,
+    "app/pages/project/[project]/settings.vue",
+    {
+      ...settingsGlobals(locale),
+      useRoute: () => ({
+        params: { project: "c1" },
+        query: {},
+        path: `/project/c1/settings/${sub}`,
+      }),
+      useProjectSyncOverview: async () => ({
+        data: vue.ref({ property: null }),
+      }),
+      definePageMeta: (value: { title?: string }) => {
+        meta = value;
+      },
+    },
+    {},
+    capabilities,
+  );
+  return `${tOf(locale)(meta.title ?? "")} ${output}`;
+}
+
+describe("project settings", () => {
+  for (const dialog of [false, true]) {
+    it(`leaves no German text in English (dialog ${dialog ? "open" : "closed"})`, async () => {
+      const output = await projectSettings("en", dialog);
+      expect(leftovers(output)).toEqual([]);
+      expect(output).not.toMatch(SETTINGS_GERMAN);
+      expect(output).toContain('"aria-label":"Project ID"');
+      if (dialog) {
+        expect(output).toContain("Delete example.com?");
+        expect(output).toMatch(
+          /Type <span class="font-mono text-fg">example\.com<\/span> to confirm/,
+        );
+        expect(output).toContain("SERP keywords with history");
+      }
+    });
+  }
+
+  it("keeps the German wording", async () => {
+    const output = await projectSettings("de", true);
+    for (const text of [
+      "Projekt ",
+      '"title":"Projekt-ID"',
+      '"subtitle":"Für MCP-Clients und Exporte."',
+      '"aria-label":"Projekt-ID"',
+      "Kopieren",
+      '"label":"Projekt löschen"',
+      "Entfernt alle Daten dieses Projekts endgültig.",
+      "example.com löschen?",
+      "Diese Daten werden endgültig entfernt. Laufendes SERP-Tracking endet sofort.",
+      "Search-Console-Daten",
+      "SERP-Keywords mit Verlauf",
+      "Gruppen und Seiten",
+      "Notizen",
+      "Einstellungen",
+      "Abbrechen",
+      "Endgültig löschen",
+    ]) {
+      expect(output).toContain(text);
+    }
+    expect(output).toMatch(
+      /Tippe <span class="font-mono text-fg">example\.com<\/span> zur Bestätigung/,
+    );
+  });
+
+  it.each([
+    [
+      "de",
+      "Project-ID kopiert",
+      "Project-ID konnte nicht kopiert werden.",
+      "Projekt konnte nicht gelöscht werden.",
+    ],
+    [
+      "en",
+      "Project ID copied",
+      "The project ID could not be copied.",
+      "The project could not be deleted.",
+    ],
+  ] as const)(
+    "reports copying and deleting in %s",
+    async (locale, copied, notCopied, notDeleted) => {
+      const toasts: string[] = [];
+      const page = await projectSettingsScript(locale, toasts);
+      let works = true;
+      vi.stubGlobal("navigator", {
+        clipboard: {
+          writeText: async () => {
+            if (!works) throw new Error("denied");
+          },
+        },
+      });
+      vi.stubGlobal("$fetch", async () => {
+        throw new Error("offline");
+      });
+      try {
+        await page.copyProjectId();
+        works = false;
+        await page.copyProjectId();
+        page.deleteConfirmation.value = "example.com";
+        await page.deleteProject();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+      expect(toasts).toEqual([copied, notCopied]);
+      expect(page.deleteError.value).toBe(notDeleted);
+    },
+  );
+});
+
+describe("project settings shell", () => {
+  it("leaves no German text in English", async () => {
+    for (const sub of ["project", ""]) {
+      const output = await settingsShell("en", sub);
+      expect(leftovers(output)).toEqual([]);
+      expect(output).not.toMatch(SETTINGS_GERMAN.source.replace("|Kosten", ""));
+      expect(output.startsWith("Settings ")).toBe(true);
+      expect(output).toContain('"title":"Settings"');
+      expect(output).toContain('aria-label="Settings"');
+      expect(output).toContain('"label":"Overview"');
+    }
+  });
+
+  it("keeps the German wording", async () => {
+    const output = await settingsShell("de");
+    expect(output.startsWith("Einstellungen ")).toBe(true);
+    for (const text of [
+      '"title":"Einstellungen"',
+      'aria-label="Einstellungen"',
+      '"label":"Übersicht"',
+      '"label":"Einstellungen"',
+      '"label":"Projekt"',
+      "SERP Tracking",
+    ]) {
+      expect(output).toContain(text);
+    }
+  });
+});
+
 /* ── Titles and the 404 ────────────────────────────────────────────────── */
+
+/* The meta title of a page, without rendering it. */
+function tabTitle(locale: Locale, name: string) {
+  const source = readFileSync(`app/pages/account/${name}.vue`, "utf8");
+  const key = /definePageMeta\(\{[^}]*title: "([^"]+)"/.exec(source)![1]!;
+  return tOf(locale)(key);
+}
 
 async function accountPage(locale: Locale, name: "email" | "profile") {
   let meta: { title?: string } = {};
@@ -311,6 +562,8 @@ describe("account titles", () => {
     expect((await accountPage("de", "profile")).tabTitle).toBe(
       "Profileinstellungen",
     );
+    expect(tabTitle("de", "costs")).toBe("Kosteneinstellungen");
+    expect(tabTitle("de", "tracking")).toBe("Tracking-Einstellungen");
   });
 
   it("stay English in English", async () => {
@@ -320,6 +573,8 @@ describe("account titles", () => {
     expect((await accountPage("en", "profile")).tabTitle).toBe(
       "Profile settings",
     );
+    expect(tabTitle("en", "costs")).toBe("Cost settings");
+    expect(tabTitle("en", "tracking")).toBe("Tracking settings");
   });
 });
 
