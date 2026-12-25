@@ -14,7 +14,9 @@ const chart = read("../components/app/PrototypeTrendChart.vue");
 describe("project dashboard setup checklist", () => {
   it("renders the card above the source cards", () => {
     const cardIndex = page.indexOf("<AppProjectSetupChecklist");
-    const sourcesIndex = page.indexOf('title="Search Performance"');
+    const sourcesIndex = page.indexOf(
+      ":title=\"t('nav.groups.searchConsole')\"",
+    );
 
     expect(cardIndex).toBeGreaterThan(-1);
     expect(sourcesIndex).toBeGreaterThan(cardIndex);

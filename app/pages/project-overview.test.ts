@@ -12,14 +12,14 @@ describe("property overview layout", () => {
     const template = page().slice(page().indexOf("<template>"));
     const order = [
       "<RhPageHeader",
-      'title="Search Performance"',
-      'title="SERP Tracking"',
-      'title="OnPage"',
-      "Aufschlüsselung",
+      ":title=\"t('nav.groups.searchConsole')\"",
+      ":title=\"t('nav.groups.serpTracking')\"",
+      ":title=\"t('nav.groups.onpage')\"",
+      't("serp.overview.breakdown")',
       "<AppOverviewClicksCard",
       "<AppOverviewPositionCard",
       "moverLists",
-      'title="Letzte Notizen"',
+      ":title=\"t('overview.notes.title')\"",
     ].map((needle) => template.indexOf(needle));
 
     expect(order.every((index) => index > -1)).toBe(true);
@@ -63,14 +63,15 @@ describe("property overview layout", () => {
 
   it("has one chip, and it shows the stored note type", () => {
     expect(page().match(/<RhChip/g)).toHaveLength(1);
-    expect(page()).toContain("{{ noteKindLabel(row.kind) }}");
+    expect(page()).toContain("{{ noteKindLabel(row.kind, t) }}");
   });
 
   it("names the movers' period in a short qualifier", () => {
     expect(page()).toContain("formatDayRange(");
-    expect(page()).toContain(", alle Quellen`");
+    expect(page()).toContain('t("overview.movers.basis"');
+    expect(de.overview.movers.basis).toBe("{range}, alle Quellen");
     expect(page()).not.toContain("seit letzter Messung");
-    expect(page()).toContain("Keine Bewegungen.");
+    expect(page()).toContain('t("overview.movers.none")');
   });
 
   it("shows the notes page's clicks effect on each note", () => {
@@ -95,7 +96,7 @@ describe("property overview layout", () => {
   it("asks how the SERP request went before it calls the card empty", () => {
     expect(page()).toContain("status: serpStatus");
     expect(page()).toContain(
-      "serpCardState(serpStatus.value, serpTrend.value.trend)",
+      "serpCardState(translate, serpStatus.value, serpTrend.value.trend)",
     );
     expect(page()).toContain("{{ serpCard.notice }}");
     // The sentence lives in the helper, behind the status check.
@@ -114,7 +115,7 @@ describe("property overview layout", () => {
       ':subtitle="formatDayRange(window.startDate, window.endDate)"',
     );
     expect(card).toContain(
-      'if (!props.connected) return "Search Console nicht verbunden.";',
+      'if (!props.connected) return t("searchConsole.notConnected");',
     );
   });
 
@@ -136,7 +137,7 @@ describe("property overview layout", () => {
 
   it("offers to connect Search Console instead of printing zeros", () => {
     expect(page()).toContain("!freshness.value.gscConnected");
-    expect(page()).toContain("Search Console nicht verbunden.");
+    expect(page()).toContain('t("searchConsole.notConnected")');
     // gsc-select needs a connection id; the sync settings start the flow.
     expect(page()).toContain("`${projectBase}/settings/search-console`");
   });
@@ -153,17 +154,22 @@ describe("property overview layout", () => {
 
   it("shows the same data as a table under both charts", () => {
     for (const card of [clicksCard(), positionCard()]) {
-      expect(card).toContain('<RhSegToggle v-model="view" />');
+      expect(card).toContain("<RhSegToggle");
       expect(card).toContain('<table class="rh-table">');
     }
-    for (const column of ["Tag", "Klicks", "Impressionen", "CTR"]) {
-      expect(clicksCard()).toContain(`>${column}</th>`);
+    for (const column of [
+      "overview.clicks.day",
+      "searchConsole.kpi.clicks",
+      "searchConsole.kpi.impressions",
+      "searchConsole.kpi.ctr",
+    ]) {
+      expect(clicksCard()).toContain(`{{ t("${column}") }}`);
     }
-    expect(positionCard()).toContain("Wettbewerber öffnen");
+    expect(positionCard()).toContain('t("serp.overview.visibility.link")');
     expect(positionCard()).toContain(
       "formatDayRange(props.window.startDate, props.window.endDate)",
     );
-    expect(positionCard()).toContain("Keine getrackten Keywords.");
+    expect(positionCard()).toContain('t("overview.position.noKeywords")');
     expect(positionCard()).toContain("inverted");
   });
 

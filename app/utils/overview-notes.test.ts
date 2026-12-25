@@ -7,6 +7,7 @@ import {
   noteTitle,
   type OverviewNote,
 } from "./overview-notes";
+import { germanT } from "../test/locale-t";
 
 const note = (
   id: string,
@@ -87,6 +88,7 @@ describe("noteMarks", () => {
 
 describe("latestNotes", () => {
   const rows = latestNotes(
+    germanT,
     notes,
     noteMarks(notes, [clicks, positions]),
     clicks,
@@ -106,6 +108,7 @@ describe("latestNotes", () => {
   it("passes the stored type on", () => {
     expect(
       latestNotes(
+        germanT,
         [note("a", "2026-11-24", { kind: "incident" })],
         [],
         clicks,
@@ -121,6 +124,7 @@ describe("latestNotes", () => {
 
   it("shows the text after the first line next to the mark", () => {
     const [row] = latestNotes(
+      germanT,
       [note("a", "2026-11-24", { note: "Neue Preisseite\nPreise und FAQ" })],
       [{ date: "2026-11-24", number: 5, label: "a" }],
       clicks,
@@ -132,6 +136,7 @@ describe("latestNotes", () => {
   it("keeps a long first line whole for the list to clip", () => {
     const long = "x".repeat(200);
     const [row] = latestNotes(
+      germanT,
       [note("a", "2026-11-24", { note: long })],
       [],
       clicks,
@@ -143,7 +148,7 @@ describe("latestNotes", () => {
     const effects = new Map([
       ["price", { value: "+6 %", tone: "better" as const }],
     ]);
-    const withEffects = latestNotes(notes, [], clicks, effects);
+    const withEffects = latestNotes(germanT, notes, [], clicks, effects);
     expect(withEffects.find((row) => row.id === "price")).toMatchObject({
       value: "+6 %",
       tone: "better",

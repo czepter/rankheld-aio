@@ -10,7 +10,9 @@ import {
 describe("note type labels", () => {
   it("names the four stored types in German", () => {
     expect(
-      ["note", "measure", "incident", "experiment"].map(noteKindLabel),
+      ["note", "measure", "incident", "experiment"].map((kind) =>
+        noteKindLabel(kind),
+      ),
     ).toEqual(["Notiz", "Maßnahme", "Vorfall", "Experiment"]);
   });
 

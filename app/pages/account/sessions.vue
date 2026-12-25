@@ -2,7 +2,7 @@
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "Session settings",
+  title: "account.sessions.pageTitle",
 });
 
 const router = useRouter();
@@ -16,15 +16,15 @@ const onSignOut = async () => {
 </script>
 
 <template>
-  <AppAccountSettingsShell title="Sessions">
+  <AppAccountSettingsShell :title="$t('account.nav.sessions')">
     <Card>
       <CardHeader>
-        <CardTitle>Current session</CardTitle>
+        <CardTitle>{{ $t("account.sessions.current") }}</CardTitle>
       </CardHeader>
       <CardContent class="space-y-4">
         <div class="rounded-md border border-border bg-secondary p-4">
           <p class="text-xs font-semibold text-muted-foreground">
-            Signed in as
+            {{ $t("account.sessions.signedInAs") }}
           </p>
           <p class="mt-1 text-sm font-medium text-foreground">
             {{ user?.email }}

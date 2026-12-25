@@ -21,12 +21,16 @@ const props = defineProps<{
 
 const emit = defineEmits<{ "select-day": [date: string] }>();
 
+const { t } = useI18n();
+
 const view = ref<RhView>("chart");
 
 /* Why there are no bars. */
 const notice = computed(() => {
-  if (!props.connected) return "Search Console nicht verbunden.";
-  return props.failed ? "Konnte nicht geladen werden." : "Keine Daten.";
+  if (!props.connected) return t("searchConsole.notConnected");
+  return props.failed
+    ? t("searchConsole.loadFailed")
+    : t("searchConsole.noData");
 });
 
 /* The axis holds every day of the window; a day without data has no bar. */
@@ -54,15 +58,19 @@ const percent = (ratio: number) =>
 
 <template>
   <RhCard
-    title="Klicks pro Tag"
+    :title="t('overview.clicks.title')"
     :subtitle="formatDayRange(window.startDate, window.endDate)"
     class="min-w-0"
   >
     <template #actions>
       <NuxtLink :to="queriesPath" class="rh-link text-[14.5px]">
-        Suchanfragen öffnen
+        {{ t("searchConsole.openQueries") }}
       </NuxtLink>
-      <RhSegToggle v-model="view" />
+      <RhSegToggle
+        v-model="view"
+        :chart-label="t('searchConsole.chartView')"
+        :table-label="t('searchConsole.tableView')"
+      />
     </template>
 
     <p v-if="trend.length === 0" class="mt-[22px] text-sm text-fg-2">
@@ -73,24 +81,35 @@ const percent = (ratio: number) =>
       class="mt-[22px]"
       :points="points"
       :marks="marks"
-      unit="Klicks"
-      :summary="`Klicks pro Tag vom ${formatShortDay(window.startDate)} bis ${formatShortDay(window.endDate)}, zusammen ${count(total)}`"
+      :unit="t('overview.clicks.unit')"
+      :no-data="t('detail.common.noData')"
+      :summary="
+        t('overview.clicks.summary', {
+          from: formatShortDay(window.startDate),
+          to: formatShortDay(window.endDate),
+          total: count(total),
+        })
+      "
       @select="emit('select-day', $event)"
     />
     <div
       v-else
       class="mt-3.5 max-h-[236px] overflow-y-auto"
       role="region"
-      aria-label="Klicks pro Tag als Tabelle"
+      :aria-label="
+        t('searchConsole.asTable', { title: t('overview.clicks.title') })
+      "
       tabindex="0"
     >
       <table class="rh-table">
         <thead>
           <tr>
-            <th>Tag</th>
-            <th class="text-right">Klicks</th>
-            <th class="text-right">Impressionen</th>
-            <th class="text-right">CTR</th>
+            <th>{{ t("overview.clicks.day") }}</th>
+            <th class="text-right">{{ t("searchConsole.kpi.clicks") }}</th>
+            <th class="text-right">
+              {{ t("searchConsole.kpi.impressions") }}
+            </th>
+            <th class="text-right">{{ t("searchConsole.kpi.ctr") }}</th>
           </tr>
         </thead>
         <tbody>
