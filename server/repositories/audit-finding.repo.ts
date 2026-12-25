@@ -11,6 +11,7 @@ import {
   ne,
   notExists,
   sql,
+  type SQL,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
@@ -217,11 +218,79 @@ export async function listOrphans(
 
 /* ── Comparing two runs, by check and URL ───────────────────────────────── */
 
+/** A page the run got an answer from, as `wasReached` in the registry. */
+const answered = (alias: string) =>
+  sql.raw(
+    `${alias}.status_code is not null and ${alias}.crawl_result not in ('error_network', 'rate_limited')`,
+  );
+
+/** Whether run `runId` got an answer from the URL `url` (an SQL text). */
+const answeredIn = (runId: number, url: SQL) => sql`exists (
+  select 1 from ${auditPages} as seen
+  where seen.run_id = ${runId} and seen.url = ${url} and ${answered("seen")}
+)`;
+
+/** The checks whose finding on a page also depends on other pages. */
+export type DependentChecks = {
+  /** Its value lists the broken `targets` of the page. */
+  link: string;
+  /** On the first URL of a redirect path; its value lists the `hops`. */
+  redirects: string[];
+  /** Its value lists the `others` of the group, and maybe its `size`. */
+  others: string[];
+  /** For a group of duplicates: the column its members share. */
+  columns: Record<string, "title" | "metaDescription" | "contentHash">;
+};
+
+/**
+ * Whether run `runId` got an answer from every other page the finding
+ * `alias` names in its value: the link targets, the other members of the
+ * group, the hops after the first.
+ */
+function dependentsAnsweredIn(
+  runId: number,
+  alias: string,
+  dependent: DependentChecks,
+) {
+  const finding = sql.raw(alias);
+  return sql`case
+    when ${finding}.check_id = ${dependent.link} then not exists (
+      select 1
+      from jsonb_array_elements(coalesce(${finding}.value->'targets', '[]'::jsonb)) as target(item)
+      where not ${answeredIn(runId, sql`target.item->>'url'`)}
+    )
+    when ${finding}.check_id in ${dependent.redirects} then not exists (
+      select 1
+      from jsonb_array_elements(coalesce(${finding}.value->'hops', '[]'::jsonb))
+        with ordinality as hop(item, n)
+      where hop.n > 1 and not ${answeredIn(runId, sql`hop.item->>'url'`)}
+    )
+    when ${finding}.check_id in ${dependent.others} then not exists (
+      select 1
+      from jsonb_array_elements_text(coalesce(${finding}.value->'others', '[]'::jsonb)) as other(url)
+      where not ${answeredIn(runId, sql`other.url`)}
+    )
+    else true
+  end`;
+}
+
+/**
+ * `onlyWhere`: for runs where either stopped early, a finding is neither new
+ * nor open (null) unless the previous run got an answer from its page and
+ * from every other page it depends on.
+ */
 export async function markNew(
   runId: number,
   previousRunId: number,
   executor: AuditFindingExecutor = db,
+  options: { onlyWhere?: DependentChecks } = {},
 ): Promise<void> {
+  const unseen = options.onlyWhere
+    ? sql`current.audit_page_id is not null and not (
+        ${answeredIn(previousRunId, sql`current.url`)}
+        and ${dependentsAnsweredIn(previousRunId, "current", options.onlyWhere)}
+      )`
+    : sql`false`;
   /*
    * Structured data was not judged before the audit read it. A previous run
    * with no judged page has no findings of this kind to compare with: every
@@ -245,20 +314,32 @@ export async function markNew(
         STRUCTURED_DATA_ALL_CHECK_IDS.map((id) => sql`${id}`),
         sql`, `,
       )}) and not ${structuredDataComparable}::boolean then null
-      else not exists (
+      when exists (
         select 1 from ${auditFindings} as previous
         where previous.run_id = ${previousRunId}
           and previous.check_id = current.check_id
           and previous.url = current.url
-      )
+      ) then false
+      when ${unseen} then null
+      else true
     end
     where current.run_id = ${runId}
   `);
 }
 
+/** The value the members of a group of duplicates share. */
+const GROUP_COLUMN = {
+  title: (alias: string) => sql.raw(`lower(${alias}.title)`),
+  metaDescription: (alias: string) =>
+    sql.raw(`lower(${alias}.meta_description)`),
+  contentHash: (alias: string) => sql.raw(`${alias}.content_hash`),
+} as const;
+
 /**
  * What the previous run had and this one does not. It counts as fixed only
- * when this run looked at the URL again and could have judged it.
+ * when this run looked at the URL again and could have judged it, and, for a
+ * check that depends on other pages, looked at those too: the link target of
+ * a broken link, the other members of a group, the next hop of a redirect.
  */
 export async function countGone(input: {
   runId: number;
@@ -270,17 +351,73 @@ export async function countGone(input: {
   bodyChecks: string[];
   wholeDocumentChecks: string[];
   suspectedCheck: string;
-}): Promise<{ checkId: string; fixed: boolean; total: number }[]> {
+  dependent: DependentChecks;
+}): Promise<
+  {
+    checkId: string;
+    severity: AuditFindingRow["severity"];
+    fixed: boolean;
+    total: number;
+  }[]
+> {
   const skipped =
     input.skippedChecks.length > 0
       ? sql`previous.check_id not in ${input.skippedChecks}`
       : sql`true`;
+  const { dependent } = input;
+  const ownValueChanged = Object.entries(dependent.columns).map(
+    ([checkId, column]) => sql`when ${checkId} then exists (
+      select 1 from ${auditPages} as before
+      where before.id = previous.audit_page_id
+        and ${GROUP_COLUMN[column]("before")} is distinct from ${GROUP_COLUMN[column]("page")}
+    )`,
+  );
+  // Whether the other pages a finding depends on were looked at again.
+  const dependentsSeen = sql`case
+    when previous.check_id = ${dependent.link} then not exists (
+      select 1
+      from jsonb_array_elements(coalesce(previous.value->'targets', '[]'::jsonb)) as target(item)
+      where exists (
+          select 1 from ${auditLinks} as link
+          where link.run_id = ${input.runId}
+            and link.from_page_id = page.id
+            and link.to_url = target.item->>'url'
+        )
+        and not ${answeredIn(input.runId, sql`target.item->>'url'`)}
+    )
+    when previous.check_id in ${dependent.redirects} then (
+      page.crawl_result <> 'redirected' or exists (
+        select 1 from ${auditPages} as hop
+        where hop.run_id = ${input.runId} and hop.url = page.redirect_to
+          and ${answered("hop")} and hop.crawl_result <> 'redirected'
+      )
+    )
+    when previous.check_id in ${dependent.others} then (
+      ${
+        ownValueChanged.length > 0
+          ? sql`(case previous.check_id ${sql.join(ownValueChanged, sql` `)} else false end)`
+          : sql`false`
+      }
+      or (
+        coalesce((previous.value->>'size')::int, 0)
+          <= jsonb_array_length(coalesce(previous.value->'others', '[]'::jsonb)) + 1
+        and not exists (
+          select 1
+          from jsonb_array_elements_text(coalesce(previous.value->'others', '[]'::jsonb)) as other(url)
+          where not ${answeredIn(input.runId, sql`other.url`)}
+        )
+      )
+    )
+    else true
+  end`;
   const rows = await db.execute<{
     checkId: string;
+    severity: AuditFindingRow["severity"];
     fixed: boolean;
     total: number;
   }>(sql`
     select previous.check_id as "checkId",
+      previous.severity as severity,
       case when previous.audit_page_id is null
         then ${input.runFindingsComparable}::boolean
         else ${skipped} and exists (
@@ -295,6 +432,7 @@ export async function countGone(input: {
                 and suspected.check_id = ${input.suspectedCheck}
                 and suspected.url = page.url
             ))
+            and ${dependentsSeen}
         )
       end as fixed,
       count(*)::int as total
@@ -306,7 +444,7 @@ export async function countGone(input: {
           and current.check_id = previous.check_id
           and current.url = previous.url
       )
-    group by 1, 2
+    group by 1, 2, 3
   `);
   return [...rows];
 }

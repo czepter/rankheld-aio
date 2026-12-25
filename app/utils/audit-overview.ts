@@ -26,6 +26,10 @@ import {
 } from "~~/shared/utils/cwv-limits";
 
 import { SEVERITIES, shortDay } from "./audit-results";
+import {
+  auditComparisonOf,
+  isComparableRun,
+} from "~~/shared/utils/audit-comparison";
 import { performanceScore } from "~~/shared/utils/audit-lighthouse-scores";
 import { formatCount, formatTimestampDay } from "~~/shared/utils/detail-format";
 import {
@@ -59,11 +63,15 @@ export { performanceScore };
 
 export const DASH = "–";
 
-/** The next older completed run, the one a run is compared with. */
+/**
+ * The next older completed run, the one a run is compared with. Only a
+ * completed run is compared with anything.
+ */
 export function previousRun(
   runs: readonly AuditRunDto[],
   run: AuditRunDto,
 ): AuditRunDto | null {
+  if (!isComparableRun(run)) return null;
   const index = runs.findIndex((other) => other.cuid === run.cuid);
   if (index === -1) return null;
   return runs.slice(index + 1).find((o) => o.status === "completed") ?? null;
@@ -79,6 +87,7 @@ export function previousWith(
   run: AuditRunDto,
   pick: (other: AuditRunDto) => number | null | undefined,
 ): AuditRunDto | null {
+  if (!isComparableRun(run)) return null;
   const index = runs.findIndex((other) => other.cuid === run.cuid);
   if (index === -1) return null;
   return (
@@ -279,13 +288,18 @@ export function overviewTiles(
   );
   const previous = previousRun(runs, run);
   const findings = summary?.findings;
-  const comparison = summary?.comparison;
-  const findingsBefore = comparison
-    ? SEVERITIES.reduce(
-        (sum, key) => sum + comparison.previousBySeverity[key],
-        0,
-      )
-    : findingsTotal(previousOf(findingsTotal));
+  const comparison = auditComparisonOf(run);
+  const findingsChange = comparison?.changeBySeverity;
+  // Counted where both runs looked; older runs only have the totals.
+  const findingsBefore = findingsChange
+    ? findings &&
+      findings.total - SEVERITIES.reduce((sum, k) => sum + findingsChange[k], 0)
+    : comparison
+      ? SEVERITIES.reduce(
+          (sum, key) => sum + comparison.previousBySeverity[key],
+          0,
+        )
+      : findingsTotal(previousOf(findingsTotal));
   const avgResponse = summary?.avgResponseTimeMs;
   const content = contentTotal(run);
 
@@ -498,7 +512,7 @@ export function overviewFigures(
   });
 
   const findings = run.summary?.findings;
-  const comparison = run.summary?.comparison;
+  const comparison = auditComparisonOf(run);
   const profile = profileOf(run);
 
   if (tile === "findings") {

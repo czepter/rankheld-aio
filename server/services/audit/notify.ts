@@ -121,7 +121,11 @@ async function mailNewCritical(
   run: AuditRunRow,
   context: Context,
 ): Promise<boolean> {
-  if (!run.summary?.comparison) return false;
+  // Whether there was an earlier run to be new against. A blocked run is not
+  // compared, but its findings are still marked new against that run.
+  if (!run.summary?.comparison && !run.summary?.skippedComparison) {
+    return false;
+  }
   const fresh = (await findingRepo.countByCheck(run.id))
     .filter((row) => row.severity === "critical" && row.isNew === true)
     .sort((a, b) => b.total - a.total || a.checkId.localeCompare(b.checkId));

@@ -60,7 +60,7 @@ const globals = {
   onMounted: vue.onMounted,
   ref: vue.ref,
   watch: vue.watch,
-  useI18n: () => ({ t: germanT }),
+  useI18n: () => ({ t: germanT, locale: { value: "de" } }),
   resolveComponent: () => NuxtLink,
   useAuth: () => ({ isAdmin: vue.ref(viewer.isAdmin) }),
   useLocalePath: () => (to: string) => to,

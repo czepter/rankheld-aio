@@ -1812,6 +1812,8 @@ export default {
       sentenceComplete: "{pages} pages from {url}, complete.",
       compared:
         "Compared with the run of {date}: {new} findings new, {fixed} fixed.",
+      notCompared:
+        "Only {pages} page was checked, so there is no comparison with the run of {date}. | Only {pages} pages were checked, so there is no comparison with the run of {date}.",
       lighthouseOff: "Lighthouse was off for this run.",
     },
     pages: {
@@ -1851,7 +1853,7 @@ export default {
       },
       refusedBySite: {
         title: "Your website refused the audit",
-        text: "Allow the user agent RankheldAudit or the server's IP in your firewall. The {pages} pages checked until then stay visible.",
+        text: "Your website does not let our check through. Ask your host or webmaster to allow access for “RankheldAudit”. Then start the audit again.",
       },
       robotsDisallowed: {
         title: "robots.txt does not allow the audit",

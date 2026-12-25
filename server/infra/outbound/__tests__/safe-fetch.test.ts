@@ -177,7 +177,7 @@ describe("safeFetch", () => {
     expect(result.body?.toString()).toBe("<title>Hello</title>");
     expect(result.bytesRead).toBe(20);
     expect(result.responseTimeMs).toBeGreaterThanOrEqual(0);
-    expect(requests[0]?.agent).toBe("RankHeld/1.0 (+https://rankheld.io)");
+    expect(requests[0]?.agent).toBe("RankHeld/1.0 (+https://rankheld.de)");
   });
 
   it("records every hop of a chain with its status", async () => {

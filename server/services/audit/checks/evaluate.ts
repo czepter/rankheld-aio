@@ -35,6 +35,7 @@ import type {
   AuditComparison,
   AuditFindingCounts,
   AuditSeverity,
+  AuditSkippedComparison,
 } from "~~/shared/types/audit";
 
 const PAGE_BATCH = 1_000;
@@ -42,6 +43,7 @@ const PAGE_BATCH = 1_000;
 export type Evaluation = {
   findings: AuditFindingCounts;
   comparison?: AuditComparison;
+  skippedComparison?: AuditSkippedComparison;
   /** Set when the run recorded a traffic light per page. */
   judgedChecks?: string[];
 };
@@ -267,6 +269,12 @@ async function countFindings(runId: number) {
     byCheck: {},
   };
   const change: Record<string, AuditChange> = {};
+  /** New findings by severity. */
+  const fresh: Record<AuditSeverity, number> = {
+    critical: 0,
+    warning: 0,
+    info: 0,
+  };
   const changeOf = (checkId: string) =>
     (change[checkId] ??= { new: 0, open: 0, fixed: 0, notRechecked: 0 });
   for (const row of await findingRepo.countByCheck(runId)) {
@@ -276,14 +284,27 @@ async function countFindings(runId: number) {
       (counts.byCheck[row.checkId] ?? 0) + row.total;
     if (row.isNew !== null) {
       changeOf(row.checkId)[row.isNew ? "new" : "open"] += row.total;
+      if (row.isNew) fresh[row.severity] += row.total;
     }
   }
-  return { counts, change, changeOf };
+  return { counts, change, changeOf, fresh };
 }
+
+/** The checks whose finding on a page also depends on other pages. */
+const DEPENDENT_CHECKS: findingRepo.DependentChecks = {
+  link: "broken-internal-link",
+  redirects: ["redirect-chain", "redirect-loop"],
+  others: [...GROUP_CHECKS.map((check) => check.id), "target-shared-keyword"],
+  columns: Object.fromEntries(
+    GROUP_CHECKS.map((check) => [check.id, check.column]),
+  ),
+};
 
 /**
  * Writes the findings of `run`, as it ends, and compares them with the last
- * completed run before it that was evaluated.
+ * completed run before it that was evaluated. Only a completed run is
+ * compared: any other names the run it is not compared with. Where either run
+ * is incomplete, only what both looked at counts as new or fixed.
  */
 export async function evaluateRun(run: AuditRunRow): Promise<Evaluation> {
   const previous = await runRepo.findPreviousEvaluated(run.projectId, run.id);
@@ -304,26 +325,45 @@ export async function evaluateRun(run: AuditRunRow): Promise<Evaluation> {
     const states = await writeFindings(run, facts, targets, tx);
     if (recorded) await stateRepo.replaceByRun(run.id, states, tx);
     await findingRepo.analyzeFindings(tx);
-    if (previous) await findingRepo.markNew(run.id, previous.id, tx);
+    // Also on a blocked run: the mail about new critical findings reads it.
+    if (previous) {
+      await findingRepo.markNew(run.id, previous.id, tx, {
+        onlyWhere:
+          run.isComplete && previous.isComplete ? undefined : DEPENDENT_CHECKS,
+      });
+    }
   });
 
-  const { counts, change, changeOf } = await countFindings(run.id);
+  const { counts, change, changeOf, fresh } = await countFindings(run.id);
   const judged = recorded ? { judgedChecks: PAGE_STATE_CHECKS } : {};
   if (!previous) return { findings: counts, ...judged };
+  if (run.status !== "completed") {
+    return {
+      ...judged,
+      findings: counts,
+      skippedComparison: {
+        previousRun: previous.cuid,
+        previousStartedAt: previous.startedAt?.toISOString() ?? null,
+      },
+    };
+  }
 
   const gone = await findingRepo.countGone({
     runId: run.id,
     previousRunId: previous.id,
-    runFindingsComparable: run.status === "completed",
+    runFindingsComparable: true,
     skippedChecks: GRAPH_CHECKS["orphan-page"].applies(orphanRun(run))
       ? []
       : ["orphan-page"],
     bodyChecks: BODY_CHECKS,
     wholeDocumentChecks: WHOLE_DOCUMENT_CHECKS,
     suspectedCheck: "javascript-rendering-suspected",
+    dependent: DEPENDENT_CHECKS,
   });
+  const changeBySeverity = { ...fresh };
   for (const row of gone) {
     changeOf(row.checkId)[row.fixed ? "fixed" : "notRechecked"] += row.total;
+    if (row.fixed) changeBySeverity[row.severity] -= row.total;
   }
 
   const totals: AuditChange = { new: 0, open: 0, fixed: 0, notRechecked: 0 };
@@ -340,6 +380,7 @@ export async function evaluateRun(run: AuditRunRow): Promise<Evaluation> {
       previousStartedAt: previous.startedAt?.toISOString() ?? null,
       previousPages: previous.pagesCrawled,
       previousBySeverity: previous.summary!.findings!.bySeverity,
+      changeBySeverity,
       totals,
       byCheck: change,
     },

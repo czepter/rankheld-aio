@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  DETAIL_TABLE_SCROLL_CLASS,
   formatCount,
   formatTimestampDay,
   timestampIsoDay,
@@ -118,7 +119,18 @@ const cell = "py-2.5 pr-4 align-top";
       {{ $t(`audit.checks.${check.checkId}.fix`) }}
     </p>
 
-    <div v-if="findings.length" class="overflow-x-auto">
+    <!-- Positioned, so that the hidden column label stays inside it: an
+         absolute child would otherwise widen the whole page on a phone. -->
+    <div
+      v-if="findings.length"
+      :class="[
+        DETAIL_TABLE_SCROLL_CLASS,
+        'focus-visible:outline-2 focus-visible:outline-ring',
+      ]"
+      tabindex="0"
+      role="region"
+      :aria-label="$t(`audit.checks.${check.checkId}.title`)"
+    >
       <table class="w-full min-w-[520px] text-sm text-fg">
         <thead>
           <tr class="border-b border-line text-left text-[13px] text-fg-2">

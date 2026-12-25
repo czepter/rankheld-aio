@@ -168,6 +168,26 @@ describeIntegration("mail on new critical findings", () => {
     expect(args.props.checks[0]!.link).toContain("check=missing-title");
   });
 
+  // RANKH-155: a blocked run is no longer compared, but its new critical
+  // findings are still mailed, as before.
+  it("still mails a new critical finding of a blocked scheduled run", async () => {
+    await schedule();
+    await crawl(CLEAN, "schedule");
+    const run = await crawl({ [url("/")]: { status: 401 } }, "schedule");
+
+    expect(run.status).toBe("blocked");
+    expect(run.summary?.comparison).toBeUndefined();
+    expect(run.summary?.skippedComparison).toBeDefined();
+    expect(mail.sendEmail).toHaveBeenCalledTimes(1);
+    expect(mail.sendEmail.mock.calls[0]![0]).toMatchObject({
+      template: "AuditCritical",
+      props: { checks: [{ count: 1 }] },
+    });
+    expect(
+      (mail.sendEmail.mock.calls[0]![0] as Sent).props.checks[0]!.link,
+    ).toContain("check=blocked-page");
+  });
+
   it("says nothing about findings that were there before", async () => {
     await schedule();
     // The first run has nothing to be compared with.

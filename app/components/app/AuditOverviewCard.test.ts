@@ -236,6 +236,30 @@ describe("AuditOverviewCard", () => {
     expect(text).toContain("Inhalt 27 −6 Auffälligkeiten");
   });
 
+  it("says why a cancelled run has no changes (RANKH-155)", async () => {
+    const cancelled: AuditRunDto = {
+      ...run("r3", "2026-12-12T05:00:00.000Z", {
+        skippedComparison: {
+          previousRun: "r2",
+          previousStartedAt: "2026-12-08T09:00:00.000Z",
+        },
+      }),
+      status: "cancelled",
+      pagesCrawled: 4,
+      isComplete: false,
+    };
+    const text = await render({ run: cancelled, runs: [cancelled, latest] });
+    expect(text).not.toMatch(/[+−]\d/);
+    expect(text).toContain(
+      "Nur 4 Seiten geprüft, deshalb kein Vergleich mit dem Lauf vom 08.12.2026.",
+    );
+    const one = await render({
+      run: { ...cancelled, pagesCrawled: 1 },
+      runs: [cancelled, latest],
+    });
+    expect(one).toContain("Nur 1 Seite geprüft, deshalb kein Vergleich");
+  });
+
   it("opens Befunde with the most common checks and the one control row", async () => {
     const text = await render();
     expect(text).toContain(
