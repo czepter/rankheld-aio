@@ -25,7 +25,7 @@ import type {
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "KI-Sichtbarkeit",
+  title: "nav.groups.aiVisibility",
 });
 
 const route = useRoute();
@@ -41,7 +41,10 @@ const listPath = localePath(`/project/${projectId}/ai-visibility`);
 const { projects } = await useProjectData();
 const project = projects.value.find((item) => item.id === projectId);
 if (!project) {
-  throw createError({ statusCode: 404, message: "Project not found" });
+  throw createError({
+    statusCode: 404,
+    message: t("overview.projectNotFound"),
+  });
 }
 
 const settings = await useAsyncData(

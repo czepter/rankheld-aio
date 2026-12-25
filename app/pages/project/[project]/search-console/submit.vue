@@ -8,7 +8,7 @@ import { useBingStatus } from "~/composables/useBingStatus";
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "URL-Einreichung",
+  title: "nav.searchConsole.submit",
 });
 
 /* Sends URLs to Bing and shows today's quota and what was sent before. */
@@ -23,7 +23,10 @@ const project = computed(
   () => projects.value.find((item) => item.id === projectId) ?? null,
 );
 if (!project.value) {
-  throw createError({ statusCode: 404, message: "Project not found" });
+  throw createError({
+    statusCode: 404,
+    message: t("overview.projectNotFound"),
+  });
 }
 useHead({ title: () => `URL-Einreichung – ${project.value?.name ?? ""}` });
 

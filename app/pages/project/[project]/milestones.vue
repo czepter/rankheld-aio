@@ -9,7 +9,7 @@ import type {
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "Erfolge",
+  title: "nav.groups.milestones",
 });
 
 const route = useRoute();
@@ -19,7 +19,10 @@ const projectId = route.params.project as string;
 /* Without an id this loads the project list only, which the sidebar shares. */
 const { projects } = await useProjectData();
 if (!projects.value.some((item) => item.id === projectId)) {
-  throw createError({ statusCode: 404, message: "Project not found" });
+  throw createError({
+    statusCode: 404,
+    message: t("overview.projectNotFound"),
+  });
 }
 
 useHead({ title: () => t("milestones.title") });

@@ -59,24 +59,31 @@ export const slug = (value: string) =>
     .replace(/^_|_$/g, "")
     .toLowerCase();
 
-/** The German name of a coverage state; the raw string when it is not known. */
-export function coverageLabel(state: string | null | undefined): string {
-  if (!state) return "unbekannt";
-  const key = normalizeQuotes(state).toLowerCase();
-  return COVERAGE_LABELS[key] ?? state;
+/** The name of a coverage state in the page's language; the raw string when it is not known. */
+export function coverageLabel(
+  state: string | null | undefined,
+  t: (key: string) => string,
+): string {
+  if (!state) return t("googleIndex.values.unknownLower");
+  const key = coverageKey(state);
+  return key ? t(`googleIndex.coverage.${key}`) : state;
 }
 
-const RICH_RESULT_LABELS: Record<string, string> = {
-  breadcrumbs: "Navigationspfade",
-  "product snippets": "Produkt-Snippets",
-  "merchant listings": "Händlereinträge",
-  faq: "FAQ",
-  "review snippets": "Rezensions-Snippets",
+const RICH_RESULT_KEYS: Record<string, string> = {
+  breadcrumbs: "breadcrumbs",
+  "product snippets": "productSnippets",
+  "merchant listings": "merchantListings",
+  faq: "faq",
+  "review snippets": "reviewSnippets",
 };
 
-/** The German name of a rich result type; the raw string when not known. */
-export function richResultLabel(type: string): string {
-  return RICH_RESULT_LABELS[type.trim().toLowerCase()] ?? type;
+/** The name of a rich result type in the page's language; the raw string when not known. */
+export function richResultLabel(
+  type: string,
+  t: (key: string) => string,
+): string {
+  const key = RICH_RESULT_KEYS[type.trim().toLowerCase()];
+  return key ? t(`googleIndex.richTypes.${key}`) : type;
 }
 
 /** One word per verdict, the same on the list and the detail. */

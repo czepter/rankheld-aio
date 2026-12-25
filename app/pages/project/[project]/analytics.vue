@@ -11,7 +11,11 @@ import {
   trafficWords,
 } from "~/utils/analytics-ui";
 
-definePageMeta({ middleware: "auth", layout: "app", title: "Analytics" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "nav.dashboard.analytics",
+});
 
 const route = useRoute();
 const localePath = useLocalePath();

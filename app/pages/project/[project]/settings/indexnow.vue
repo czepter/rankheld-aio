@@ -8,7 +8,11 @@ import {
 import type { IndexNowOverview } from "~~/server/services/indexnow/key";
 
 /* Send URLs, the nightly run, the key file and the log. */
-definePageMeta({ middleware: "auth", layout: "app", title: "Einstellungen" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "settingsNav.title",
+});
 
 const route = useRoute();
 const projectId = route.params.project as string;

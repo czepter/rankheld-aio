@@ -27,7 +27,7 @@ import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "Fragen",
+  title: "nav.research.questions",
 });
 
 type Request = {

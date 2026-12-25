@@ -8,7 +8,7 @@ import { syncEventText } from "~/utils/project-syncs-state";
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "Search Performance",
+  title: "settingsNav.searchPerformance",
 });
 
 const { t, locale } = useI18n();

@@ -22,7 +22,7 @@ import {
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "Properties",
+  title: "nav.groups.properties",
 });
 
 const { projects, projectsStatus } = await useProjectData();
@@ -138,7 +138,9 @@ const cards = computed(() =>
 
 /* An empty list is only said once the request has answered. */
 const notice = computed(() => {
-  if (projectsState.value !== "ready") return stateText(projectsState.value);
+  if (projectsState.value !== "ready") {
+    return stateText(projectsState.value, t);
+  }
   if (team.value && listed.value.length === 0) {
     return t("teams.emptyList", { team: team.value.name });
   }
@@ -335,7 +337,7 @@ const createProject = async () => {
           class="py-3.5 text-sm text-fg-2"
           :role="usageState === 'failed' ? 'alert' : undefined"
         >
-          {{ stateText(usageState) }}
+          {{ stateText(usageState, t) }}
         </p>
       </RhRowList>
 
@@ -359,7 +361,7 @@ const createProject = async () => {
           {{
             activityState === "ready"
               ? "Keine Aktivität"
-              : stateText(activityState)
+              : stateText(activityState, t)
           }}
         </p>
       </RhRowList>

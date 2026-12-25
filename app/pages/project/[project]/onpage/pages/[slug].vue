@@ -479,7 +479,7 @@ const eventsRequest = useAsyncData(
 );
 const events = computed(() => eventsRequest.data.value ?? null);
 const eventDays = computed(() =>
-  groupByDay(events.value?.events ?? [], new Date()),
+  groupByDay(events.value?.events ?? [], new Date(), t),
 );
 
 /* ── Google index ────────────────────────────────────────────────────── */

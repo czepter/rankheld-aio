@@ -35,7 +35,11 @@ import { projectPagePath } from "~/utils/project-page-paths";
 import { displayUrl } from "~/utils/prototype-format";
 import { countRuleRows, ruleRows } from "~/utils/rule-rows";
 
-definePageMeta({ middleware: "auth", layout: "app", title: "Seitengruppe" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "detail.pageGroup.title",
+});
 
 const route = useRoute();
 const localePath = useLocalePath();

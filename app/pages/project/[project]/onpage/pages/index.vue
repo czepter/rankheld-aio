@@ -53,12 +53,17 @@ type TechnicalOverview = {
   };
 };
 
-definePageMeta({ middleware: "auth", layout: "app", title: "Seiten" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "nav.onpage.pages",
+});
 
 const route = useRoute();
 const router = useRouter();
 const localePath = useLocalePath();
 const { t } = useI18n();
+const listLabels = useRhListLabels();
 const projectId = route.params.project as string;
 
 const emptyOverview = (): TechnicalOverview => ({
@@ -362,7 +367,8 @@ function exportCsv() {
 const emptyText = computed(() =>
   emptyRowsText({
     loaded: overview.value.pages.length,
-    noData: "Keine Seiten.",
+    noData: t("pagesList.empty"),
+    noMatch: t("list.noMatch"),
   }),
 );
 
@@ -382,13 +388,7 @@ const toggleLifecycleFilter = (value: LifecycleState) => {
 };
 
 const lifecycleLabel = (state: LifecycleState) =>
-  state === "existing"
-    ? "Live"
-    : state === "pending"
-      ? "Ausstehend"
-      : state === "redirected"
-        ? "Weitergeleitet"
-        : "Nicht erreichbar";
+  t(`pagesList.lifecycle.${state}`);
 
 const LIFECYCLE_STATES: LifecycleState[] = [
   "existing",
@@ -397,13 +397,15 @@ const LIFECYCLE_STATES: LifecycleState[] = [
   "virtual",
 ];
 
-const HTTP_BUCKETS: Array<{ key: HttpStatusBucket; label: string }> = [
-  { key: "2xx", label: "HTTP 2xx" },
-  { key: "3xx", label: "HTTP 3xx" },
-  { key: "4xx", label: "HTTP 4xx" },
-  { key: "5xx", label: "HTTP 5xx" },
-  { key: "unknown", label: "Unbekannt" },
-];
+const HTTP_BUCKETS = computed<Array<{ key: HttpStatusBucket; label: string }>>(
+  () => [
+    { key: "2xx", label: "HTTP 2xx" },
+    { key: "3xx", label: "HTTP 3xx" },
+    { key: "4xx", label: "HTTP 4xx" },
+    { key: "5xx", label: "HTTP 5xx" },
+    { key: "unknown", label: t("pagesList.unknown") },
+  ],
+);
 
 /* One strip, two independent toggle sets that can be combined. */
 const stripItems = computed(() => [
@@ -413,7 +415,7 @@ const stripItems = computed(() => [
     value: readyCount(overviewState.value, overview.value.summary[key]),
     pressed: activeLifecycleFilter.value === key,
   })),
-  ...HTTP_BUCKETS.map(({ key, label }) => ({
+  ...HTTP_BUCKETS.value.map(({ key, label }) => ({
     key,
     label,
     value: readyCount(
@@ -444,7 +446,7 @@ const toggleStripFilter = (key: string) => {
 <template>
   <div class="px-[34px] pt-[30px] pb-14">
     <nav
-      aria-label="Brotkrumen"
+      :aria-label="t('common.breadcrumb')"
       class="mb-3 flex items-center gap-1.5 text-[13.5px] text-fg-2"
     >
       <NuxtLink
@@ -454,10 +456,10 @@ const toggleStripFilter = (key: string) => {
         {{ $t("pagesList.crumb") }}
       </NuxtLink>
       <Icon name="lucide:chevron-right" class="size-3" aria-hidden="true" />
-      <span aria-current="page">Seiten</span>
+      <span aria-current="page">{{ t("nav.onpage.pages") }}</span>
     </nav>
 
-    <RhPageHeader title="Seiten" :description="description">
+    <RhPageHeader :title="t('nav.onpage.pages')" :description="description">
       <template #actions>
         <RhButton
           variant="secondary"
@@ -471,7 +473,7 @@ const toggleStripFilter = (key: string) => {
 
     <RhFilterStrip
       class="mt-[26px]"
-      label="Seiten nach Erreichbarkeit und HTTP-Status filtern"
+      :label="t('pagesList.stripLabel')"
       :items="stripItems"
       @toggle="toggleStripFilter"
     />
@@ -488,6 +490,7 @@ const toggleStripFilter = (key: string) => {
       :initial-sort="{ columnKey: 'clicks', direction: 'desc' }"
       :has-row-detail="hasLine"
       :empty-text="emptyText"
+      :labels="listLabels"
     >
       <template #top>
         <AppCapabilityGate capability="project.write">

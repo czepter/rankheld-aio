@@ -9,7 +9,11 @@ import { apiError, daysBetween, formatDate } from "~/utils/analytics-ui";
 import type { AnalyticsProviderId } from "~~/shared/utils/analytics-sources";
 
 /* The setup until a source is connected, then its state. */
-definePageMeta({ middleware: "auth", layout: "app", title: "Einstellungen" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "settingsNav.title",
+});
 
 const { t, locale } = useI18n();
 const route = useRoute();

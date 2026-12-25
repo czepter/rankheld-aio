@@ -9,7 +9,11 @@ import {
 } from "~/utils/project-performance-filters";
 import { shouldDownsampleToWeeks } from "~~/shared/utils/competitor-board";
 
-definePageMeta({ middleware: "auth", layout: "app", title: "Wettbewerber" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "nav.serpTracking.competitors",
+});
 
 type Side = {
   position: number | null;

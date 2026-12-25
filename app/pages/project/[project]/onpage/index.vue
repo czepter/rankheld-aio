@@ -39,7 +39,11 @@ import {
 import type { AuditRunList } from "~~/shared/types/audit";
 import type { OnpageEventsResponse } from "~~/shared/types/onpage-events";
 
-definePageMeta({ middleware: "auth", layout: "app", title: "OnPage" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "nav.groups.onpage",
+});
 
 const route = useRoute();
 const { t } = useI18n();

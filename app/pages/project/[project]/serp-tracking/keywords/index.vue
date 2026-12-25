@@ -34,7 +34,11 @@ type NullableNumber = number | null;
 type NullableString = string | null;
 type NullableMovement = RankMovement | null;
 
-definePageMeta({ middleware: "auth", layout: "app", title: "Keywords" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "nav.serpTracking.keywords",
+});
 
 const route = useRoute();
 const router = useRouter();

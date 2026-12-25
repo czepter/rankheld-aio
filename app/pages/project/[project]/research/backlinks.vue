@@ -40,7 +40,11 @@ import { scopeHasHistory } from "~~/shared/utils/backlink-figures";
 import { BACKLINK_PAGES_SCOPES } from "~~/shared/utils/backlink-table-limits";
 import type { ResearchScope } from "~~/shared/utils/research-target";
 
-definePageMeta({ middleware: "auth", layout: "app", title: "Backlinks" });
+definePageMeta({
+  middleware: "auth",
+  layout: "app",
+  title: "nav.research.backlinks",
+});
 
 const route = useRoute();
 const router = useRouter();

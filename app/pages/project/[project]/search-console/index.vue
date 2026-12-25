@@ -58,7 +58,7 @@ import { projectKeywordQueryPath } from "~~/shared/utils/project-keyword-query-p
 definePageMeta({
   middleware: "auth",
   layout: "app",
-  title: "Search Performance",
+  title: "nav.groups.searchConsole",
 });
 
 const route = useRoute();
@@ -104,9 +104,7 @@ const {
    source the page actually shows. */
 const fellBackToGoogle = ref(false);
 const sourceQuery = computed(() =>
-  includeBing.value && !fellBackToGoogle.value
-    ? `&source=${source.value}`
-    : "",
+  includeBing.value && !fellBackToGoogle.value ? `&source=${source.value}` : "",
 );
 
 const requestFilters = computed(() => ({
@@ -168,7 +166,10 @@ const project = computed(
 );
 
 if (!project.value) {
-  throw createError({ statusCode: 404, message: "Project not found" });
+  throw createError({
+    statusCode: 404,
+    message: t("overview.projectNotFound"),
+  });
 }
 
 useHead({
