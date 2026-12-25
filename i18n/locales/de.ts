@@ -6083,6 +6083,8 @@ export default {
       deltaColumn: {
         pendingSecondMeasurement:
           "Veränderung ab der zweiten Messung verfügbar",
+        left: "Von Platz {from} aus den Top {depth} gefallen",
+        entered: "Neu auf Platz {to}, vorher nicht in den Top {depth}",
       },
       bulkBar: {
         selectedCount: "{count} ausgewählt",

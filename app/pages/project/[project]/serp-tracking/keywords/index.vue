@@ -16,7 +16,8 @@ import {
 } from "~/utils/project-performance-filters";
 import { projectPagePath } from "~/utils/project-page-paths";
 import { emptyRowsText } from "~/utils/rh-list";
-import { keywordView } from "~/utils/serp-section";
+import { keywordChangeSortValue, keywordView } from "~/utils/serp-section";
+import type { RankMovement } from "~~/shared/utils/rank-movement";
 import { sectionState, type SectionState } from "~/utils/section-state";
 import { useProjectCapabilities } from "~/composables/useProjectCapabilities";
 
@@ -31,6 +32,7 @@ type DataRow = Record<string, TableCellValue>;
 // syntax (deprecated). Use aliases to avoid false positives on union types.
 type NullableNumber = number | null;
 type NullableString = string | null;
+type NullableMovement = RankMovement | null;
 
 definePageMeta({ middleware: "auth", layout: "app", title: "Keywords" });
 
@@ -239,7 +241,7 @@ const visibleKeywords = computed(() => {
 // Evaluated across every loaded keyword rather than the filtered subset, so
 // filtering never adds or removes a column and reflows the whole table.
 const hasAnyChange = computed(() =>
-  data.value.keywords.some((k) => k.change !== null),
+  data.value.keywords.some((k) => k.change !== null || k.movement !== null),
 );
 
 const latestMeasuredAt = computed(() => {
@@ -333,6 +335,7 @@ function rowFor(k: TrackedKeywordDto) {
     positionUnknown: k.positionUnknown,
     checkedDepth: k.checkedDepth,
     change: k.change,
+    movement: k.movement,
     volume: k.searchVolume,
     rankingUrl: k.rankingUrl,
     rankingTitle: k.rankingPage?.title ?? k.rankingTitle,
@@ -360,6 +363,18 @@ function rowHref(row: Record<string, unknown>) {
   );
 }
 
+/* By position, unless the view orders by its movement as the overview does.
+   Read once by the table, so a new view draws a new table (`tableKey`); a
+   column the user picks then goes first. */
+const initialSort = computed(
+  () =>
+    activeView.value?.initialSort ?? {
+      columnKey: "position",
+      direction: "asc" as const,
+    },
+);
+const tableKey = computed(() => activeView.value?.key ?? "all");
+
 /* Ranked keywords first, like the table's default sort. */
 const matrixRows = computed(() =>
   visibleKeywords.value
@@ -378,6 +393,13 @@ const matrixRows = computed(() =>
 );
 
 function sortValueFor(row: Record<string, unknown>, columnKey: string) {
+  if (columnKey === "change") {
+    // "4 → 30+" has no difference, but lost at least 27 places at depth 30.
+    return keywordChangeSortValue({
+      change: row.change as number | null,
+      movement: row.movement as RankMovement | null,
+    });
+  }
   if (columnKey === "position") {
     // Sorting the label would put "nicht gelistet" ahead of every number.
     return (row.position as number | null) ?? UNRANKED_SORT_VALUE;
@@ -678,6 +700,7 @@ async function onBulkConfirmed(updated: number, change: BulkChange) {
 
         <!-- Not paginated: "select all visible" means every filtered row. -->
         <RhListTable
+          :key="tableKey"
           :columns="keywordColumns"
           :rows="keywordRows as unknown as DataRow[]"
           :state="listState"
@@ -688,7 +711,7 @@ async function onBulkConfirmed(updated: number, change: BulkChange) {
           link-column-key="keyword"
           :sort-value-for="sortValueFor"
           :row-sorts-last="rowSortsLast"
-          :initial-sort="{ columnKey: 'position', direction: 'asc' }"
+          :initial-sort="initialSort"
         >
           <template #cell-select="{ row }">
             <input
@@ -736,7 +759,10 @@ async function onBulkConfirmed(updated: number, change: BulkChange) {
             />
           </template>
           <template #cell-change="{ row }">
-            <AppRankDeltaCell :change="row.change as NullableNumber" />
+            <AppKeywordChangeCell
+              :change="row.change as NullableNumber"
+              :movement="row.movement as unknown as NullableMovement"
+            />
           </template>
           <template #cell-volume="{ row }">
             <AppSearchVolumeCell :volume="row.volume as NullableNumber" />
