@@ -1,6 +1,12 @@
 import type { MoverRow, MoverSource } from "~~/shared/types/movers";
 import { displayProjectRelativeUrl } from "./prototype-format";
 import { deltaTone, type DeltaTone } from "~~/shared/utils/rh-delta";
+import {
+  movedUp,
+  movementEnds,
+  movementPlaces,
+} from "~~/shared/utils/rank-movement";
+import { movementChip, type Translate } from "./serp-section";
 
 export const OVERVIEW_MOVERS_PER_LIST = 5;
 
@@ -15,7 +21,16 @@ const SOURCE_LABEL: Record<MoverSource, string> = {
 /* A lower LCP is better; for positions the delta is already signed so that
    positive means improved. */
 const isImprovement = (row: MoverRow) =>
-  row.source === "onpage" ? row.delta < 0 : row.delta > 0;
+  row.movement
+    ? movedUp(row.movement)
+    : row.source === "onpage"
+      ? (row.delta ?? 0) < 0
+      : (row.delta ?? 0) > 0;
+
+/** How far a row moved, for ordering: a SERP row by the shared rule, which
+   counts "4 → 30+" as at least 27 places at depth 30 (RANKH-148). */
+const size = (row: MoverRow) =>
+  Math.abs(row.movement ? movementPlaces(row.movement) : (row.delta ?? 0));
 
 /**
  * Movements of different sources have different units and cannot be ranked
@@ -26,7 +41,7 @@ function interleaveBySource(rows: readonly MoverRow[]) {
   const queues = SOURCE_ORDER.map((source) =>
     rows
       .filter((row) => row.source === source)
-      .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta)),
+      .sort((a, b) => size(b) - size(a)),
   );
   const longest = Math.max(0, ...queues.map((queue) => queue.length));
 
@@ -36,7 +51,7 @@ function interleaveBySource(rows: readonly MoverRow[]) {
 }
 
 export function splitMovers(rows: readonly MoverRow[]) {
-  const moved = rows.filter((row) => row.delta !== 0);
+  const moved = rows.filter((row) => size(row) !== 0);
   const pick = (winners: boolean) =>
     interleaveBySource(
       moved.filter((row) => isImprovement(row) === winners),
@@ -52,8 +67,13 @@ const number = (value: number, digits: number) =>
   }).format(value);
 
 /** "14 → 6" in the unit of the source; nothing without both values. */
-function movementText(row: MoverRow) {
+function movementText(row: MoverRow, t: Translate) {
   const { source, before, after } = row;
+
+  /* As the SERP overview writes it: "Position 4 → 30+". */
+  if (row.movement) {
+    return t("serp.overview.movers.position", movementEnds(row.movement));
+  }
 
   if (before === null || after === null) return null;
 
@@ -66,9 +86,14 @@ function movementText(row: MoverRow) {
     : `LCP ${number(before, 1)} s → ${number(after, 1)} s`;
 }
 
-function deltaText(row: MoverRow) {
-  const sign = row.delta > 0 ? "+" : "−";
-  const size = Math.abs(row.delta);
+function deltaText(row: MoverRow, t: Translate) {
+  /* Left or entered the list: a word, no made-up number. */
+  if (row.movement && row.movement.kind !== "moved") {
+    return movementChip(t, row.movement);
+  }
+  const delta = row.delta ?? 0;
+  const sign = delta > 0 ? "+" : "−";
+  const size = Math.abs(delta);
 
   if (row.source === "serp") {
     return `${sign}${number(size, 0)} ${size === 1 ? "Platz" : "Plätze"}`;
@@ -89,8 +114,13 @@ export type OverviewMover = {
   path: string | null;
 };
 
+/**
+ * One row of the dashboard's winners or losers. `t` writes the SERP rows as
+ * the SERP overview does; the dashboard's other texts are still German.
+ */
 export function presentMover(
   row: MoverRow,
+  t: Translate,
   projectDomain?: string | null,
 ): OverviewMover {
   const isUrl = row.source === "onpage";
@@ -102,11 +132,15 @@ export function presentMover(
       ? displayProjectRelativeUrl(row.label, projectDomain)
       : row.label,
     mono: isUrl,
-    secondary: [SOURCE_LABEL[row.source], movementText(row)]
+    secondary: [SOURCE_LABEL[row.source], movementText(row, t)]
       .filter(Boolean)
       .join(" · "),
-    value: deltaText(row),
-    tone: deltaTone(row.delta, { lowerIsBetter: isUrl }),
+    value: deltaText(row, t),
+    tone: row.movement
+      ? movedUp(row.movement)
+        ? "better"
+        : "worse"
+      : deltaTone(row.delta, { lowerIsBetter: isUrl }),
     path: row.path,
   };
 }

@@ -1,3 +1,5 @@
+import type { RankMovement } from "../utils/rank-movement";
+
 export type MoverSource = "gsc" | "serp" | "onpage";
 
 export type MoverRow = {
@@ -10,15 +12,21 @@ export type MoverRow = {
    * convention; onpage is the raw LCP seconds delta, so the client flips its
    * colour with `lowerIsBetter`.
    */
-  delta: number;
+  delta: number | null;
+  /**
+   * serp only: the movement by the shared rule (RANKH-148). A keyword that
+   * left or entered the list has `delta` null: no difference is made up, the
+   * movement says what happened ("4 → 30+").
+   */
+  movement?: RankMovement;
   /** Unit label rendered after the delta, e.g. "Plätze" or "s LCP". */
   unit: string;
   /** Where the object stands now, e.g. "Pos. 4". */
   current: string;
   /**
    * The two values the movement lies between, in the unit of the row: an
-   * average position (gsc), a rank (serp, always both: a change needs two
-   * known positions) or LCP seconds (onpage).
+   * average position (gsc), a rank (serp; null on the side outside the list)
+   * or LCP seconds (onpage).
    */
   before: number | null;
   after: number | null;

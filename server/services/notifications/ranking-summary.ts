@@ -104,19 +104,25 @@ export async function loadSummaryWeeks(
   // the week's closing rank, not an average. A keyword measured on Wednesday
   // and not again keeps Wednesday's rank rather than dropping out. A carried
   // rank stands for the week, but only a measurement made in it is compared.
-  type Closing = { rank: number | null; measured: boolean };
+  type Closing = {
+    rank: number | null;
+    measured: boolean;
+    depth: number | null;
+  };
   const currentRank = new Map<number, Closing>();
   const previousRank = new Map<number, Closing>();
   for (const row of positions.rows) {
     const rank = row.own.rank;
+    const covered = coverage(row);
     // Only complete days: a unit with an unknown position leaves its day out.
-    if (!days.has(row.date) || !isPositionKnown(rank, coverage(row))) continue;
+    if (!days.has(row.date) || !isPositionKnown(rank, covered)) continue;
+    const depth = covered.checkedDepth;
     if (row.date >= current.startDate && row.date <= current.endDate) {
       const measured = row.measuredOn >= current.startDate;
-      currentRank.set(row.serpKeywordId, { rank, measured });
+      currentRank.set(row.serpKeywordId, { rank, measured, depth });
     } else if (row.date >= previous.startDate && row.date <= previous.endDate) {
       const measured = row.measuredOn >= previous.startDate;
-      previousRank.set(row.serpKeywordId, { rank, measured });
+      previousRank.set(row.serpKeywordId, { rank, measured, depth });
     }
   }
 
@@ -137,6 +143,8 @@ export async function loadSummaryWeeks(
       measuredCurrent,
       measuredPrevious,
       standsCurrent: now !== undefined,
+      depth: now?.depth ?? null,
+      previousDepth: then?.depth ?? null,
       change:
         measuredCurrent &&
         measuredPrevious &&

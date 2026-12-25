@@ -1,4 +1,5 @@
 import { emailStrings, fmt, type EmailLocale } from "../i18n";
+import { pastDepth, type RankMovement } from "#shared/utils/rank-movement";
 import { layout } from "./layout";
 import { SERIF } from "./theme";
 import {
@@ -27,6 +28,11 @@ export type SummaryKeywordRow = {
   previousPosition: number | null;
   /** positive = moved up (towards 1). null when either side is unranked. */
   change: number | null;
+  /**
+   * The week's movement by the app's rule, with leaving or entering the list
+   * (RANKH-148); null or missing without one. Only winners and losers use it.
+   */
+  movement?: RankMovement | null;
   searchVolume: number | null;
 };
 
@@ -190,9 +196,37 @@ function countDeltaLabel(
 
 function keywordRows(
   locale: EmailLocale,
+  t: (typeof emailStrings)["de"]["rankingSummary"],
   rows: readonly SummaryKeywordRow[],
 ): string[][] {
-  return rows.map((row) => [
+  return rows.map((row) =>
+    row.movement && row.movement.kind !== "moved"
+      ? crossedRow(locale, t, row, row.movement)
+      : changedRow(locale, row),
+  );
+}
+
+/**
+ * A keyword that left or entered the list: a word for the change, no made-up
+ * number, and "30+" for a place past the depth (RANKH-148).
+ */
+function crossedRow(
+  locale: EmailLocale,
+  t: (typeof emailStrings)["de"]["rankingSummary"],
+  row: SummaryKeywordRow,
+  movement: Exclude<RankMovement, { kind: "moved" }>,
+): string[] {
+  const entered = movement.kind === "entered";
+  return [
+    esc(row.keyword),
+    change(entered ? t.moverEntered : t.moverLeft, entered ? "up" : "down"),
+    figure(entered ? num(locale, movement.to) : pastDepth(movement.depth)),
+    dim(row.searchVolume === null ? dash : num(locale, row.searchVolume)),
+  ];
+}
+
+function changedRow(locale: EmailLocale, row: SummaryKeywordRow): string[] {
+  return [
     esc(row.keyword),
     change(
       row.change === null ? dash : signed(locale, row.change),
@@ -206,7 +240,7 @@ function keywordRows(
     ),
     figure(row.position === null ? dash : num(locale, row.position)),
     dim(row.searchVolume === null ? dash : num(locale, row.searchVolume)),
-  ]);
+  ];
 }
 
 function firstThisWeekBlock(
@@ -346,10 +380,10 @@ export function rankingSummary(
           </table>
         </mj-text>`
         : `${sectionHead(t.winners, t.vsLastWeek)}
-${dataTable({ cols: keywordColumns, rows: keywordRows(locale, serp.winners) })}
+${dataTable({ cols: keywordColumns, rows: keywordRows(locale, t, serp.winners) })}
 ${spacer()}
 ${sectionHead(t.losers, t.vsLastWeek)}
-${dataTable({ cols: keywordColumns, rows: keywordRows(locale, serp.losers) })}
+${dataTable({ cols: keywordColumns, rows: keywordRows(locale, t, serp.losers) })}
 ${spacer()}
 ${sectionHead(t.thresholds)}
 ${spacer(10)}
@@ -490,7 +524,7 @@ ${
   serp.top10 === null
     ? ""
     : `${sectionHead(t.topRankings, t.bestPositions)}
-${dataTable({ cols: keywordColumns, rows: keywordRows(locale, serp.topRankings) })}
+${dataTable({ cols: keywordColumns, rows: keywordRows(locale, t, serp.topRankings) })}
 ${spacer()}
 `
 }${movement}

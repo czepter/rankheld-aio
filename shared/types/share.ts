@@ -166,7 +166,17 @@ export type ShareGroupData = {
 export type ShareMover = {
   keyword: string;
   position: number | null;
-  change: number;
+  /**
+   * Places gained (positive) or lost. Null when the keyword left or entered
+   * the list (`crossed`): no difference is made up for it (RANKH-148).
+   */
+  change: number | null;
+  /**
+   * The keyword left or entered the complete list, compared up to `depth`,
+   * the depth both measurements cover: "4 → 30+". Missing in payloads built
+   * before RANKH-148, which only ever hold a `change`.
+   */
+  crossed?: { kind: "entered" | "left"; depth: number } | null;
   /** The measured day (ISO) `position` and `change` come from. */
   measuredOn: string;
 };

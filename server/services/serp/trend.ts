@@ -19,6 +19,7 @@ import {
   lastCompleteDay,
 } from "~~/shared/utils/complete-day";
 import { daySpan } from "~~/shared/utils/day-span";
+import { keywordMovement, movedUp } from "~~/shared/utils/rank-movement";
 import { avgPosition } from "~~/shared/utils/serp-position";
 import { isValidObservation } from "~~/shared/utils/serp-measurement";
 import { coverageStatus, isPositionKnown } from "~~/shared/utils/serp-coverage";
@@ -568,10 +569,13 @@ export function summarizeRankings(
         if (k.position <= 10) pagesTop10.add(k.rankingUrl);
       }
     }
-    if (typeof k.change === "number") {
-      if (k.change > 0) improved++;
-      else if (k.change < 0) declined++;
-      if (k.change !== 0) movedDays.push(k.measuredOn);
+    /* Leaving or entering a complete list counts too (RANKH-148), and only
+       what the winners and losers may list, so the count matches them. */
+    const movement = keywordMovement(k);
+    if (movement) {
+      if (movedUp(movement)) improved++;
+      else declined++;
+      movedDays.push(k.measuredOn);
     }
   }
 
