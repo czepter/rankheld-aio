@@ -1,6 +1,7 @@
 import type { SerpKeywordDevice } from "../utils/serp-keyword-normalize";
 import type { SerpFetchFrequency } from "../utils/serp-fetch-frequency";
 import type { DaySpan } from "../utils/day-span";
+import type { RankMovement } from "../utils/rank-movement";
 
 /**
  * DTOs for the SERP rank tracker (Phase 0/1). Shared between server API handlers
@@ -163,6 +164,12 @@ export type TrackedKeywordDto = {
   checkedDepth: number | null;
   /** signed change vs the previous measured day with a known position (positive = improved). */
   change: number | null;
+  /**
+   * Moved against the same previous day, including leaving or entering a
+   * complete list ("4 → 30+", RANKH-148); null without a movement. `change`
+   * stays null for those two: no difference is made up.
+   */
+  movement: RankMovement | null;
   /** The measured day (ISO) `position` and `change` come from; null when pending. */
   measuredOn: string | null;
   features: SerpFeatureFlag[];

@@ -25,6 +25,11 @@ import {
   type Translate,
 } from "./serp-section";
 import { asOfLine } from "./as-of-line";
+import {
+  SCENARIO_EXPECTED,
+  SCENARIO_KEYWORDS,
+  scenarioMovement,
+} from "~~/shared/utils/__fixtures__/rank-movement-scenario";
 
 /* The German locale, with vue-i18n's two-form plural: " | ", first for 1. */
 const t: Translate = (key, named = {}, plural) => {
@@ -38,6 +43,22 @@ const t: Translate = (key, named = {}, plural) => {
   const forms = message.split(" | ");
   const text = forms.length === 2 ? forms[plural === 1 ? 0 : 1]! : message;
   return text.replace(/\{(\w+)\}/g, (_, name: string) => String(named[name]));
+};
+
+/**
+ * A tracked keyword as the server sends it: its `movement` follows its
+ * `change` (both places known) unless the fixture names one (RANKH-148).
+ */
+const tracked = (fields: Partial<TrackedKeywordDto>) => {
+  const position = fields.position ?? null;
+  const change = fields.change ?? null;
+  return {
+    movement:
+      change && position !== null
+        ? { kind: "moved", from: position + change, to: position }
+        : null,
+    ...fields,
+  } as TrackedKeywordDto;
 };
 
 const day = (
@@ -536,7 +557,7 @@ describe("SERP KPI strip", () => {
 
 describe("winners and losers", () => {
   const keyword = (id: string, extra: Partial<TrackedKeywordDto>) =>
-    ({
+    tracked({
       id,
       keyword: id,
       active: true,
@@ -546,31 +567,111 @@ describe("winners and losers", () => {
       previousPosition: 7,
       rankingUrl: "https://own.example/pfad",
       ...extra,
-    }) as TrackedKeywordDto;
+    });
 
   const { winners, losers } = serpMovers(
     t,
     [
       keyword("up8", { change: 8, position: 6, previousPosition: 14 }),
       keyword("up1", { change: 1 }),
-      keyword("up5", { change: 5, rankingUrl: null }),
+      keyword("up5", { change: 5, previousPosition: 11, rankingUrl: null }),
       keyword("up3", { change: 3 }),
       keyword("up2", { change: 2 }),
       keyword("down4", { change: -4 }),
       keyword("down9", { change: -9 }),
       keyword("same", { change: 0 }),
-      keyword("entered", { change: null, previousPosition: null }),
-      keyword("left", { change: null, position: null }),
-      keyword("no before", { change: 20, previousPosition: null }),
+      /* RANKH-148: entering and leaving a complete list of 30 are movements,
+         at least 25 and 24 places to the first place past it. */
+      keyword("entered", {
+        change: null,
+        previousPosition: null,
+        movement: { kind: "entered", to: 6, depth: 30 },
+      }),
+      keyword("left", {
+        change: null,
+        position: null,
+        rankingUrl: null,
+        movement: { kind: "left", from: 7, depth: 30 },
+      }),
+      /* Without a movement nothing is listed, whatever `change` says. */
+      keyword("no movement", { change: 20, movement: null }),
       keyword("pending", { change: 30, pending: true }),
       keyword("inactive", { change: -30, active: false }),
     ],
     "own.example",
   );
 
-  it("takes the four largest real movements on each side", () => {
-    expect(winners.map((row) => row.id)).toEqual(["up8", "up5", "up3", "up2"]);
-    expect(losers.map((row) => row.id)).toEqual(["down9", "down4"]);
+  /* Before RANKH-148 this test kept "entered" and "left" out: a movement
+     needed two places. Now they lead their lists (RANKH-148). */
+  it("takes the four largest movements on each side, leaving and entering the list included", () => {
+    expect(winners.map((row) => row.id)).toEqual([
+      "entered",
+      "up8",
+      "up5",
+      "up3",
+    ]);
+    expect(losers.map((row) => row.id)).toEqual(["left", "down9", "down4"]);
+  });
+
+  it("writes leaving and entering with the depth and a word, no made-up number", () => {
+    expect(winners[0]).toMatchObject({
+      secondary: "Position 30+ → 6 · /pfad",
+      chip: "neu",
+      tone: "ok",
+    });
+    expect(losers[0]).toMatchObject({
+      secondary: "Position 7 → 30+",
+      chip: "herausgefallen",
+      tone: "bad",
+    });
+  });
+
+  it("orders by the places at least lost: 4 → 30+ before 5 → 25 before 29 → 30+", () => {
+    const lists = serpMovers(
+      t,
+      [
+        keyword("29 out", {
+          change: null,
+          position: null,
+          movement: { kind: "left", from: 29, depth: 30 },
+        }),
+        keyword("5 to 25", { change: -20, position: 25, previousPosition: 5 }),
+        keyword("4 out", {
+          change: null,
+          position: null,
+          movement: { kind: "left", from: 4, depth: 30 },
+        }),
+      ],
+      "own.example",
+    );
+    expect(lists.losers.map((row) => row.id)).toEqual([
+      "4 out",
+      "5 to 25",
+      "29 out",
+    ]);
+  });
+
+  it("names the days of lists that only hold keywords that left or entered (RANKH-144)", () => {
+    const lists = serpMovers(
+      t,
+      [
+        keyword("out", {
+          change: null,
+          position: null,
+          measuredOn: "2026-12-24",
+          movement: { kind: "left", from: 4, depth: 30 },
+        }),
+        keyword("in", {
+          change: null,
+          previousPosition: null,
+          measuredOn: "2026-12-23",
+          movement: { kind: "entered", to: 4, depth: 30 },
+        }),
+      ],
+      "own.example",
+    );
+    expect(lists.losersAsOf).toEqual({ from: "2026-12-24", to: "2026-12-24" });
+    expect(lists.winnersAsOf).toEqual({ from: "2026-12-23", to: "2026-12-23" });
   });
 
   it("names per list the days of the rows it lists (RANKH-144)", () => {
@@ -610,19 +711,67 @@ describe("winners and losers", () => {
   });
 
   it("prints positions, the path if there is one, and a toned chip", () => {
-    expect(winners[0]).toMatchObject({
+    expect(winners[1]).toMatchObject({
       secondary: "Position 14 → 6 · /pfad",
       chip: "+8",
       tone: "ok",
     });
-    expect(winners[1]!.secondary).toBe("Position 7 → 6");
-    expect(losers[0]).toMatchObject({ chip: "−9", tone: "bad" });
+    expect(winners[2]!.secondary).toBe("Position 11 → 6");
+    expect(losers[1]).toMatchObject({ chip: "−9", tone: "bad" });
+  });
+});
+
+describe("winners and losers of the shared scenario (RANKH-148)", () => {
+  const keywords = SCENARIO_KEYWORDS.map((entry) =>
+    tracked({
+      id: entry.keyword,
+      keyword: entry.keyword,
+      active: true,
+      pending: false,
+      position: entry.after,
+      previousPosition: entry.before,
+      change:
+        entry.before !== null && entry.after !== null
+          ? entry.before - entry.after
+          : null,
+      movement: scenarioMovement(entry),
+      measuredOn: "2026-12-24",
+      rankingUrl: null,
+    }),
+  );
+
+  it("lists what every other reader lists", () => {
+    const { winners, losers, losersAsOf } = serpMovers(
+      t,
+      keywords,
+      "own.example",
+    );
+    expect(winners.map((row) => row.id)).toEqual(SCENARIO_EXPECTED.winners);
+    expect(losers.map((row) => row.id)).toEqual(SCENARIO_EXPECTED.losers);
+    expect(losers.map((row) => [row.secondary, row.chip])).toEqual([
+      ["Position 4 → 30+", "herausgefallen"],
+      ["Position 5 → 25", "−20"],
+      ["Position 29 → 30+", "herausgefallen"],
+    ]);
+    expect(losersAsOf).toEqual({ from: "2026-12-24", to: "2026-12-24" });
+  });
+
+  it("links to keyword views that hold the same keywords", () => {
+    const view = (key: string) => {
+      const found = keywordView(key, 30)!;
+      return keywords
+        .filter(found.matches)
+        .sort(found.sort!)
+        .map((k) => k.id);
+    };
+    expect(view("losers")).toEqual(SCENARIO_EXPECTED.losers);
+    expect(view("winners")).toEqual(SCENARIO_EXPECTED.winners);
   });
 });
 
 describe("keyword list views", () => {
   const keyword = (id: string, extra: Partial<TrackedKeywordDto>) =>
-    ({
+    tracked({
       id,
       keyword: id,
       active: true,
@@ -631,7 +780,7 @@ describe("keyword list views", () => {
       position: 6,
       previousPosition: 7,
       ...extra,
-    }) as TrackedKeywordDto;
+    });
   const list = [
     keyword("p1", { position: 1 }),
     keyword("p3", { position: 3 }),

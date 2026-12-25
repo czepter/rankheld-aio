@@ -3,8 +3,11 @@ import { asOfLine } from "~/utils/as-of-line";
 import { shareDay } from "~/utils/share-view";
 import type { ShareMover } from "~~/shared/types/share";
 import type { DaySpan } from "~~/shared/utils/day-span";
+import { pastDepth } from "~~/shared/utils/rank-movement";
+import { DELTA_TONE_CLASS } from "~~/shared/utils/rh-delta";
 
-/* Winners or losers: keyword, position, places gained or lost. */
+/* Winners or losers: keyword, position, places gained or lost, or that the
+   keyword left or entered the list (RANKH-148): then a word, not a number. */
 const props = defineProps<{
   title: string;
   rows: ShareMover[];
@@ -44,7 +47,7 @@ const asOfText = computed(() =>
           <th scope="col" class="w-20 py-2 text-right font-normal">
             {{ t("sharePage.position") }}
           </th>
-          <th scope="col" class="w-14 py-2 text-right font-normal">
+          <th scope="col" class="w-28 py-2 text-right font-normal">
             <span aria-hidden="true">+/−</span>
             <span class="sr-only">{{ t("sharePage.change") }}</span>
           </th>
@@ -62,9 +65,40 @@ const asOfText = computed(() =>
           >
             {{ row.keyword }}
           </th>
-          <td class="py-2 text-right">{{ row.position ?? "—" }}</td>
           <td class="py-2 text-right">
-            <ShareChange :change="row.change" />
+            {{
+              row.position ??
+              (row.crossed?.kind === "left"
+                ? pastDepth(row.crossed.depth)
+                : "—")
+            }}
+          </td>
+          <td class="py-2 text-right">
+            <span
+              v-if="row.crossed"
+              :class="
+                DELTA_TONE_CLASS[
+                  row.crossed.kind === 'entered' ? 'better' : 'worse'
+                ]
+              "
+            >
+              <span aria-hidden="true">{{
+                t(
+                  row.crossed.kind === "entered"
+                    ? "sharePage.moverEntered"
+                    : "sharePage.moverLeft",
+                )
+              }}</span>
+              <span class="sr-only">{{
+                t(
+                  row.crossed.kind === "entered"
+                    ? "sharePage.moverEnteredLabel"
+                    : "sharePage.moverLeftLabel",
+                  { depth: row.crossed.depth },
+                )
+              }}</span>
+            </span>
+            <ShareChange v-else :change="row.change" />
           </td>
         </tr>
       </tbody>

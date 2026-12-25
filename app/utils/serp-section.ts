@@ -18,6 +18,13 @@ import type {
   TrackedKeywordDto,
 } from "~~/shared/types/serp-rankings";
 import { rangeWithinDepth } from "~~/shared/utils/serp-depth";
+import {
+  byLargestMovement,
+  keywordMovement,
+  movedUp,
+  movementEnds,
+  type RankMovement,
+} from "~~/shared/utils/rank-movement";
 import type { SerpKpiCard } from "~/composables/useSerpKpiCards";
 import { shiftIsoDay } from "./iso-day";
 import { displayProjectRelativeUrl } from "./prototype-format";
@@ -449,19 +456,33 @@ export const formatVisibility = (
 
 export const MOVER_ROWS = 4;
 
-type MovedKeyword = TrackedKeywordDto & {
-  change: number;
-  position: number;
-  previousPosition: number;
-};
+type MovedKeyword = TrackedKeywordDto & { movement: RankMovement };
 
-/* Entering or leaving the top 100 has no change and cannot be ranked. */
+/**
+ * Moved, left or entered a complete list (RANKH-148): the shared rule, so the
+ * lists agree with "Bewegte Keywords" and the shared overview.
+ */
 const moved = (keyword: TrackedKeywordDto): keyword is MovedKeyword =>
-  keyword.active &&
-  !keyword.pending &&
-  keyword.change !== null &&
-  keyword.position !== null &&
-  keyword.previousPosition !== null;
+  keywordMovement(keyword) !== null;
+
+/** Largest first; "4 → 30+" counts as at least 27 places at depth 30. */
+const byMovement = (a: MovedKeyword, b: MovedKeyword) =>
+  byLargestMovement(a.movement, b.movement);
+
+/**
+ * The chip of a mover: the places of a real difference, or what happened when
+ * the keyword left or entered the list. No made-up difference is shown.
+ */
+export function movementChip(t: Translate, movement: RankMovement) {
+  switch (movement.kind) {
+    case "moved":
+      return formatCountDelta(movement.from - movement.to);
+    case "entered":
+      return t(t_("movers.entered"));
+    case "left":
+      return t(t_("movers.left"));
+  }
+}
 
 export function serpMovers(
   t: Translate,
@@ -474,29 +495,22 @@ export function serpMovers(
       measuredOn: keyword.measuredOn,
       keyword: keyword.keyword,
       secondary: [
-        t(t_("movers.position"), {
-          from: keyword.previousPosition,
-          to: keyword.position,
-        }),
+        t(t_("movers.position"), movementEnds(keyword.movement)),
         keyword.rankingUrl
           ? displayProjectRelativeUrl(keyword.rankingUrl, domain)
           : null,
       ]
         .filter(Boolean)
         .join(" · "),
-      chip: formatCountDelta(keyword.change),
-      tone: keyword.change > 0 ? ("ok" as const) : ("bad" as const),
+      chip: movementChip(t, keyword.movement),
+      tone: movedUp(keyword.movement) ? ("ok" as const) : ("bad" as const),
     }));
   const candidates = keywords.filter(moved);
   const winners = rows(
-    candidates
-      .filter((keyword) => keyword.change > 0)
-      .sort((a, b) => b.change - a.change),
+    candidates.filter((keyword) => movedUp(keyword.movement)).sort(byMovement),
   );
   const losers = rows(
-    candidates
-      .filter((keyword) => keyword.change < 0)
-      .sort((a, b) => a.change - b.change),
+    candidates.filter((keyword) => !movedUp(keyword.movement)).sort(byMovement),
   );
 
   return {
@@ -546,13 +560,13 @@ const KEYWORD_VIEWS: KeywordView[] = [
   },
   {
     key: "winners",
-    matches: (keyword) => moved(keyword) && keyword.change > 0,
-    sort: (a, b) => (b.change ?? 0) - (a.change ?? 0),
+    matches: (keyword) => moved(keyword) && movedUp(keyword.movement),
+    sort: (a, b) => byMovement(a as MovedKeyword, b as MovedKeyword),
   },
   {
     key: "losers",
-    matches: (keyword) => moved(keyword) && keyword.change < 0,
-    sort: (a, b) => (a.change ?? 0) - (b.change ?? 0),
+    matches: (keyword) => moved(keyword) && !movedUp(keyword.movement),
+    sort: (a, b) => byMovement(a as MovedKeyword, b as MovedKeyword),
   },
 ];
 

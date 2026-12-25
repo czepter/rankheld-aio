@@ -343,9 +343,21 @@ const KEYS = {
     ...under("data.distribution", ["current", "previous"]),
     ...under("data.distribution.current", BUCKETS),
     ...under("data.counts", ["keywordCount", "rankingCount", "top10", "top3"]),
-    ...under("data.winners[]", ["change", "keyword", "measuredOn", "position"]),
+    ...under("data.winners[]", [
+      "change",
+      "crossed",
+      "keyword",
+      "measuredOn",
+      "position",
+    ]),
     ...under("data.winnersAsOf", ["from", "to"]),
-    ...under("data.losers[]", ["change", "keyword", "measuredOn", "position"]),
+    ...under("data.losers[]", [
+      "change",
+      "crossed",
+      "keyword",
+      "measuredOn",
+      "position",
+    ]),
     ...under("data.losersAsOf", ["from", "to"]),
     ...under("data.competitors[]", ["domain", "isOwn", "visibility"]),
   ].sort(),
@@ -507,16 +519,29 @@ describeIntegration("shared view payloads", () => {
         unranked: 0,
       });
       expect(body.data.winners).toEqual([
-        { keyword: "shoe-a up", position: 3, change: 5, measuredOn: day(1) },
+        {
+          keyword: "shoe-a up",
+          position: 3,
+          change: 5,
+          crossed: null,
+          measuredOn: day(1),
+        },
       ]);
       expect(body.data.losers).toEqual([
         {
           keyword: "shoe-a down",
           position: 12,
           change: -7,
+          crossed: null,
           measuredOn: day(1),
         },
-        { keyword: "loose-a", position: 4, change: -2, measuredOn: day(1) },
+        {
+          keyword: "loose-a",
+          position: 4,
+          change: -2,
+          crossed: null,
+          measuredOn: day(1),
+        },
       ]);
       expect(body.data.winnersAsOf).toEqual({ from: day(1), to: day(1) });
       expect(body.data.losersAsOf).toEqual({ from: day(1), to: day(1) });

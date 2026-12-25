@@ -28,6 +28,11 @@ exports[`GET /api/projects/:cuid/tracked-keywords characterization > matches the
       "locationCode": 2276,
       "locationName": null,
       "measuredOn": "2026-07-15",
+      "movement": {
+        "from": 4,
+        "kind": "moved",
+        "to": 2,
+      },
       "pending": false,
       "position": 2,
       "positionUnknown": false,

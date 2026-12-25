@@ -228,7 +228,13 @@ const noteRows = computed(() =>
 const moverLists = computed(() => {
   const split = splitMovers(movers.data.value.movers);
   const present = (rows: MoverRow[]) =>
-    rows.map((row) => presentMover(row, project.value?.domain));
+    rows.map((row) =>
+      presentMover(
+        row,
+        (key, named = {}) => t(key, named),
+        project.value?.domain,
+      ),
+    );
 
   return [
     {
