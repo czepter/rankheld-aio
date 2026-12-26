@@ -6,7 +6,7 @@
  * switched on with the consent to the month the reader saw. A failed step
  * keeps every entry, and a second try does not create a question twice.
  */
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 
 import {
   aiVisibilityApi,
@@ -109,6 +109,10 @@ async function focusQuestion(id: number | undefined) {
   await nextTick();
   if (id !== undefined) focusFirst(questionFields.get(id));
 }
+
+/* Opened by "Fragen anlegen" or "Wieder einschalten", whose button is gone
+   now: the keyboard starts in the first question. */
+onMounted(() => focusQuestion(drafts.value[0]?.id));
 
 async function addDraft() {
   if (full.value) return;

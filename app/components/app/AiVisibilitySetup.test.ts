@@ -893,6 +893,11 @@ describe("RANKH-133: the setup card and the keyboard", () => {
     },
   );
 
+  it("starts in the first question when it opens", async () => {
+    const page = await render({ questions: OLD });
+    expect(page.field("textarea").map((node) => node.focused)).toEqual([1, 0]);
+  });
+
   it("jumps to the first question with an error, before the brand", async () => {
     const page = await render();
     page.watchNode(page.field("textarea")[0]!);

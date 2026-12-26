@@ -131,9 +131,12 @@ describe.each([
       copy.spender,
       copy.resume,
     ]);
+  });
+
+  it("never tells a reader that searches run while every question is paused", () => {
     expect(say({ canSpend: false, activeNow: 0, othersRun: true })).toEqual([
       copy.reader,
-      copy.others,
+      copy.nothing,
     ]);
   });
 });

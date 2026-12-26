@@ -450,8 +450,9 @@ export function pendingNoticeKeys(options: {
   }
   return {
     title,
-    text: options.othersRun
-      ? "aiVisibility.pending.othersRun"
-      : "aiVisibility.pending.nothingRuns",
+    text:
+      options.othersRun && options.activeNow > 0
+        ? "aiVisibility.pending.othersRun"
+        : "aiVisibility.pending.nothingRuns",
   };
 }

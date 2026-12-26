@@ -369,24 +369,42 @@ const running = computed(() => phase.value === "running");
 
 /* The bar appears under the button: take the keyboard there, and back. A
    trigger the bar replaces is rendered anew on closing, so the element that
-   opened it is gone; then `returnFocus` names the new one. */
+   opened it is gone; then `returnFocus` names the new one. The opener is read
+   synchronously, before a parent re-render removes it and the focus falls to
+   <body>; <body> is never an opener. */
 const cancelButton = ref<HTMLButtonElement | null>(null);
 let opener: HTMLElement | null = null;
-watch(open, async (isOpen) => {
-  if (!isOpen) {
-    const before = opener;
-    opener = null;
+const activeOpener = (): HTMLElement | null => {
+  if (typeof document === "undefined") return null;
+  const active = document.activeElement as HTMLElement | null;
+  return active && active !== document.body ? active : null;
+};
+watch(
+  open,
+  async (isOpen) => {
+    if (!isOpen) {
+      const before = opener;
+      opener = null;
+      await nextTick();
+      if (before?.isConnected) before.focus?.();
+      else props.returnFocus?.()?.focus?.();
+      return;
+    }
+    opener = activeOpener();
     await nextTick();
-    if (before?.isConnected) before.focus?.();
-    else props.returnFocus?.()?.focus?.();
-    return;
-  }
-  opener =
-    typeof document === "undefined"
-      ? null
-      : (document.activeElement as HTMLElement | null);
+    cancelButton.value?.focus?.();
+  },
+  { flush: "sync" },
+);
+
+/* A failure replaces the focused confirm button with "Erneut versuchen";
+   the keyboard follows it instead of falling to <body>. */
+const retryButton = ref<HTMLButtonElement | null>(null);
+watch(failed, async (isFailed) => {
+  if (!isFailed) return;
   await nextTick();
-  cancelButton.value?.focus?.();
+  if (typeof document !== "undefined" && activeOpener()) return;
+  retryButton.value?.focus?.();
 });
 
 const NOTE_CLASS = { bad: "bg-red-bg", warn: "bg-amber-bg" } as const;
@@ -602,6 +620,7 @@ const SECONDARY = computed(
         </button>
         <button
           v-else-if="failed"
+          ref="retryButton"
           type="button"
           :class="PRIMARY"
           data-paid-retry
