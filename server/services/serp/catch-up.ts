@@ -12,7 +12,7 @@ import * as workerTaskEventRepo from "#server/repositories/worker-task-event.rep
 import {
   releaseNotification,
   reserveNotification,
-} from "#server/services/notifications/dedupe";
+} from "#server/services/events/notification-dedupe";
 
 import { appLink } from "~~/shared/utils/oauth-locale";
 import { createSkipCollector } from "./enqueue-spend";
