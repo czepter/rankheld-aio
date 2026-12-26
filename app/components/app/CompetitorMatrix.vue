@@ -16,6 +16,8 @@ type Matrix = {
   domains: string[];
   cells: (number | null)[][];
   unknown: boolean[][];
+  /** Per keyword: how far its latest list was checked (RANKH-169). */
+  checkedDepth?: (number | null)[];
 };
 
 type SortMode = "gap" | "volume" | "alpha";
@@ -32,13 +34,20 @@ const { t } = useI18n();
 const sortMode = ref<SortMode>("gap");
 const onlyLosing = ref(false);
 
+/* "Not in the top" at the depth the keyword's list was checked to: one that
+   ended at 30 says 30, not the measurement depth. */
+const absentDepth = (checkedDepth: number | null | undefined) =>
+  Math.min(props.measurementDepth, checkedDepth ?? props.measurementDepth);
+
 const rows = computed(() =>
   props.matrix.keywords.map((keyword, keywordIndex) => {
     const positions = props.matrix.cells[keywordIndex] ?? [];
     const ownPosition = positions[0] ?? null;
     const unknown = props.matrix.unknown[keywordIndex] ?? [];
+    const depth = absentDepth(props.matrix.checkedDepth?.[keywordIndex]);
     return {
       cuid: keyword.cuid,
+      depth,
       keyword: keyword.keyword,
       volume: keyword.volume,
       gapScore: keyword.gapScore,
@@ -60,6 +69,18 @@ const rows = computed(() =>
       })),
     };
   }),
+);
+
+/* The legend holds for every dash: the shallowest depth of a row with one. */
+const legendDepth = computed(() =>
+  Math.min(
+    props.measurementDepth,
+    ...rows.value
+      .filter((row) =>
+        row.cells.some((cell) => !cell.unknown && cell.position === null),
+      )
+      .map((row) => row.depth),
+  ),
 );
 
 const visibleRows = computed(() => {
@@ -121,8 +142,8 @@ const cellClass = (state: string) => {
     ahead: "bg-green-bg text-green",
     behind: "bg-red-bg text-red",
     tie: "bg-raised text-muted-foreground",
-    absent: "text-fg-3",
-    unknown: "text-fg-3",
+    absent: "text-muted-foreground",
+    unknown: "text-muted-foreground",
   };
   return classes[state] ?? "";
 };
@@ -233,10 +254,20 @@ const keywordHref = (cuid: string) =>
               class="rounded-sm px-1 py-1.5 text-center tabular-nums"
               :class="cellClass(cell.state)"
             >
-              <span v-if="cell.unknown" class="text-fg-3">
+              <span v-if="cell.unknown" class="text-muted-foreground">
                 {{ unknownRankLabel(t) }}
               </span>
-              <template v-else>{{ cell.position ?? "—" }}</template>
+              <span
+                v-else
+                :title="
+                  cell.position === null
+                    ? $t('serp.competitors.matrix.legend.absent', {
+                        depth: row.depth,
+                      })
+                    : undefined
+                "
+                >{{ cell.position ?? "—" }}</span
+              >
             </td>
           </tr>
         </tbody>
@@ -265,18 +296,18 @@ const keywordHref = (cuid: string) =>
         </li>
         <li class="flex items-center gap-1.5">
           <span
-            class="flex size-3.5 items-center justify-center text-fg-3"
+            class="flex size-3.5 items-center justify-center text-muted-foreground"
             aria-hidden="true"
             >—</span
           >
           {{
             $t("serp.competitors.matrix.legend.absent", {
-              depth: measurementDepth,
+              depth: legendDepth,
             })
           }}
         </li>
         <li class="flex items-center gap-1.5">
-          <span class="text-fg-3">{{ unknownRankLabel(t) }}</span>
+          <span class="text-muted-foreground">{{ unknownRankLabel(t) }}</span>
           {{ $t("serp.competitors.matrix.legend.unknown") }}
         </li>
         <li class="flex items-center gap-1.5">

@@ -104,7 +104,11 @@ const limitReached = computed(
 const blocked = computed(() => !!gate.value || limitReached.value);
 
 const overview = useBacklinkOverview({ projectId, onFailure });
-const table = <Row,>(name: "links" | "referring_domains" | "pages") =>
+const table = <
+  Row extends BacklinkLinkRow | BacklinkDomainRow | BacklinkPageRow,
+>(
+  name: "links" | "referring_domains" | "pages",
+) =>
   useBacklinkTable<Row>({
     projectId,
     table: name,

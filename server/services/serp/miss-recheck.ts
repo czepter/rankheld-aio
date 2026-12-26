@@ -4,7 +4,7 @@ import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import { ALERT_MAX_POSITION } from "#server/services/notifications/alert-rules";
 import { ownRankForDomain } from "#server/workers/lib/serp/dataforseo";
 import type { SerpResultItem } from "~~/shared/types/serp-rankings";
-import { isPositionKnown } from "~~/shared/utils/serp-coverage";
+import { isLossConfirmable } from "~~/shared/utils/serp-coverage";
 import { projectDomain } from "./constants";
 import { coverageOf } from "./coverage";
 import { serpDepthOfProject } from "./depth";
@@ -13,7 +13,11 @@ import { toItems } from "./ranking-shapes";
 /** How many earlier lists are searched for the last known position. */
 const EARLIER_LISTS = 5;
 
-/** An earlier run; `complete` = a domain missing from it was really not there. */
+/**
+ * An earlier run; `complete` = a domain missing from it was really not there:
+ * the list reached the measurement depth or its natural end (`fullDepth` of
+ * its ListCoverage, not `complete`).
+ */
 export type EarlierList = {
   items: readonly SerpResultItem[];
   complete: boolean;
@@ -41,7 +45,7 @@ export function hasMissWorthRechecking(input: {
     if (ownRankForDomain(currentItems, domain) !== null) return false;
     for (const list of earlier) {
       const rank = ownRankForDomain(list.items, domain);
-      if (isPositionKnown(rank, { ...list, checkedDepth: null })) {
+      if (isLossConfirmable(rank, { fullDepth: list.complete })) {
         return rank !== null && rank <= ALERT_MAX_POSITION;
       }
     }
@@ -53,8 +57,9 @@ export function hasMissWorthRechecking(input: {
  * Loads the earlier runs and every tracking project's domain for one unit.
  * A position a project does not see is no loss to it (RANKH-106): earlier runs
  * count down to the smaller of the project's depth and the depth of this run,
- * and an earlier list is complete when it reached that far (or what it asked
- * for, if less).
+ * and an earlier list counts when it reached that far (or what it asked for,
+ * if less), or its natural end: a list that ended at 30 of 50 does not
+ * (RANKH-169).
  */
 export async function shouldRecheckMiss(
   serpKeywordId: number,
@@ -82,7 +87,7 @@ export async function shouldRecheckMiss(
     const lost = hasMissWorthRechecking({
       earlier: rows.map((row) => ({
         items: toItems(row.items).filter((item) => item.rank <= depth),
-        complete: coverage(row).complete,
+        complete: coverage(row).fullDepth,
       })),
       currentItems,
       domains: [projectDomain(project.projectName)],

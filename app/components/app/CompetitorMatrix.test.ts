@@ -64,6 +64,8 @@ describe("CompetitorMatrix unknown positions", () => {
   it("says unknown instead of not in the top depth, with its own legend", () => {
     expect(source).toContain("serp.competitors.matrix.legend.unknown");
     expect(source).toContain("cell.unknown");
-    expect(source).toMatch(/legend\.absent", \{\s*depth: measurementDepth/);
+    // RANKH-169: at the shallowest depth a dash stands for, per cell its own.
+    expect(source).toMatch(/legend\.absent", \{\s*depth: legendDepth/);
+    expect(source).toMatch(/legend\.absent', \{\s*depth: row\.depth/);
   });
 });

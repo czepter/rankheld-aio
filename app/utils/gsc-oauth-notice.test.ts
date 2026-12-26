@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { gscOauthNotice, withoutGscOauthNotice } from "./gsc-oauth-notice";
+import {
+  expiredSignIn,
+  gscOauthNotice,
+  withoutExpiredSignIn,
+  withoutGscOauthNotice,
+} from "./gsc-oauth-notice";
 
 const projects = [
   { id: "synced1", synced: true },
@@ -118,6 +123,23 @@ describe("the notice after Google sent the user back", () => {
         returnTo: "settings-syncs",
         add: "1",
       }),
+    ).toEqual({ add: "1" });
+  });
+});
+
+describe("an expired Analytics or Bing sign-in on the dashboard", () => {
+  it("reads only the expired value of ga and bing", () => {
+    expect(expiredSignIn({ ga: "sign-in-expired" })).toBe("analytics");
+    expect(expiredSignIn({ bing: "sign-in-expired" })).toBe("bing");
+    expect(expiredSignIn({ ga: "access_denied" })).toBeNull();
+    expect(expiredSignIn({ bing: "<b>hi</b>" })).toBeNull();
+    expect(expiredSignIn({ gsc: "sign_in_expired" })).toBeNull();
+    expect(expiredSignIn({})).toBeNull();
+  });
+
+  it("takes ga and bing out of the address and keeps the rest", () => {
+    expect(
+      withoutExpiredSignIn({ ga: "sign-in-expired", bing: "x", add: "1" }),
     ).toEqual({ add: "1" });
   });
 });

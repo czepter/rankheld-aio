@@ -13,13 +13,14 @@ const day = {
 
 vi.mock("#server/repositories/tracked-keyword.repo", () => ({
   listRankStates: async () => [
-    // Both stored `ok` at 50 although the list of unit 1 ended at 30.
+    // All stored `ok` at 50 although the list of unit 1 ended at 20 and that
+    // of unit 3 at 30.
     {
       ...day,
       cuid: "a",
       serpKeywordId: 1,
       rank: null,
-      resultCount: 30,
+      resultCount: 20,
       seResultsCount: 900,
     },
     {
@@ -30,11 +31,19 @@ vi.mock("#server/repositories/tracked-keyword.repo", () => ({
       resultCount: 50,
       seResultsCount: 900,
     },
+    {
+      ...day,
+      cuid: "c",
+      serpKeywordId: 3,
+      rank: null,
+      resultCount: 30,
+      seResultsCount: 900,
+    },
   ],
 }));
 vi.mock("#server/repositories/serp-measurement.repo", () => ({
   listByUnitsInRange: async () =>
-    [1, 2].map((serpKeywordId) => ({
+    [1, 2, 3].map((serpKeywordId) => ({
       serpKeywordId,
       date: "2026-12-20",
       status: "ok",
@@ -47,6 +56,7 @@ vi.mock("#server/repositories/account-quota.repo", () => ({
 }));
 
 describe("loadRankStates", () => {
+  // RANKH-169: one that reached Platz 30 counts as checked to 30.
   it("marks a rank unknown when the list ended before the depth", async () => {
     const states = await loadRankStates(7, "a.de", new Date("2026-12-20"));
 
@@ -57,8 +67,9 @@ describe("loadRankStates", () => {
         checkedDepth,
       })),
     ).toEqual([
-      { cuid: "a", rankKnown: false, checkedDepth: 30 },
+      { cuid: "a", rankKnown: false, checkedDepth: 20 },
       { cuid: "b", rankKnown: true, checkedDepth: 50 },
+      { cuid: "c", rankKnown: true, checkedDepth: 30 },
     ]);
   });
 });

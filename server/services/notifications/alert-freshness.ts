@@ -52,9 +52,10 @@ export type AlertRow = {
   /** When the row was last written; an overwrite moves it. */
   fetchedAt: Date;
   /**
-   * The row may be compared: its position is known (`isPositionKnown`), that
-   * is, the own page is in the list or the list reaches the measurement depth.
-   * Past the end of a shorter list, the own absence means nothing.
+   * The row may be compared: the own page is in the list, or the list reaches
+   * the measurement depth or its natural end (`isLossConfirmable`). Past the
+   * end of a shorter list, the own absence means nothing here, also where the
+   * readers count it as measured to 30 (RANKH-169).
    */
   eligible: boolean;
 };

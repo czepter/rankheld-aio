@@ -24,6 +24,7 @@ export function createOAuthState(
     onboarding?: boolean;
     returnTo?: "settings-syncs";
     locale?: OAuthLocale;
+    nonce?: string;
   } = {},
 ): string {
   return createSignedOAuthState(projectCuid, options);

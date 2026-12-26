@@ -234,3 +234,27 @@ describe("positions past today's depth", () => {
     ).toEqual(["p11", "p30"]);
   });
 });
+
+// RANKH-169: a day whose shallowest list ended at 30 names 30 in the last row,
+// in both languages, and keeps the ranges of the measurement depth.
+describe("a day with a list that ended at 30 of 50", () => {
+  for (const [locale, t] of Object.entries(LOCALES) as [
+    keyof typeof LOCALES,
+    Translate,
+  ][]) {
+    it(`names the checked depth in the last row (${locale})`, () => {
+      const rows = rankBucketRows(t, buckets(), 50, 30);
+      expect(rows.at(-1)!.label).toBe(UNRANKED[locale](30));
+      expect(rows.map((row) => row.key)).toContain("top21to50");
+    });
+
+    it(`names the measurement depth when every list reached it (${locale})`, () => {
+      expect(rankBucketRows(t, buckets(), 50, 50).at(-1)!.label).toBe(
+        UNRANKED[locale](50),
+      );
+      expect(rankBucketRows(t, buckets(), 50, null).at(-1)!.label).toBe(
+        UNRANKED[locale](50),
+      );
+    });
+  }
+});

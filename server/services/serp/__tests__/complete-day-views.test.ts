@@ -144,6 +144,7 @@ import {
   getProjectSerpComparison,
   getProjectSerpLatestDayBreakdown,
   getProjectSerpTrend,
+  getProjectSerpTrendWithGaps,
   getProjectSerpWindowSummary,
 } from "../trend";
 
@@ -187,10 +188,11 @@ const complete = () => [
   day(1, BEFORE, { own: 5, rival: 3 }),
   day(2, BEFORE, { own: 8 }),
 ];
-/* Both lists end at 30; keyword 2 has neither domain: both unknown there. */
+/* Both lists end at 20, before Platz 30 (RANKH-169); keyword 2 has neither
+   domain: both unknown there. */
 const incomplete = () => [
-  day(1, INCOMPLETE, { own: 1, rival: 2, length: 30 }),
-  day(2, INCOMPLETE, { length: 30 }),
+  day(1, INCOMPLETE, { own: 1, rival: 2, length: 20 }),
+  day(2, INCOMPLETE, { length: 20 }),
 ];
 
 beforeEach(() => {
@@ -274,7 +276,7 @@ describe("competitor board", () => {
     data.days = [
       day(1, BEFORE, { own: 5 }),
       /* Own page found, so the day is complete; the rival is unknown. */
-      day(2, BEFORE, { own: 8, length: 30 }),
+      day(2, BEFORE, { own: 8, length: 20 }),
     ];
     const rows = (await board()).ranking;
     expect(rows.find((row) => !row.own)).toMatchObject({
@@ -380,7 +382,7 @@ describe("weekly summary", () => {
 
     data.days = completeWeeks();
     const expected = await read();
-    data.days = [...completeWeeks(), ...priorDay(30)];
+    data.days = [...completeWeeks(), ...priorDay(20)];
     const found = await read();
 
     expect(found.weeks).toEqual(expected.weeks);
@@ -588,7 +590,7 @@ const span = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => date(from + i));
 
 describe.each([
-  ["a short list", (on: string) => day(2, on, { length: 30 })],
+  ["a short list", (on: string) => day(2, on, { length: 20 })],
   ["a failed measurement", (on: string) => failed(2, on)],
 ])("a weekly keyword after %s", (_, unknown) => {
   beforeEach(() => {
@@ -635,7 +637,7 @@ describe("a monthly keyword after a short list", () => {
     data.days = [
       ...daily(0, 45),
       day(2, date(0), { own: 8 }),
-      day(2, date(10), { length: 30 }),
+      day(2, date(10), { length: 20 }),
       day(2, date(40), { own: 8 }),
     ];
   });
@@ -668,7 +670,7 @@ describe("a competitor unknown where the own page is known", () => {
     data.days = [
       ...daily(0, 9),
       day(2, date(0), { own: 8, rival: 20 }),
-      day(2, date(7), { own: 8, length: 30 }),
+      day(2, date(7), { own: 8, length: 20 }),
     ];
     const found = await gaps(0, 9);
     for (const view of ["trend", "board", "duel", "share"] as const) {
@@ -706,5 +708,100 @@ describe("a weekly keyword with a known position", () => {
     expect(trend.map((point) => point.top10)).toEqual([
       2, 2, 2, 2, 2, 2, 2, 2, 2, 1,
     ]);
+  });
+});
+
+// RANKH-169: a list that ended without a hole at 30 counts as measured to 30.
+describe("a list that ended at 30 of 50", () => {
+  const thirty = (serpKeywordId: number, on: string, own?: number) =>
+    day(serpKeywordId, on, { own, length: 30 });
+
+  it("gives the day figures although both domains are missing from it", async () => {
+    data.days = [...complete(), thirty(1, INCOMPLETE), thirty(2, INCOMPLETE)];
+
+    const trend = await getProjectSerpTrend(1, OWN, BEFORE, INCOMPLETE);
+    expect(trend.at(-1)).toMatchObject({
+      date: INCOMPLETE,
+      rankingCount: 0,
+      top10: 0,
+      visibilityScore: 0,
+      unknownCount: 0,
+      measuredDepth: 30,
+    });
+
+    const found = await board();
+    expect(found.meta.asOf).toBe(INCOMPLETE);
+    for (const series of found.series) {
+      expect(series.points.at(-1)!.visibility, series.domain).toBe(0);
+    }
+    const duel = (await detail()).series.at(-1)!;
+    expect(duel.own.visibility).toBe(0);
+    expect(duel.rival.visibility).toBe(0);
+    expect(found.matrix.checkedDepth).toEqual([30, 30]);
+    expect(found.matrix.unknown.flat().every((cell) => !cell)).toBe(true);
+  });
+
+  it("closes the week of the weekly mail on it, not found at depth 30", async () => {
+    data.days = [...complete(), thirty(1, INCOMPLETE), thirty(2, INCOMPLETE)];
+    const weeks = await loadSummaryWeeks(
+      1,
+      OWN,
+      { startDate: "2026-12-21", endDate: "2026-12-27" },
+      { startDate: "2026-12-14", endDate: "2026-12-20" },
+    );
+    expect(weeks.currentDay).toBe(INCOMPLETE);
+    expect(weeks.rows).toMatchObject([
+      { position: null, measuredCurrent: true, depth: 30 },
+      { position: null, measuredCurrent: true, depth: 30 },
+    ]);
+  });
+
+  it("leaves the day a gap, with the failure as its reason, when another keyword failed", async () => {
+    data.days = [...complete(), thirty(1, INCOMPLETE), failed(2, INCOMPLETE)];
+    const { trend, gaps: gapDays } = await getProjectSerpTrendWithGaps(
+      1,
+      OWN,
+      BEFORE,
+      INCOMPLETE,
+    );
+    expect(trend.at(-1)).toMatchObject({
+      visibilityScore: null,
+      unknownCount: 1,
+    });
+    /* One reason, the failed keyword's: its measurement has no task here,
+       so it reads as one that never arrived. The list of 30 is none. */
+    expect(gapDays).toEqual([
+      {
+        date: INCOMPLETE,
+        reasons: [expect.objectContaining({ kind: "missed", count: 1 })],
+      },
+    ]);
+  });
+
+  describe.each([
+    ["weekly", "medium", 7, 14],
+    ["monthly", "low", 10, 40],
+  ] as const)("a %s keyword carried from it", (_, frequency, at, next) => {
+    beforeEach(() => {
+      data.frequency = { 2: frequency };
+      data.days = [
+        ...daily(0, next + 2),
+        day(2, date(0), { own: 8, rival: 20 }),
+        thirty(2, date(at)),
+        day(2, date(next), { own: 9, rival: 20 }),
+      ];
+    });
+
+    it("is no gap in any view", async () => {
+      for (const [view, days] of Object.entries(await gaps(0, next + 2))) {
+        expect(days, view).toEqual([]);
+      }
+    });
+
+    it("counts as not found until the next result", async () => {
+      const trend = await getProjectSerpTrend(1, OWN, date(0), date(next));
+      expect(trend.find((point) => point.date === date(at))!.top10).toBe(1);
+      expect(trend.at(-1)!.top10).toBe(2);
+    });
   });
 });

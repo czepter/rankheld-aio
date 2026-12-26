@@ -331,7 +331,8 @@ describe("rows of the further kinds", () => {
       }),
     ).toEqual({
       label: "Weiterleitungsschleife",
-      detail: "Redirect loop at https://example.com/a",
+      /* The stored message is never shown as it is. */
+      detail: "Die Weiterleitungen führen im Kreis",
     });
   });
 

@@ -64,9 +64,16 @@ const measured = computed(
 const ranked = computed(() =>
   props.data.history.some((point) => point.position !== null),
 );
-const notRanked = computed(() =>
-  t("sharePage.notRanked", { depth: props.data.measurementDepth }),
-);
+/* At the depth the list was checked to: one that ended at 30 says "not in the
+   top 30" (RANKH-169). */
+const notRankedTo = (checkedDepth: number | null | undefined) =>
+  t("sharePage.notRanked", {
+    depth: Math.min(
+      props.data.measurementDepth,
+      checkedDepth ?? props.data.measurementDepth,
+    ),
+  });
+const notRanked = computed(() => notRankedTo(props.data.checkedDepth));
 /* Why the chart is empty. A day whose list ended early is no proof that the
    page was not ranking. */
 const unrankedText = computed(() => {
@@ -74,7 +81,9 @@ const unrankedText = computed(() => {
     return t("sharePage.noMeasurementInPeriod");
   }
   const open = props.data.history.findLast((point) => point.unknown);
-  return open ? unknownRankText(t, open.checkedDepth) : notRanked.value;
+  return open
+    ? unknownRankText(t, open.checkedDepth)
+    : notRankedTo(props.data.history.at(-1)?.checkedDepth);
 });
 const positionValue = computed(() => {
   if (props.data.position !== null) return String(props.data.position);
@@ -86,6 +95,10 @@ const positionNote = computed(() => {
   if (position !== null || !lastMeasuredOn) return undefined;
   return positionUnknown ? unknownRankHint(t, checkedDepth) : notRanked.value;
 });
+/* A change against an unknown or missing current place is no "±0". */
+const change = computed(() =>
+  props.data.position === null ? null : props.data.change,
+);
 const bestOn = computed(() => {
   const best = props.data.bestPosition;
   /* Without one, `find` would name the first day without a position. */
@@ -133,8 +146,8 @@ const series = computed(() => [
         />
         <RhKpi
           :label="t('sharePage.change')"
-          :value="formatPointNumber(data.change, locale)"
-          :value-class="DELTA_TONE_CLASS[deltaTone(data.change)]"
+          :value="formatPointNumber(change, locale)"
+          :value-class="DELTA_TONE_CLASS[deltaTone(change)]"
         />
         <RhKpi
           :label="t('sharePage.bestPosition')"
@@ -194,7 +207,7 @@ const series = computed(() => [
                   point.position ??
                   (point.unknown
                     ? unknownRankText(t, point.checkedDepth)
-                    : notRanked)
+                    : notRankedTo(point.checkedDepth))
                 }}
               </td>
             </tr>

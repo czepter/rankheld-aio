@@ -39,6 +39,8 @@ export type RhFact = {
   labelTo?: string;
   /** Hover text, for a shortened value or an addition. */
   title?: string;
+  /** A visible line under the value, for what touch has no hover for. */
+  note?: string;
   muted?: boolean;
 };
 

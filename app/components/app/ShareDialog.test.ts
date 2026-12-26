@@ -549,10 +549,14 @@ describe("AppShareButton", () => {
     expect(button!.props["aria-disabled"]).toBeUndefined();
   });
 
-  it.each(["editor", "viewer"] as const)("is locked for %s", async (role) => {
-    const root = await render(role);
-    const [button] = findAll(root, (node) => node.tag === "button");
-    expect(button!.props["aria-disabled"]).toBe("true");
-    expect(textOf(root)).toContain("Das kann nur der Besitzer.");
-  });
+  /* RANKH-137: a role without share.manage could only fill the dialog and
+     get refused, so it sees no button at all, not even a locked one. */
+  it.each(["editor", "viewer"] as const)(
+    "draws no button for %s",
+    async (role) => {
+      const root = await render(role);
+      expect(findAll(root, (node) => node.tag === "button")).toEqual([]);
+      expect(textOf(root)).not.toContain("Teilen");
+    },
+  );
 });

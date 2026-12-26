@@ -98,7 +98,7 @@ export async function removeTeamMember(
   memberCuid: string,
   deps: RevocationDeps = {},
 ): Promise<{ removed: true }> {
-  await assertTeamsEnabled();
+  // Not behind the switch: access granted while it was on must stay revocable.
   const { team } = await requireTeamAccess(userId, teamCuid, "team.manage");
   const member = await teamMemberRepo.findByCuidAndTeam(team.id, memberCuid);
   if (!member) throw memberGone();
@@ -106,13 +106,13 @@ export async function removeTeamMember(
   return { removed: true };
 }
 
-/** A member leaves the team. The owner may not (409). */
+/** A member leaves the team. The owner may not (409). Works while teams are off. */
 export async function leaveTeam(
   userId: string,
   teamCuid: string,
   deps: RevocationDeps = {},
 ): Promise<{ left: true }> {
-  await assertTeamsEnabled();
+  // Not behind the switch, like `removeTeamMember`.
   const { team } = await requireTeamAccess(userId, teamCuid, "team.read");
   if (team.userId === userId) {
     throw new ServiceError(409, "The owner cannot leave the team", {

@@ -36,7 +36,7 @@ const INCOMPLETE = "2026-12-05";
 type Days = Record<string, [number | null, number | null]>;
 
 const COMPLETE: Days = { [PRIOR_DAY]: [9, 15], [DAY]: [6, 8] };
-/* Keyword 2 is missing from a list that ended early: unknown on both days. */
+/* Keyword 2 is missing from a list that ended at 20: unknown on both days. */
 const INCOMPLETE_DAYS: Days = {
   [PRIOR_INCOMPLETE]: [1, null],
   [INCOMPLETE]: [2, null],
@@ -69,7 +69,7 @@ async function sendSummary(days: Days) {
 
   for (const [date, ranks] of Object.entries(days)) {
     const short = date === PRIOR_INCOMPLETE || date === INCOMPLETE;
-    const length = short ? 30 : 50;
+    const length = short ? 20 : 50;
     for (const [index, unit] of units.entries()) {
       await makeSerpRanking({
         serpKeywordId: unit.id,
@@ -138,7 +138,8 @@ const stable = (html: string) =>
   html.replace(/\b(mj-[a-z-]+-)[0-9a-f]{8,}\b/g, "$1x");
 
 describeIntegration("weekly summary mail with incomplete days", () => {
-  /* The lists of 30 are short only when 50 results are measured. */
+  /* The lists of 20 are short when 50 results are measured; one that reaches
+     30 counts as measured (RANKH-169). */
   beforeEach(() => vi.stubEnv("DATAFORSEO_SERP_DEPTH", "50"));
   afterEach(() => vi.unstubAllEnvs());
 

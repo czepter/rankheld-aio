@@ -24,6 +24,7 @@ exports[`GET /api/projects/:cuid/serp-trend characterization > matches the commi
   },
   "latestDay": {
     "featureCounts": {},
+    "measuredDepth": null,
     "measuredOn": "2026-07-08",
     "rankBuckets": {
       "top1": 0,

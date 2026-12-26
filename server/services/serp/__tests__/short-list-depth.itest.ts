@@ -1,14 +1,20 @@
 /**
  * One shared unit, two accounts with SERP depths 30 and 50 (RANKH-115 with
- * RANKH-106): a list that ended at 30 is the whole list for the first and
- * unfinished for the second, unless it was the end of the results. The rows
- * of 2026-12-16/17 ended at 30 but were stored as complete at 50.
+ * RANKH-106): a list that ended at 30 without a hole counts as measured for
+ * both (RANKH-169, ADR-016), so a domain missing from it is not found. Only
+ * the first account ordered that depth, so only there does the miss raise a
+ * "lost" alert; the second checks the miss again instead. The rows of
+ * 2026-12-16/17 ended at 30 but were stored as complete at 50.
  */
 import { eq } from "drizzle-orm";
 import { expect, it, vi } from "vitest";
 
 import { db } from "#server/db";
-import { serpMeasurements, serpRankings } from "#server/db/schema.postgres";
+import {
+  serpMeasurements,
+  serpRankings,
+  trackedKeywords,
+} from "#server/db/schema.postgres";
 import * as quotaRepo from "#server/repositories/account-quota.repo";
 import { loadAlertCandidates } from "#server/services/notifications/alert-candidates";
 import { detectProjectAlerts } from "#server/services/notifications/alert-rules";
@@ -72,6 +78,14 @@ async function storedDay(
   });
 }
 
+/** Alerts evaluated through the day before the list, as in production. */
+async function markEvaluated(serpKeywordId: number) {
+  await db
+    .update(trackedKeywords)
+    .set({ alertEvaluatedThrough: day(-2) })
+    .where(eq(trackedKeywords.serpKeywordId, serpKeywordId));
+}
+
 async function seed() {
   const unit = await makeSerpKeyword({
     keyword: "kurze liste",
@@ -98,6 +112,7 @@ async function seed() {
   }
   await storedDay(unit.id, day(-2), serp(50, 11));
   await storedDay(unit.id, day(-1), serp(30));
+  await markEvaluated(unit.id);
   return { unit, shallow: sides[0]!, deep: sides[1]! };
 }
 
@@ -115,18 +130,25 @@ async function read(side: { projectId: number; cuid: string }) {
     "own.de",
     new Date(Date.now() + 6 * 3_600_000),
   );
+  // As the alert run does: only trackings whose decision is "evaluate".
   const alerts = detectProjectAlerts(
-    candidates.map((entry) => ({
-      keyword: entry.dto,
-      measuredOn: day(-1),
-      history: entry.history,
-    })),
+    candidates.flatMap((entry) =>
+      entry.decision.kind === "evaluate"
+        ? [
+            {
+              keyword: entry.dto,
+              measuredOn: entry.decision.current.date,
+              history: entry.history,
+            },
+          ]
+        : [],
+    ),
   );
   return { dto: dto!, point: history!.at(-1)!, alerts };
 }
 
 describeIntegration("a short list and two account depths", () => {
-  it("is complete at depth 30 and unknown at depth 50", () =>
+  it("is measured for both, but a loss only at the depth it reached", () =>
     withCleanDb(async () => {
       const { unit, shallow, deep } = await seed();
 
@@ -142,13 +164,19 @@ describeIntegration("a short list and two account depths", () => {
       const at50 = await read(deep);
       expect(at50.dto).toMatchObject({
         position: null,
-        positionUnknown: true,
+        positionUnknown: false,
         checkedDepth: 30,
       });
-      expect(at50.point).toMatchObject({ rankUnknown: true, checkedDepth: 30 });
+      expect(at50.point).toMatchObject({
+        exactRank: null,
+        rankUnknown: false,
+        checkedDepth: 30,
+      });
+      // 30 of the 50 ordered: not the full depth, so no "lost" alert.
       expect(at50.alerts).toEqual([]);
 
-      // The deeper account last knew rank 11: a complete miss is checked again.
+      // The deeper account last knew rank 11 and looks past the list of 30:
+      // a complete miss is checked again.
       await expect(
         shouldRecheckMiss(unit.id, day(0), serp(50), 50),
       ).resolves.toBe(true);
@@ -203,6 +231,7 @@ async function seedLegacy() {
     status: "ok",
     depthFetched: 50,
   });
+  await markEvaluated(unit.id);
   const context = {
     projectId: project.id,
     projectCuid: project.cuid,
@@ -220,7 +249,8 @@ describeIntegration("a short list stored as complete", () => {
   it("is read by its result count, in the app and in the share view", () =>
     withCleanDb(async () => {
       const { project, tracked, group, context } = await seedLegacy();
-      const unknown = { position: null, positionUnknown: true };
+      // Ended at 30 without a hole: measured to 30, not found there.
+      const unknown = { position: null, positionUnknown: false };
 
       const inApp = await read({ projectId: project.id, cuid: tracked.cuid });
       expect(inApp.dto).toMatchObject({
@@ -229,9 +259,10 @@ describeIntegration("a short list stored as complete", () => {
         previousPosition: 11,
       });
       expect(inApp.point).toMatchObject({
-        rankUnknown: true,
+        rankUnknown: false,
         checkedDepth: 30,
       });
+      // The first alert run after the change raises nothing from these rows.
       expect(inApp.alerts).toEqual([]);
 
       const keyword = await buildKeywordView(context, tracked.id);
@@ -242,7 +273,7 @@ describeIntegration("a short list stored as complete", () => {
         bestPosition: 11,
         history: [
           { date: day(-2), position: 11, unknown: false, checkedDepth: 50 },
-          { date: day(-1), position: null, unknown: true, checkedDepth: 30 },
+          { date: day(-1), position: null, unknown: false, checkedDepth: 30 },
         ],
       });
 

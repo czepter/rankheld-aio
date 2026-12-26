@@ -408,9 +408,8 @@ export function eventDetail(
       }
       return [
         text(
-          data.hopLimit
-            ? word(t, "loopHopLimit")
-            : data.errorMessage?.trim() || word(t, "loopCircle"),
+          // Never the stored message: old rows hold free text.
+          data.hopLimit ? word(t, "loopHopLimit") : word(t, "loopCircle"),
         ),
       ];
     }

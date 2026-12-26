@@ -203,7 +203,12 @@ const countText = (value: number | null | undefined) =>
 
 const bucketRows = computed(() =>
   latestDay.value?.measuredOn
-    ? rankBucketRows(translate, latestDay.value.rankBuckets, depth.value)
+    ? rankBucketRows(
+        translate,
+        latestDay.value.rankBuckets,
+        depth.value,
+        latestDay.value.measuredDepth,
+      )
     : [],
 );
 

@@ -94,8 +94,12 @@ const toggleBan = async () => {
   <div class="space-y-6 max-w-2xl">
     <header class="flex items-center gap-3">
       <Button as-child variant="ghost" size="icon">
-        <NuxtLink :to="localePath('/admin/users')">
-          <Icon name="lucide:arrow-left" />
+        <NuxtLink
+          :to="localePath('/admin/users')"
+          :aria-label="$t('admin.user.backToList')"
+          :title="$t('admin.user.backToList')"
+        >
+          <Icon name="lucide:arrow-left" aria-hidden="true" />
         </NuxtLink>
       </Button>
       <div>

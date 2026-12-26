@@ -37,7 +37,7 @@ type KeywordEntry = {
   keyword: string;
   cuid: string;
   items: SerpItem[];
-  /** The list reached the measurement depth; taken as true when not said. */
+  /** The list counts as measured (listCoverage); taken as true when not said. */
   complete?: boolean;
   volume: number | null;
 };

@@ -181,3 +181,50 @@ describe("movementPlaces: the order (criterion 8)", () => {
     ]);
   });
 });
+
+// RANKH-169: a list that ended at 30 of 50 counts as measured to 30, so only
+// the top 30 both lists cover are compared.
+describe("rankMovement: a list that ended at 30 of 50", () => {
+  const thirty = listCoverage(
+    {
+      status: "partial",
+      depthRequested: 50,
+      depthFetched: 30,
+      resultCount: 30,
+      seResultsCount: null,
+    },
+    50,
+  );
+  const fifty = listCoverage(
+    {
+      status: "ok",
+      depthRequested: 50,
+      depthFetched: 50,
+      resultCount: 50,
+      seResultsCount: null,
+    },
+    50,
+  );
+
+  it("is no movement from Platz 40 at depth 50 to not in the list of 30", () => {
+    expect(rankMovement(rankSide(40, fifty), rankSide(null, thirty))).toBe(
+      null,
+    );
+  });
+
+  it("is 5 → 30+ from Platz 5 to not in the list of 30", () => {
+    expect(rankMovement(rankSide(5, fifty), rankSide(null, thirty))).toEqual({
+      kind: "left",
+      from: 5,
+      depth: 30,
+    });
+  });
+
+  it("is 30+ → 12 from not in the list of 30 to Platz 12", () => {
+    expect(rankMovement(rankSide(null, thirty), rankSide(12, fifty))).toEqual({
+      kind: "entered",
+      to: 12,
+      depth: 30,
+    });
+  });
+});

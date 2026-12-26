@@ -45,7 +45,7 @@ vi.mock("#server/repositories/serp-measurement.repo", () => ({
         date: row.date,
         status: "partial",
         depthRequested: 50,
-        depthFetched: 30,
+        depthFetched: 20,
       })),
 }));
 vi.mock("#server/repositories/serp-ranking.repo", () => {
@@ -65,9 +65,10 @@ const { buildCompetitorDetail } = await import("../competitor-detail");
 const BEFORE = "2026-12-23";
 const INCOMPLETE = "2026-12-24";
 
-/** A list ending at 30: a domain missing from it is unknown, not unranked. */
+/** A list ending at 20, before Platz 30: a domain missing from it is unknown,
+    not unranked (RANKH-169). */
 function row(serpKeywordId: number, date: string, own?: number) {
-  const items = Array.from({ length: 30 }, (_, i) => {
+  const items = Array.from({ length: 20 }, (_, i) => {
     const domain =
       i + 1 === own ? "own.de" : i + 1 === 2 ? "rival.de" : `o${i}.com`;
     return { rank: i + 1, domain, url: `https://${domain}/`, title: domain };

@@ -105,7 +105,7 @@ const missed = (date: string): Row => ({
 const shortList = (of: "own" | "competitor") => ({
   kind: "shortList",
   count: 1,
-  checkedDepth: 30,
+  checkedDepth: 20,
   measuredOn: null,
   of,
 });
@@ -119,8 +119,8 @@ const filters = (startDate: string, endDate: string) => ({
 beforeEach(() => {
   data.rows = [
     list("2026-12-15", 50, { own: 3, rival: 5 }),
-    list("2026-12-16", 30, { own: 3 }), // the rival is unknown
-    list("2026-12-17", 30, { rival: 5 }), // the own domain is unknown
+    list("2026-12-16", 20, { own: 3 }), // the rival is unknown
+    list("2026-12-17", 20, { rival: 5 }), // the own domain is unknown
     missed("2026-12-18"),
     list("2026-12-19", 50, { own: 4, rival: 6 }),
   ];
@@ -181,7 +181,7 @@ describe("the reasons of the board's series", () => {
     // short list of the 16th is not its reason.
     data.rows = [
       list("2026-09-01", 50, { own: 3, rival: 5 }),
-      list("2026-12-16", 30, { rival: 5 }),
+      list("2026-12-16", 20, { rival: 5 }),
       missed("2026-12-18"),
     ];
     const board = await buildCompetitorBoard(

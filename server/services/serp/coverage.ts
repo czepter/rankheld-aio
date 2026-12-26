@@ -14,6 +14,8 @@ export type CoverageMeasurement = {
   status: string;
   depthRequested?: number | null;
   depthFetched: number | null;
+  /** Readers that load the full row pass it on; see ListCoverageInput. */
+  failedPages?: readonly number[] | null;
 };
 
 export type CoverageOf = (row: {
@@ -38,6 +40,7 @@ export function coverageOf(
           (measurement?.status as SerpMeasurementStatus | undefined) ?? null,
         depthRequested: measurement?.depthRequested ?? null,
         depthFetched: measurement?.depthFetched ?? null,
+        failedPages: measurement?.failedPages,
         // A stored SERP always has results: 0 is the column default, not a count.
         resultCount: row.resultCount || null,
         seResultsCount: row.seResultsCount,

@@ -1,11 +1,9 @@
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpOwnPositionRepo from "#server/repositories/serp-own-position.repo";
 import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
-import * as trackedCompetitorRepo from "#server/repositories/tracked-competitor.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import { ServiceError } from "#server/services/errors";
 import { loadCoverage } from "#server/services/serp/coverage";
-import { matchKeywordCompetitors } from "#server/services/serp/keyword-competitors";
 import {
   completeOwnPositions,
   ownPositionDomain,
@@ -55,14 +53,13 @@ export async function buildKeywordView(
   if (!tracked || !unit) throw new ServiceError(404, "Keyword not found");
 
   const ownDomain = ownPositionDomain(domain);
-  const [[latest], days, competitors, names] = await Promise.all([
+  const [[latest], days, names] = await Promise.all([
     /* The latest result, whatever the period: "where do we stand". */
     serpRankingRepo.listRecentBySerpKeywordId(unit.id, 1, projectId),
     /* The stored positions, not a top 100 per day of the period. */
     serpOwnPositionRepo
       .listRange([unit.id], ownDomain, context.from, context.to, projectId)
       .then((rows) => completeOwnPositions(rows, ownDomain, projectId)),
-    trackedCompetitorRepo.listByProject(projectId),
     locationNames([unit.locationCode]),
   ]);
 
@@ -111,26 +108,13 @@ export async function buildKeywordView(
       lastMeasuredOn: latest?.date ?? null,
       history,
       features: features(snapshot, domain),
+      /* Only what the page shows: no tracked competitors, no extra fields. */
       results: items.map((item) => ({
         position: item.rank,
         title: item.title,
         url: item.url,
-        domain: item.domain,
         isOwn: ownItemForDomain([item], domain) !== null,
       })),
-      /* The label a user typed for a competitor stays behind. */
-      competitors: matchKeywordCompetitors(
-        competitors,
-        items,
-        position,
-        new Map(),
-      )
-        .flatMap((competitor) =>
-          competitor.rank === null
-            ? []
-            : [{ domain: competitor.domain, position: competitor.rank }],
-        )
-        .sort((left, right) => left.position - right.position),
     },
   };
 }

@@ -598,6 +598,35 @@ describe("importSerpResult measurement diagnostics", () => {
     mocks.shouldRecheckMiss.mockResolvedValue(false);
   });
 
+  // RANKH-169: a gapless list ending at 27 of 50 counts as measured to 30,
+  // but it is not the depth ordered: still no retry and no miss recheck.
+  it("buys no recheck for a gapless list ending at 27 of 50 while Google reports more", async () => {
+    const { importSerpResult } = await import("../import");
+    mocks.shouldRecheckMiss.mockResolvedValue(true);
+    const payload = payloadWith(
+      Array.from({ length: 27 }, (_, i) => i + 1),
+      50,
+    );
+    (payload.tasks[0]!.result[0] as Record<string, unknown>).se_results_count =
+      4200;
+
+    await importSerpResult(payload, "{}");
+
+    expect(mocks.recordMeasuredResult).toHaveBeenCalledWith(
+      expect.objectContaining({
+        measurement: expect.objectContaining({
+          status: "partial",
+          depthRequested: 50,
+          depthFetched: 30,
+          retryCount: 0,
+        }),
+      }),
+    );
+    expect(mocks.planRetry).not.toHaveBeenCalled();
+    expect(mocks.shouldRecheckMiss).not.toHaveBeenCalled();
+    mocks.shouldRecheckMiss.mockResolvedValue(false);
+  });
+
   it("marks the measurement when the poisoned-SERP check restored it from the web", async () => {
     const { importSerpResult } = await import("../import");
     const payload = payloadWith([1, 2, 3], 10);

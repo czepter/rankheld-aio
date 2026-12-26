@@ -58,23 +58,35 @@ vi.mock("#server/services/bing/oauth-start", () => ({
   startBingOauth: mocks.startBing,
 }));
 
+/** The value of the sign-in cookie the states below carry. */
+const NONCE = "test-nonce";
+/** What the browser that started every sign-in here sends back. */
+const BROWSER_COOKIES = ["gsc", "analytics", "bing"]
+  .map((purpose) => `rh_oauth_${purpose}=${NONCE}`)
+  .join("; ");
+
+/** The response headers of the last call. */
+let responseHeaders = new Map<string, unknown>();
+
 function call(
   handler: EventHandler,
   query: Record<string, string>,
+  cookie: string = BROWSER_COOKIES,
 ): Promise<string> {
   const search = new URLSearchParams(query).toString();
   const path = `/api/test${search ? `?${search}` : ""}`;
-  const headers = new Map<string, string>();
+  const headers = new Map<string, unknown>();
+  responseHeaders = headers;
   const event = {
     method: "GET",
     path,
-    headers: new Headers(),
+    headers: new Headers(cookie ? { cookie } : {}),
     context: { params: {} },
     node: {
-      req: { method: "GET", url: path, headers: {} },
+      req: { method: "GET", url: path, headers: cookie ? { cookie } : {} },
       res: {
         statusCode: 200,
-        setHeader: (name: string, value: string) =>
+        setHeader: (name: string, value: unknown) =>
           headers.set(name.toLowerCase(), value),
         getHeader: (name: string) => headers.get(name.toLowerCase()),
         removeHeader: (name: string) => headers.delete(name.toLowerCase()),
@@ -83,14 +95,18 @@ function call(
       },
     },
   };
-  return Promise.resolve(handler(event as unknown as H3Event)).then(
-    () => headers.get("location") ?? "",
+  return Promise.resolve(handler(event as unknown as H3Event)).then(() =>
+    String(headers.get("location") ?? ""),
   );
 }
 
 /** The path and query of a redirect, without the origin. */
-async function landing(handler: EventHandler, query: Record<string, string>) {
-  const location = await call(handler, query);
+async function landing(
+  handler: EventHandler,
+  query: Record<string, string>,
+  cookie?: string,
+) {
+  const location = await call(handler, query, cookie);
   const url = new URL(location, "http://localhost:9999");
   expect(url.origin).toBe("http://localhost:9999");
   return `${url.pathname}${url.search}`;
@@ -107,6 +123,9 @@ type Provider = {
   missingToken: { result: unknown; path: string };
   success: { result: unknown; path: string };
   abort: (state: string) => { path: string };
+  /** Where a sign-in lands that this browser did not start, or that expired. */
+  expired: string;
+  cookie: string;
 };
 
 const providers: Provider[] = [
@@ -115,7 +134,7 @@ const providers: Provider[] = [
     purposeKey: "gsc",
     callback: async () =>
       (await import("#server/api/gsc/oauth-callback.get")).default,
-    state: (locale) => createOAuthState("p1", { locale }),
+    state: (locale) => createOAuthState("p1", { locale, nonce: NONCE }),
     otherState: () => createBingOAuthState("p1", { locale: "en" }),
     complete: mocks.completeGsc,
     missingToken: {
@@ -132,6 +151,8 @@ const providers: Provider[] = [
       path: "/project/p1/gsc-select?connectionId=7&onboarding=1",
     },
     abort: () => ({ path: "/dashboard?gsc=access_denied&project=p1" }),
+    expired: "/dashboard?gsc=sign_in_expired&project=p1",
+    cookie: "rh_oauth_gsc",
   },
   {
     name: "Google Analytics",
@@ -139,7 +160,11 @@ const providers: Provider[] = [
     callback: async () =>
       (await import("#server/api/analytics/oauth-callback.get")).default,
     state: (locale) =>
-      createGaOAuthState("p1", { returnTo: "settings-integrations", locale }),
+      createGaOAuthState("p1", {
+        returnTo: "settings-integrations",
+        locale,
+        nonce: NONCE,
+      }),
     otherState: () => createOAuthState("p1", { locale: "en" }),
     complete: mocks.completeGa,
     missingToken: {
@@ -151,6 +176,8 @@ const providers: Provider[] = [
       path: "/project/p1/settings/analytics?ga=select&connectionId=7",
     },
     abort: () => ({ path: "/dashboard?ga=access_denied" }),
+    expired: "/project/p1/settings/analytics?ga=sign-in-expired",
+    cookie: "rh_oauth_analytics",
   },
   {
     name: "Bing",
@@ -158,7 +185,11 @@ const providers: Provider[] = [
     callback: async () =>
       (await import("#server/api/bing/oauth-callback.get")).default,
     state: (locale) =>
-      createBingOAuthState("p1", { returnTo: "settings-bing", locale }),
+      createBingOAuthState("p1", {
+        returnTo: "settings-bing",
+        locale,
+        nonce: NONCE,
+      }),
     otherState: () => createGaOAuthState("p1", { locale: "en" }),
     complete: mocks.completeBing,
     missingToken: {
@@ -175,6 +206,8 @@ const providers: Provider[] = [
       path: "/project/p1/bing-select?connectionId=7&returnTo=settings-bing",
     },
     abort: () => ({ path: "/dashboard?bing=access_denied" }),
+    expired: "/project/p1/settings/search-console?bing=sign-in-expired",
+    cookie: "rh_oauth_bing",
   },
 ];
 
@@ -240,6 +273,58 @@ describe.each(providers)("$name callback", (provider) => {
     },
   );
 
+  it("connects nothing without the cookie of the browser that started", async () => {
+    provider.complete.mockResolvedValue(provider.success.result);
+    const state = provider.state("en");
+    expect(await landing(handler, { code: "c", state }, "")).toBe(
+      `/en${provider.expired}`,
+    );
+    expect(
+      await landing(
+        handler,
+        { code: "c", state },
+        `${provider.cookie}=someone-elses`,
+      ),
+    ).toBe(`/en${provider.expired}`);
+    expect(provider.complete).not.toHaveBeenCalled();
+  });
+
+  it("connects nothing for a state issued without a cookie value", async () => {
+    provider.complete.mockResolvedValue(provider.success.result);
+    const legacy =
+      provider.purposeKey === "gsc"
+        ? createOAuthState("p1")
+        : provider.purposeKey === "ga"
+          ? createGaOAuthState("p1", { returnTo: "settings-integrations" })
+          : createBingOAuthState("p1", { returnTo: "settings-bing" });
+    expect(await landing(handler, { code: "c", state: legacy })).toBe(
+      provider.expired,
+    );
+    expect(provider.complete).not.toHaveBeenCalled();
+  });
+
+  it("says the sign-in expired after 10 minutes, naming the project", async () => {
+    vi.useFakeTimers();
+    const state = provider.state("en");
+    vi.advanceTimersByTime(600_001);
+    // An expired state names no language any more, so this is German.
+    expect(await landing(handler, { code: "c", state })).toBe(provider.expired);
+    expect(provider.complete).not.toHaveBeenCalled();
+  });
+
+  it("deletes the cookie on every return, also a cancelled one", async () => {
+    for (const query of [
+      { code: "c", state: provider.state() },
+      { error: "access_denied", state: provider.state() },
+    ]) {
+      provider.complete.mockResolvedValue(provider.success.result);
+      await call(handler, query);
+      expect(String(responseHeaders.get("set-cookie"))).toMatch(
+        new RegExp(`${provider.cookie}=;.*Max-Age=0`),
+      );
+    }
+  });
+
   it("returns in German for a state issued before the language was kept", async () => {
     provider.complete.mockResolvedValue(provider.success.result);
     expect(await landing(handler, { code: "c", state: provider.state() })).toBe(
@@ -292,7 +377,7 @@ describe("Google Analytics refused for this user", () => {
     expect(
       await landing(handler, {
         code: "c",
-        state: createGaOAuthState("p1", { locale: "en" }),
+        state: createGaOAuthState("p1", { locale: "en", nonce: NONCE }),
       }),
     ).toBe("/en/project/p1/settings/search-console?ga=disabled");
   });
@@ -331,6 +416,24 @@ describe.each([
   },
 ])("$name start", ({ start, service }) => {
   beforeEach(() => service.mockResolvedValue("https://consent.example/"));
+
+  it("puts a fresh value into the state and into an httpOnly cookie", async () => {
+    const handler = await start();
+    await call(handler, { projectCuid: "p1" }, "");
+    const nonce = service.mock.calls[0]![2].nonce as string;
+    expect(nonce).toMatch(/^[\w-]{40,}$/);
+    const cookie = String(responseHeaders.get("set-cookie"));
+    expect(cookie).toContain(`=${nonce};`);
+    expect(cookie).toMatch(/Max-Age=600/);
+    expect(cookie).toMatch(/Path=\/api/);
+    expect(cookie).toMatch(/HttpOnly/);
+    expect(cookie).toMatch(/SameSite=Lax/);
+    // Secure only in production, where the app runs on HTTPS.
+    expect(cookie).not.toMatch(/Secure/);
+
+    await call(handler, { projectCuid: "p1" }, "");
+    expect(service.mock.calls[1]![2].nonce).not.toBe(nonce);
+  });
 
   it.each([
     ["en", "en"],

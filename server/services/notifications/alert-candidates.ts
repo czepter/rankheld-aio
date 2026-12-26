@@ -6,7 +6,7 @@ import {
   type RankingRow,
 } from "#server/services/serp/list";
 import { subtractDaysIso } from "#server/utils/date-window";
-import { isPositionKnown } from "~~/shared/utils/serp-coverage";
+import { isLossConfirmable } from "~~/shared/utils/serp-coverage";
 import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
 import {
   ALERT_LOOKBACK_DAYS,
@@ -61,7 +61,9 @@ export async function loadAlertCandidates(
       const pick: PickRankingPair = (rowsNewestFirst, tracked) => {
         const rows: AlertRankingRow[] = rowsNewestFirst.map((row) => ({
           ...row,
-          eligible: isPositionKnown(row.own.rank, row.coverage),
+          // Strict: a list short of the measurement depth gets no recheck,
+          // so a loss read from it would be unconfirmed (RANKH-169).
+          eligible: isLossConfirmable(row.own.rank, row.coverage),
         }));
         const decision = decideAlertComparison({
           rowsNewestFirst: rows,

@@ -1,3 +1,5 @@
+import { pageCheckErrorCode } from "~~/shared/utils/page-check-error";
+
 export type DailyProjectPageTrendRow = {
   date: string;
   clicks: number;
@@ -201,7 +203,8 @@ export function buildProjectPageStatus(
       canonicalUrl: event.canonicalUrl,
       metaRobots: event.metaRobots,
       robotsBlocked: event.robotsBlocked,
-      errorMessage: event.errorMessage,
+      // The code only: old rows hold free text that can name internal hosts.
+      errorMessage: pageCheckErrorCode(event.errorMessage),
     }));
   const newestEvent = statusHistory[0];
   const newestWebsiteEvent = statusHistory.find(

@@ -1,7 +1,8 @@
 /**
  * Why a day has no figures (RANKH-160). A day goes blank when one keyword's
  * position is unknown on it (RANKH-138): its list ended early without the
- * domain (RANKH-115), or its measurement failed, never ran or came back empty.
+ * domain (RANKH-115; before Platz 30 or with a hole, RANKH-169), or its
+ * measurement failed, never ran or came back empty.
  * The readers that blank the day (buildSerpTrend, buildDomainDays) call
  * `unknownCause` at the very place they count the keyword as unknown, on the
  * carried data they decide by, so a blank day and its reasons cannot part.

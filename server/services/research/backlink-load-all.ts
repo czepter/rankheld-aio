@@ -14,9 +14,6 @@ import { backlinkEstimate } from "#server/services/provider/calls/backlinks-pric
 import type { ProviderCallResult } from "#server/services/provider/types";
 import type {
   BacklinkAnyTableInput,
-  BacklinkDomainRow,
-  BacklinkLinkRow,
-  BacklinkPageRow,
   BacklinkExportTable,
   BacklinkLoadAllEstimate,
   BacklinkLoadStop,
@@ -27,6 +24,7 @@ import {
   BACKLINK_TABLE_LIMITS,
   type BacklinkTableName,
 } from "~~/shared/utils/backlink-table-limits";
+import { backlinkRowKey } from "~~/shared/utils/backlink-table-rows";
 import { roundLedgerUsd } from "~~/shared/utils/cost-estimate";
 
 import {
@@ -242,38 +240,9 @@ export type LoadAllRun = {
   fetchedAt: Date | null;
 };
 
-/**
- * What makes a row the same row in two blocks; null when that cannot be told
- * (a missing or cut address), and such a row is always kept.
- */
+/** What makes a row the same row in two blocks (shared with the browser's loaded rows). */
 function rowKey(plan: LoadAllPlan, row: BacklinkTableRow): string | null {
-  if (plan.table === "referring_domains") {
-    return (row as BacklinkDomainRow).domain;
-  }
-  if (plan.table !== "links") {
-    const page = row as BacklinkPageRow;
-    return page.urlCut ? null : page.url;
-  }
-  const link = row as BacklinkLinkRow;
-  const { mode, sourceDomain, sourceRootDomain } = plan.prepared;
-  if (
-    mode === "one_per_domain" &&
-    sourceDomain === null &&
-    sourceRootDomain === null
-  ) {
-    return link.sourceDomain;
-  }
-  if (link.sourceUrl === null || link.sourceUrlCut || link.targetUrlCut) {
-    return null;
-  }
-  return JSON.stringify([
-    link.sourceUrl,
-    link.targetUrl,
-    link.anchor,
-    link.nofollow,
-    link.rel,
-    link.firstSeen,
-  ]);
+  return backlinkRowKey(plan.table, plan.prepared, row);
 }
 
 export type LoadAllOptions = {
