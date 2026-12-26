@@ -83,134 +83,165 @@ let queueWorkers: BullWorker[] = [];
 
 const log = componentLogger("workers");
 
+export type WorkerProfile = "all" | "core" | "browser";
+
+/**
+ * Queues that require Browserless / Lighthouse browser slots.
+ * Isolated so deployments can run a dedicated `WORKER_PROFILE=browser` worker
+ * alongside a `WORKER_PROFILE=core` worker without contending for browser slots
+ * or duplicating cron schedules.
+ */
+export const BROWSER_WORKER_QUEUES: ReadonlySet<string> = new Set([
+  "cwv-on-discovery",
+  "cwv-scheduled",
+  "audit-lighthouse",
+  "rendering-detect",
+  "page-comparison",
+]);
+
+export function resolveWorkerProfile(raw?: string): WorkerProfile {
+  const normalized = raw?.trim();
+  if (!normalized) {
+    return "all";
+  }
+  if (
+    normalized === "all" ||
+    normalized === "core" ||
+    normalized === "browser"
+  ) {
+    return normalized;
+  }
+  throw new Error(
+    `Invalid WORKER_PROFILE "${raw}": expected "all", "core", or "browser"`,
+  );
+}
+
+export function isQueueEnabledForProfile(
+  queueName: string,
+  profile: WorkerProfile,
+): boolean {
+  if (profile === "all") return true;
+  const isBrowserQueue = BROWSER_WORKER_QUEUES.has(queueName);
+  return profile === "browser" ? isBrowserQueue : !isBrowserQueue;
+}
+
 export async function startWorkers() {
   if (queueWorkers.length > 0) {
     log.warn("queue runners are already registered; startWorkers() is a no-op");
     return;
   }
 
-  log.info("starting BullMQ queue runners");
+  const profile = resolveWorkerProfile(process.env.WORKER_PROFILE);
 
-  // Create workers for each queue
-  queueWorkers.push(createWorker("gsc-backfill", processGscBackfill, 1));
+  log.info({ profile }, "starting BullMQ queue runners");
 
-  queueWorkers.push(
-    createWorker("gsc-freshness-probe", processGscFreshnessProbe, 4),
-  );
+  const register = (
+    queueName: string,
+    processor: Parameters<typeof createWorker>[1],
+    concurrency: number,
+    options?: Parameters<typeof createWorker>[3],
+  ) => {
+    if (!isQueueEnabledForProfile(queueName, profile)) return;
+    queueWorkers.push(
+      options === undefined
+        ? createWorker(queueName, processor, concurrency)
+        : createWorker(queueName, processor, concurrency, options),
+    );
+  };
 
-  queueWorkers.push(createWorker("gsc-incremental", processGscIncremental, 4));
+  // Create workers for each enabled queue
+  register("gsc-backfill", processGscBackfill, 1);
 
-  queueWorkers.push(createWorker("gsc-site-health", processGscSiteHealth, 2));
+  register("gsc-freshness-probe", processGscFreshnessProbe, 4);
 
-  queueWorkers.push(createWorker("ga-backfill", processGaBackfill, 1));
+  register("gsc-incremental", processGscIncremental, 4);
 
-  queueWorkers.push(createWorker("ga-incremental", processGaIncremental, 2));
+  register("gsc-site-health", processGscSiteHealth, 2);
 
-  queueWorkers.push(createWorker("bing-sync", processBingSync, 2));
+  register("ga-backfill", processGaBackfill, 1);
 
-  queueWorkers.push(createWorker("page-discovery", processPageDiscovery, 4));
+  register("ga-incremental", processGaIncremental, 2);
 
-  queueWorkers.push(
-    createWorker("rendering-detect", processRenderingDetection, 4),
-  );
+  register("bing-sync", processBingSync, 2);
 
-  queueWorkers.push(
-    createWorker("page-status-check", processPageStatusCheck, 4),
-  );
+  register("page-discovery", processPageDiscovery, 4);
 
-  queueWorkers.push(createWorker("cwv-on-discovery", processCwvOnDiscovery, 4));
+  register("rendering-detect", processRenderingDetection, 4);
 
-  queueWorkers.push(createWorker("cwv-scheduled", processCwvScheduled, 4));
+  register("page-status-check", processPageStatusCheck, 4);
 
-  queueWorkers.push(
-    createWorker(
-      "unassigned-keyword-derive",
-      processUnassignedKeywordDerive,
-      1,
-    ),
-  );
+  register("cwv-on-discovery", processCwvOnDiscovery, 4);
 
-  queueWorkers.push(createWorker("t2-derive", processT2Derive, 4));
+  register("cwv-scheduled", processCwvScheduled, 4);
 
-  queueWorkers.push(createWorker("brand-rollup", processBrandRollup, 1));
+  register("unassigned-keyword-derive", processUnassignedKeywordDerive, 1);
 
-  queueWorkers.push(createWorker("onpage-rollup", processOnpageRollup, 1));
+  register("t2-derive", processT2Derive, 4);
 
-  queueWorkers.push(createWorker("ranking-summary", processRankingSummary, 1));
+  register("brand-rollup", processBrandRollup, 1);
 
-  queueWorkers.push(createWorker("ranking-alerts", processRankingAlerts, 1));
+  register("onpage-rollup", processOnpageRollup, 1);
 
-  queueWorkers.push(createWorker("recommendations", processRecommendations, 2));
+  register("ranking-summary", processRankingSummary, 1);
 
-  queueWorkers.push(
-    createWorker("search-opportunities", processSearchOpportunities, 2),
-  );
+  register("ranking-alerts", processRankingAlerts, 1);
 
-  queueWorkers.push(createWorker("cache-warm", processCacheWarm, 4));
+  register("recommendations", processRecommendations, 2);
 
-  queueWorkers.push(createWorker("serp-enqueue", processSerpEnqueue, 2));
+  register("search-opportunities", processSearchOpportunities, 2);
 
-  queueWorkers.push(createWorker("serp-catch-up", processSerpCatchUp, 1));
+  register("cache-warm", processCacheWarm, 4);
 
-  queueWorkers.push(createWorker("serp-volume", processSerpVolumeEnqueue, 2));
+  register("serp-enqueue", processSerpEnqueue, 2);
 
-  queueWorkers.push(
-    createWorker(
-      "dataforseo-locations-sync",
-      processDataForSeoLocationsSync,
-      1,
-    ),
-  );
+  register("serp-catch-up", processSerpCatchUp, 1);
 
-  queueWorkers.push(createWorker("serp-reconcile", processSerpReconcile, 1));
+  register("serp-volume", processSerpVolumeEnqueue, 2);
 
-  queueWorkers.push(
-    createWorker("serp-own-positions", processSerpOwnPositions, 1),
-  );
+  register("dataforseo-locations-sync", processDataForSeoLocationsSync, 1);
 
-  queueWorkers.push(
-    createWorker("serp-preview-import", processSerpPreviewImport, 2),
-  );
+  register("serp-reconcile", processSerpReconcile, 1);
 
-  queueWorkers.push();
+  register("serp-own-positions", processSerpOwnPositions, 1);
+
+  register("serp-preview-import", processSerpPreviewImport, 2);
 
   // A run counts its own resumes, so BullMQ must keep redelivering it.
-  queueWorkers.push(
-    createWorker("site-audit", processSiteAudit, maxConcurrentRuns(), {
-      maxStalledCount: MAX_RESUMES + 3,
-    }),
-  );
+  register("site-audit", processSiteAudit, maxConcurrentRuns(), {
+    maxStalledCount: MAX_RESUMES + 3,
+  });
 
-  queueWorkers.push(createWorker("site-audit-tick", processSiteAuditTick, 1));
+  register("site-audit-tick", processSiteAuditTick, 1);
 
-  queueWorkers.push(
-    createWorker("keyword-metrics-refresh", processKeywordMetricsRefresh, 2),
-  );
+  register("keyword-metrics-refresh", processKeywordMetricsRefresh, 2);
 
-  queueWorkers.push(createWorker("maintenance", processDailyMaintenance, 1));
+  register("maintenance", processDailyMaintenance, 1);
   // One at a time, like every browser call of this worker (one browser slot).
-  queueWorkers.push(
-    createWorker("audit-lighthouse", processAuditLighthouse, 1),
-  );
-  queueWorkers.push(createWorker("page-comparison", processPageComparison, 1));
+  register("audit-lighthouse", processAuditLighthouse, 1);
+  register("page-comparison", processPageComparison, 1);
 
-  queueWorkers.push(
-    createWorker("indexnow-auto-submit", processIndexNowAutoSubmit, 1),
-  );
+  register("indexnow-auto-submit", processIndexNowAutoSubmit, 1);
 
-  queueWorkers.push(
-    createWorker("backlink-archive", processBacklinkArchive, 2),
-  );
-  queueWorkers.push(createWorker("domain-watch", processDomainWatch, 2));
-  queueWorkers.push(createWorker("account-delete", processAccountDelete, 1));
-  queueWorkers.push(
-    createWorker("ai-visibility-run", processAiVisibilityRun, 2),
-  );
-  queueWorkers.push(
-    createWorker("ai-visibility-sweep", processAiVisibilitySweep, 1),
+  register("backlink-archive", processBacklinkArchive, 2);
+  register("domain-watch", processDomainWatch, 2);
+  register("account-delete", processAccountDelete, 1);
+  register("ai-visibility-run", processAiVisibilityRun, 2);
+  register("ai-visibility-sweep", processAiVisibilitySweep, 1);
+
+  log.info(
+    { profile, workers: queueWorkers.length },
+    "queue processors registered",
   );
 
-  log.info({ workers: queueWorkers.length }, "queue processors registered");
+  // Browser workers skip cron registration so deploying `core` + `browser`
+  // side by side never duplicates scheduled job enqueues.
+  if (profile === "browser") {
+    log.info(
+      { profile },
+      "skipping cron schedule registration for browser worker profile",
+    );
+    return;
+  }
 
   // Set up cron schedules
   try {
