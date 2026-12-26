@@ -101,8 +101,11 @@ export async function processCacheWarm(job: CacheWarmJob) {
       // Build MSET arguments: [key1, value1, key2, value2, ...]
       const msetArgs: (string | number)[] = [];
       for (const key of cacheKeys) {
-        msetArgs.push(key);
-        msetArgs.push(cacheOps[key]);
+        const value = cacheOps[key];
+        if (value !== undefined) {
+          msetArgs.push(key);
+          msetArgs.push(value);
+        }
       }
 
       // Use MSET to set all keys at once

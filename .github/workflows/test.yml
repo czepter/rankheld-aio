@@ -72,6 +72,7 @@ jobs:
       tree: ${{ steps.tree.outputs.tree }}
       skip: ${{ steps.marker.outputs.skip }}
       scope: ${{ steps.scope.outputs.scope }}
+      typecheck_scope: ${{ steps.scope.outputs.typecheck_scope }}
 
     env:
       GH_TOKEN: ${{ github.token }}
@@ -180,11 +181,22 @@ jobs:
       #
       # "Re-run" on a pull request repeats its scope. A manual run of the
       # workflow gets every job.
+      # `typecheck_scope` narrows only the `typecheck` job on pull requests:
+      #
+      #   skip    docs-only -> typecheck job sits out
+      #   server  non-route server/ internals that no app/ or i18n/ file
+      #           imports (directly or transitively) -> `pnpm typecheck:server`
+      #   full    everything else (including server/api/**, server/routes/**,
+      #           shared/**, app/**) -> `pnpm typecheck`
+      #
+      # Integration shards still read `scope` unchanged, and pushes to dev/main
+      # always run `typecheck_scope=full`.
       - name: Decide which jobs this change needs
         id: scope
         run: |
           if [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then
             echo "scope=full" >> "$GITHUB_OUTPUT"
+            echo "typecheck_scope=full" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           node --test scripts/ci-scope.test.mjs
@@ -266,7 +278,16 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Typecheck
-        run: pnpm typecheck
+        env:
+          TYPECHECK_SCOPE: ${{ needs.dedupe.outputs.typecheck_scope }}
+        run: |
+          if [ "$TYPECHECK_SCOPE" = "server" ]; then
+            echo "typecheck_scope=server — running fast server typecheck"
+            pnpm typecheck:server
+          else
+            echo "typecheck_scope=${TYPECHECK_SCOPE:-full} — running full Nuxt typecheck"
+            pnpm typecheck
+          fi
 
   # No postgres or redis: the unit project has no globalSetup and its files do
   # not open connections. It does get the same env block as the integration
@@ -474,7 +495,7 @@ jobs:
       # result reflects whatever the service images and the toolchain have drifted
       # to in the meantime.
       - name: Record this tree as tested
-        if: needs.dedupe.outputs.scope == 'full'
+        if: needs.dedupe.outputs.scope == 'full' && needs.dedupe.outputs.typecheck_scope == 'full'
         env:
           TREE: ${{ needs.dedupe.outputs.tree }}
         run: |
@@ -484,7 +505,7 @@ jobs:
             > "$RUNNER_TEMP/tested-tree/marker"
 
       - uses: actions/upload-artifact@v7
-        if: needs.dedupe.outputs.scope == 'full'
+        if: needs.dedupe.outputs.scope == 'full' && needs.dedupe.outputs.typecheck_scope == 'full'
         with:
           name: tested-tree-${{ needs.dedupe.outputs.tree }}
           path: ${{ runner.temp }}/tested-tree/marker

@@ -583,7 +583,7 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
         // Check if page already exists
         const existingPage = await findPageByUrl(projectId, url);
 
-        const today = new Date().toISOString().split("T")[0];
+        const today = new Date().toISOString().slice(0, 10);
 
         if (existingPage) {
           // Update lastSeenDate

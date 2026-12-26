@@ -12,6 +12,7 @@
     "visual:prototype": "node scripts/visual/render-visual-comparison.mjs",
     "audit:ui": "node scripts/audit-ui.mjs",
     "typecheck": "nuxi typecheck",
+    "typecheck:server": "tsc --noEmit -p tsconfig.server.json",
     "test": "vitest",
     "postinstall": "nuxt prepare",
     "generate": "nuxt generate",

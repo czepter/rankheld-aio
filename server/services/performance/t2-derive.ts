@@ -338,7 +338,9 @@ async function countPositionChanges(
 
   let changeCount = 0;
   for (let i = 1; i < result.length; i++) {
-    if (result[i].position !== result[i - 1].position) {
+    const current = result[i];
+    const previous = result[i - 1];
+    if (current && previous && current.position !== previous.position) {
       changeCount++;
     }
   }
