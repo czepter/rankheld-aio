@@ -656,6 +656,7 @@ export default {
     user: {
       title: "Benutzer",
       description: "Benutzer bearbeiten",
+      backToList: "Zurück zur Benutzerliste",
       saved: "Benutzer gespeichert",
       saveFailed: "Speichern fehlgeschlagen",
       banned: "Benutzer gesperrt",
@@ -6629,9 +6630,10 @@ export default {
         featuresOwned: "{count} deins",
       },
       snapshot: {
-        newBadge: "Neu",
         measuredHeading: "SERP am {date}",
         comparedTo: "Veränderung ggü. {date}",
+        comparedToUntil:
+          "Veränderung ggü. {date}, verglichen bis Platz {depth}",
         noComparison: "Keine frühere Messung zum Vergleich",
         jumpToOwn: "Dein Ergebnis → Pos. {rank}",
         ownNotRanking: "Deine Domain rankt hier nicht",

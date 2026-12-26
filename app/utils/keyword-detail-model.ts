@@ -8,6 +8,7 @@ import type { KeywordTargetStatus } from "~~/shared/types/keyword-target-pages";
 import type {
   KeywordRankingDetail,
   RankHistoryPoint,
+  SerpGapDay,
   SerpSnapshot,
 } from "~~/shared/types/serp-rankings";
 import type { PerformanceTrendPoint } from "~~/shared/utils/project-performance-chart";
@@ -290,6 +291,35 @@ const trendPoints = (
     value: typeof point[key] === "number" ? (point[key] as number) : null,
   }));
 
+/**
+ * The days of a keyword's history whose list ended before the measurement
+ * depth: no position is known there, for the own page or a competitor. The
+ * chart bridges them with a dashed line and names the reason (RANKH-160).
+ */
+export function historyGapDays(
+  history: readonly RankHistoryPoint[],
+  of: "own" | "competitor",
+): SerpGapDay[] {
+  return history.flatMap((point) =>
+    point.rankUnknown
+      ? [
+          {
+            date: point.date,
+            reasons: [
+              {
+                kind: "shortList" as const,
+                count: 1,
+                checkedDepth: point.checkedDepth,
+                measuredOn: null,
+                of,
+              },
+            ],
+          },
+        ]
+      : [],
+  );
+}
+
 export function keywordChartMetrics(input: {
   t: Translate;
   /** True when the SERP half of the page is shown. */
@@ -335,11 +365,14 @@ export function keywordChartMetrics(input: {
       kind: "line",
       inverted: true,
       axis: "position",
+      bridgeGaps: tracked,
       series: [
         {
           key: "own",
           name: input.ownName,
           color: "blue",
+          own: true,
+          ...(tracked ? { gaps: historyGapDays(history, "own") } : {}),
           points: tracked
             ? history.map((point) => ({
                 date: point.date,
@@ -351,6 +384,7 @@ export function keywordChartMetrics(input: {
           key: rival.domain,
           name: rival.label ?? rival.domain,
           color: index === 0 ? ("orange" as const) : ("grey" as const),
+          gaps: historyGapDays(history, "competitor"),
           points: history.map((point) => ({
             date: point.date,
             value:

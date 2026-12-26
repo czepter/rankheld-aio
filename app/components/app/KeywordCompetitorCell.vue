@@ -50,7 +50,7 @@ const countLabel = computed(() =>
       >{{ countLabel }}
     </div>
   </div>
-  <span v-else class="text-[11px] italic text-muted-foreground/70">{{
+  <span v-else class="text-[11px] italic text-muted-foreground">{{
     t("serp.keywordsPage.competitor.noneOnSerp")
   }}</span>
 </template>

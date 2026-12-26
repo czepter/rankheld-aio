@@ -74,10 +74,10 @@ const facts = computed<RhFact[]>(() =>
               { rank: competitor.rank },
             ),
       muted: competitor.rank === null,
+      /* Visible, not only on hover: a phone has no hover. */
+      ...(unknownHint ? { note: unknownHint } : {}),
       title:
-        [unknownHint, gapFor(competitor), average]
-          .filter(Boolean)
-          .join(" · ") || undefined,
+        [gapFor(competitor), average].filter(Boolean).join(" · ") || undefined,
     };
   }),
 );

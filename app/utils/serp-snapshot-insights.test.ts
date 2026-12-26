@@ -10,7 +10,7 @@ import {
   summarizeLocalPack,
   type DomainMatchers,
 } from "./serp-snapshot-insights";
-import { isNewResult } from "./serp-snapshot-insights";
+import { comparisonCutoff, isNewResult } from "./serp-snapshot-insights";
 import { germanT } from "../test/locale-t";
 import type {
   SerpFeatureItem,
@@ -372,5 +372,54 @@ describe("isNewResult", () => {
   it("is not new below the depth the previous list was checked to", () => {
     expect(isNewResult("https://b.de/", 31, previous, 30)).toBe(false);
     expect(isNewResult("https://b.de/", 30, previous, 30)).toBe(true);
+  });
+});
+
+// RANKH-137: the line above the list names how far it compared.
+describe("comparisonCutoff", () => {
+  const ranks = (...values: number[]) => values.map((rank) => ({ rank }));
+
+  it("names the compared depth when the list goes past it", () => {
+    expect(
+      comparisonCutoff({
+        previousMeasuredAt: "2026-12-23",
+        comparedDepth: 30,
+        items: ranks(1, 30, 31, 48),
+      }),
+    ).toBe(30);
+  });
+
+  it("says nothing when every result shown was compared", () => {
+    expect(
+      comparisonCutoff({
+        previousMeasuredAt: "2026-12-23",
+        comparedDepth: 100,
+        items: ranks(1, 2, 60),
+      }),
+    ).toBeNull();
+    expect(
+      comparisonCutoff({
+        previousMeasuredAt: "2026-12-23",
+        comparedDepth: 30,
+        items: ranks(1, 30),
+      }),
+    ).toBeNull();
+  });
+
+  it("says nothing without a comparison or a recorded depth", () => {
+    expect(
+      comparisonCutoff({
+        previousMeasuredAt: null,
+        comparedDepth: 30,
+        items: ranks(40),
+      }),
+    ).toBeNull();
+    expect(
+      comparisonCutoff({
+        previousMeasuredAt: "2026-12-23",
+        comparedDepth: null,
+        items: ranks(40),
+      }),
+    ).toBeNull();
   });
 });

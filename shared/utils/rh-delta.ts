@@ -17,7 +17,7 @@ export type DeltaTranslate = (
 export const DELTA_TONE_CLASS: Record<DeltaTone, string> = {
   better: "text-green",
   worse: "text-red",
-  neutral: "text-fg-3",
+  neutral: "text-fg-2",
 };
 
 const MINUS = "−";

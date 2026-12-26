@@ -71,7 +71,7 @@ const linkTooltip = (action: string) =>
       />
     </div>
   </div>
-  <span v-else class="text-[11px] italic text-muted-foreground/70">{{
+  <span v-else class="text-[11px] italic text-muted-foreground">{{
     t("serp.keywordsPage.rankingPage.none")
   }}</span>
 </template>

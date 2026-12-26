@@ -64,7 +64,7 @@ const deltaText = computed(() => {
   >
     <div class="min-w-0">
       <p class="truncate text-[14.5px] text-fg" :title="title">{{ title }}</p>
-      <p class="mt-0.5 truncate font-mono text-xs text-fg-3" :title="item.url">
+      <p class="mt-0.5 truncate font-mono text-xs text-fg-2" :title="item.url">
         {{ displayUrl(item.url) }}
       </p>
       <div class="flex flex-wrap items-start gap-x-4">
@@ -79,7 +79,7 @@ const deltaText = computed(() => {
                 {{ t("serp.detail.snapshot.featuredSnippetTag") }}
               </RhChip>
             </p>
-            <p v-if="item.breadcrumb" class="break-words text-fg-3">
+            <p v-if="item.breadcrumb" class="break-words text-fg-2">
               {{ item.breadcrumb }}
             </p>
             <p v-if="snippetSegments.length > 0" class="text-fg-2">
@@ -118,7 +118,7 @@ const deltaText = computed(() => {
           </button>
           <span
             v-else-if="canTrack && isAggregatorDomain"
-            class="mt-1 text-[12.5px] text-fg-3"
+            class="mt-1 text-[12.5px] text-fg-2"
             >{{ t("serp.detail.snapshot.aggregatorDomain") }}</span
           >
         </AppCapabilityGate>
@@ -141,13 +141,12 @@ const deltaText = computed(() => {
           competitorLabel ?? t("serp.detail.snapshot.competitorTag")
         }}</span>
       </RhChip>
-      <RhChip v-if="isNew">{{ t("serp.detail.snapshot.newBadge") }}</RhChip>
     </div>
 
     <span
       class="col-start-2 row-start-1 text-right text-[13.5px] sm:col-start-3"
     >
-      <span v-if="isNew" class="text-fg-3">{{
+      <span v-if="isNew" class="text-fg-2">{{
         t("detail.keyword.serp.new")
       }}</span>
       <span

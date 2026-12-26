@@ -86,6 +86,10 @@ const positionNote = computed(() => {
   if (position !== null || !lastMeasuredOn) return undefined;
   return positionUnknown ? unknownRankHint(t, checkedDepth) : notRanked.value;
 });
+/* A change against an unknown or missing current place is no "±0". */
+const change = computed(() =>
+  props.data.position === null ? null : props.data.change,
+);
 const bestOn = computed(() => {
   const best = props.data.bestPosition;
   /* Without one, `find` would name the first day without a position. */
@@ -133,8 +137,8 @@ const series = computed(() => [
         />
         <RhKpi
           :label="t('sharePage.change')"
-          :value="formatPointNumber(data.change, locale)"
-          :value-class="DELTA_TONE_CLASS[deltaTone(data.change)]"
+          :value="formatPointNumber(change, locale)"
+          :value-class="DELTA_TONE_CLASS[deltaTone(change)]"
         />
         <RhKpi
           :label="t('sharePage.bestPosition')"
