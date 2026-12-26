@@ -806,6 +806,13 @@
       "when": 1789000119000,
       "tag": "0119_project_weekly_report_enabled",
       "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1789000120000,
+      "tag": "0120_serp_same_day_activation_marks",
+      "breakpoints": true
     }
   ]
 }

@@ -3,6 +3,7 @@
 import { localeTag } from "~~/shared/utils/locale-tag";
 import type { RhAxisKind, RhSeriesColor } from "./rh-chart";
 import type { RhFact } from "./rh-types";
+import type { SerpGapDay } from "~~/shared/types/serp-rankings";
 import type { OutlookMonth } from "./volume-outlook";
 
 export type DetailChartPoint = { date: string; value: number | null };
@@ -12,6 +13,10 @@ export type DetailChartSeries = {
   name: string;
   color: RhSeriesColor;
   points: DetailChartPoint[];
+  /** The own domain, whose reasons a gap names first. */
+  own?: boolean;
+  /** Why a point is null, said on the chart with `bridgeGaps`. */
+  gaps?: SerpGapDay[];
 };
 
 export type DetailChartMetric = {
@@ -35,6 +40,8 @@ export type DetailChartMetric = {
   unknownText?: string;
   /** What a bar counts, for the hover text. */
   unit?: string;
+  /** Lines: link measured points across gaps and say why (RANKH-160). */
+  bridgeGaps?: boolean;
   series: DetailChartSeries[];
 };
 

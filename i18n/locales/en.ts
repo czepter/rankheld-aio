@@ -6258,6 +6258,17 @@ export default {
     idleHint: "Not being measured.",
   },
   serp: {
+    gaps: {
+      keywords: "{count} keyword unknown | {count} keywords unknown",
+      shortList: "list checked only to position {depth}",
+      shortListNoDepth: "list incomplete",
+      missed: "measurement missed",
+      failed: "measurement failed",
+      empty: "empty response",
+      carried: "measured {date}",
+      ownDomain: "Own domain",
+      noValue: "{date}: no value",
+    },
     features: {
       compareSites: "Similar sites",
     },

@@ -435,6 +435,37 @@ export type SerpTrendPoint = {
   measuredDepth: number | null;
 };
 
+/**
+ * Why the figures of a day are unknown (RANKH-160): the kind of outcome that
+ * left a keyword's position open, never a text. A day the figures exist for
+ * has none; a day without figures has at least one.
+ *
+ * - `shortList`: the list ended before the measurement depth without the
+ *   domain; `checkedDepth` says how far it went (null when not recorded).
+ * - `missed`: the measurement never ran (no provider task).
+ * - `failed`: it ran and failed.
+ * - `empty`: it returned no result list.
+ */
+export type SerpGapReasonKind = "shortList" | "missed" | "failed" | "empty";
+
+export type SerpGapReason = {
+  kind: SerpGapReasonKind;
+  /** Keywords this outcome left unknown on the day. */
+  count: number;
+  /** `shortList` only: the deepest position the list covers. */
+  checkedDepth: number | null;
+  /** The day the deciding measurement ran, when carried onto a later day. */
+  measuredOn: string | null;
+  /**
+   * Whose position is unknown: the own domain's, or, in a competitor's
+   * series, the competitor's own.
+   */
+  of: "own" | "competitor";
+};
+
+/** The reasons of one day without figures. */
+export type SerpGapDay = { date: string; reasons: SerpGapReason[] };
+
 export type SerpWindowSummary = {
   trackedCount: number;
   rankedCount: number;

@@ -4,6 +4,7 @@ import { formatTrendChange } from "~/utils/prototype-format";
 import {
   axisTicks,
   formatAxisDay,
+  lineBridges,
   lineSegments,
   listDays,
   markIndex,
@@ -11,6 +12,8 @@ import {
   tickIndexes,
   xTickCount,
 } from "~/utils/rh-chart";
+import type { SerpGapDay } from "~~/shared/types/serp-rankings";
+
 type SeriesPoint = {
   date: string;
   visibility: number | null;
@@ -18,7 +21,17 @@ type SeriesPoint = {
   coverage: number | null;
 };
 
-type Series = { domain: string; own: boolean; points: SeriesPoint[] };
+type Series = {
+  domain: string;
+  own: boolean;
+  points: SeriesPoint[];
+  /** Why a point has no figures (RANKH-160). */
+  gaps?: SerpGapDay[];
+};
+
+/* The link across a gap: thinner than every line and in a pattern none of
+   them has (see COMPETITOR_DASHES), with a dot at each measured end. */
+const BRIDGE = { width: 1, dash: "2 3", dot: 2 } as const;
 
 const props = defineProps<{
   series: Series[];
@@ -147,6 +160,11 @@ const lines = computed(() => {
     if (!entry.own) competitorIndex += 1;
     const rank = Math.min(competitorIndex, COMPETITOR_STROKES.length - 1);
     const drawable = entry.points.filter((point) => valueOf(point) !== null);
+    const placed = entry.points.map((point) => ({
+      date: point.date,
+      value: valueOf(point),
+      x: xFor(point.date),
+    }));
     const first = drawable[0];
     const last = drawable.at(-1);
     const latest = last ? valueOf(last) : null;
@@ -161,15 +179,21 @@ const lines = computed(() => {
       own: entry.own,
       stroke: entry.own ? "var(--blue)" : (COMPETITOR_STROKES[rank] as string),
       dash: entry.own ? "" : (COMPETITOR_DASHES[rank] as string),
-      // A day without a known position ends the run instead of being bridged.
-      runs: lineSegments(
-        entry.points.map((point) => ({
-          date: point.date,
-          value: valueOf(point),
-        })),
-      ).map((run) =>
-        run.map((point) => ({ x: xFor(point.date), y: yFor(point.value) })),
+      // A day without a known position ends the run; the bridge below links
+      // the runs, it draws no value for the days between them.
+      runs: lineSegments(placed).map((run) =>
+        run.map((point) => ({ x: point.x, y: yFor(point.value) })),
       ),
+      bridges: lineBridges(placed, (point) =>
+        Boolean(entry.gaps?.some((day) => day.date === point.date)),
+      ).map(({ from, to }) => ({
+        x1: from.x,
+        y1: yFor(from.value),
+        x2: to.x,
+        y2: yFor(to.value),
+      })),
+      placed,
+      gaps: entry.gaps,
       lastX: last ? xFor(last.date) : null,
       lastY: last ? yFor(valueOf(last) as number) : null,
       latest,
@@ -246,7 +270,7 @@ const formatDelta = formatTrendChange;
       }}
     </p>
     <div v-else class="flex flex-col gap-4 lg:flex-row lg:gap-5">
-      <div ref="frame" class="w-full min-w-0 flex-1">
+      <div ref="frame" class="relative w-full min-w-0 flex-1">
         <svg
           width="100%"
           :height="HEIGHT"
@@ -289,6 +313,33 @@ const formatDelta = formatTrendChange;
             :key="line.domain"
             :data-own="line.own ? 'true' : 'false'"
           >
+            <g
+              v-for="(bridge, index) in line.bridges"
+              :key="`bridge-${index}`"
+              data-bridge
+            >
+              <line
+                :x1="bridge.x1"
+                :y1="bridge.y1"
+                :x2="bridge.x2"
+                :y2="bridge.y2"
+                :stroke="line.stroke"
+                :stroke-width="BRIDGE.width"
+                :stroke-dasharray="BRIDGE.dash"
+              />
+              <circle
+                :cx="bridge.x1"
+                :cy="bridge.y1"
+                :r="BRIDGE.dot"
+                :fill="line.stroke"
+              />
+              <circle
+                :cx="bridge.x2"
+                :cy="bridge.y2"
+                :r="BRIDGE.dot"
+                :fill="line.stroke"
+              />
+            </g>
             <template v-for="(run, index) in line.runs" :key="index">
               <polyline
                 v-if="run.length > 1"
@@ -319,6 +370,21 @@ const formatDelta = formatTrendChange;
             :fill="point.stroke"
           />
         </svg>
+        <RhGapStrips
+          :lines="
+            lines.map((line) => ({
+              name: line.domain,
+              own: line.own,
+              points: line.placed,
+              gaps: line.gaps,
+            }))
+          "
+          :start="plotLeft"
+          :end="plotLeft + plotWidth"
+          :top="plotBox.top"
+          :height="plotBox.height"
+          :width="width"
+        />
       </div>
 
       <ul
