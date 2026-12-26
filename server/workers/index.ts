@@ -1,5 +1,5 @@
 import { pathToFileURL } from "node:url";
-import type { CronSchedule } from "croner";
+import type { Cron } from "croner";
 import type { Worker as BullWorker } from "bullmq";
 import { assertServerEnv } from "#server/infra/env";
 import { componentLogger } from "#server/infra/logger";
@@ -78,7 +78,7 @@ import {
   scheduleAiVisibilitySweep,
 } from "./lib/cron-scheduler";
 
-let cronJobs: CronSchedule[] = [];
+let cronJobs: Cron[] = [];
 let queueWorkers: BullWorker[] = [];
 
 const log = componentLogger("workers");

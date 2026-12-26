@@ -690,13 +690,16 @@ function createMetricsWrapper(
   };
 }
 
-export function createWorker(
+export function createWorker<TJob = JobWithId>(
   queueName: string,
-  processor: (job: JobWithId) => Promise<unknown>,
+  processor: (job: TJob) => Promise<unknown>,
   concurrency: number = 1,
   options: { maxStalledCount?: number } = {},
 ) {
-  const wrappedProcessor = createMetricsWrapper(queueName, processor);
+  const wrappedProcessor = createMetricsWrapper(
+    queueName,
+    processor as (job: JobWithId) => Promise<unknown>,
+  );
 
   return new Worker(queueName, wrappedProcessor, {
     connection: getBullConnection(),
