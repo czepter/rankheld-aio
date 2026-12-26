@@ -3,6 +3,10 @@ import { createError, getQuery, sendRedirect } from "h3";
 import { startGscOauth } from "#server/services/gsc/oauth-start";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
+import {
+  createOAuthNonce,
+  setOAuthNonceCookie,
+} from "#server/utils/oauth-nonce";
 import { parseOAuthLocale } from "~~/shared/utils/oauth-locale";
 
 export default defineEventHandler(async (event) => {
@@ -20,13 +24,16 @@ export default defineEventHandler(async (event) => {
   const safeReturnTo =
     returnTo === "settings-syncs" ? "settings-syncs" : undefined;
 
+  const nonce = createOAuthNonce();
   try {
     const url = await startGscOauth(session.user.id, projectCuid, {
       onboarding: isOnboarding,
       returnTo: safeReturnTo,
       selectAccount: selectAccount === "1",
       locale: parseOAuthLocale(locale),
+      nonce,
     });
+    setOAuthNonceCookie(event, "gsc", nonce);
     return sendRedirect(event, url);
   } catch (error) {
     handleServiceError(error);

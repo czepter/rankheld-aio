@@ -24,6 +24,12 @@ export type OAuthStateOptions = {
   purpose?: OAuthStatePurpose;
   /** The language the user started in; absent means German (RANKH-126). */
   locale?: OAuthLocale;
+  /**
+   * A random value the start also puts into an httpOnly cookie. The callback
+   * only accepts the state together with that cookie, so a state works in the
+   * browser that started the sign-in and nowhere else.
+   */
+  nonce?: string;
 };
 
 export type VerifiedOAuthState = {
@@ -33,7 +39,12 @@ export type VerifiedOAuthState = {
   purpose: OAuthStatePurpose;
   /** Undefined for a state issued before RANKH-126 or with no language. */
   locale?: OAuthLocale;
+  /** Undefined for a state issued without a cookie to match. */
+  nonce?: string;
 };
+
+/** How long a state, and its cookie, stays valid. */
+export const OAUTH_STATE_MAX_AGE_MS = 600_000;
 
 let googleAuthPromise:
   Promise<typeof import("google-auth-library")> | undefined;
@@ -63,6 +74,7 @@ export function createSignedOAuthState(
     returnTo: options.returnTo,
     purpose: options.purpose,
     locale: parseOAuthLocale(options.locale),
+    nonce: options.nonce,
   };
   const payloadJson = JSON.stringify(payload);
   const payloadB64 = Buffer.from(payloadJson).toString("base64");
@@ -76,7 +88,8 @@ export function createSignedOAuthState(
   return `${payloadB64}.${signature}`;
 }
 
-export function verifySignedOAuthState(state: string): VerifiedOAuthState {
+/** The payload of a state whose signature holds, whatever its age. */
+function decodeSignedOAuthState(state: string): Record<string, unknown> {
   const secret = process.env.OAUTH_STATE_SECRET || "";
   if (!secret) throw new Error("OAUTH_STATE_SECRET not configured");
 
@@ -101,18 +114,14 @@ export function verifySignedOAuthState(state: string): VerifiedOAuthState {
     throw new Error("State signature invalid");
   }
 
-  // Parse and validate payload
-  const payload = JSON.parse(
+  return JSON.parse(
     Buffer.from(payloadB64 as string, "base64").toString("utf-8"),
-  );
+  ) as Record<string, unknown>;
+}
 
-  // Verify iat is recent (within 10 minutes)
-  if (Date.now() - payload.iat > 600000) {
-    throw new Error("State token expired");
-  }
-
+function toVerified(payload: Record<string, unknown>): VerifiedOAuthState {
   return {
-    projectCuid: payload.projectCuid,
+    projectCuid: payload.projectCuid as string,
     onboarding: payload.onboarding === true,
     returnTo:
       payload.returnTo === "settings-syncs" ||
@@ -125,7 +134,38 @@ export function verifySignedOAuthState(state: string): VerifiedOAuthState {
         ? payload.purpose
         : "gsc",
     locale: parseOAuthLocale(payload.locale),
+    nonce: typeof payload.nonce === "string" ? payload.nonce : undefined,
   };
+}
+
+export function verifySignedOAuthState(state: string): VerifiedOAuthState {
+  const payload = decodeSignedOAuthState(state);
+  // Verify iat is recent (within 10 minutes)
+  if (Date.now() - Number(payload.iat) > OAUTH_STATE_MAX_AGE_MS) {
+    throw new Error("State token expired");
+  }
+  return toVerified(payload);
+}
+
+/**
+ * Where a sign-in that cannot be completed sends the user back to: the
+ * project and flags of a state whose signature holds, also once it expired.
+ * Null for a missing or forged state, or one for another connection. Never a
+ * reason to connect anything.
+ */
+export function readOAuthStateTarget(
+  state: unknown,
+  purpose: OAuthStatePurpose,
+): VerifiedOAuthState | null {
+  if (typeof state !== "string" || !state) return null;
+  try {
+    const verified = toVerified(decodeSignedOAuthState(state));
+    return verified.purpose === purpose && verified.projectCuid
+      ? verified
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

@@ -22,9 +22,9 @@ import {
   makeUser,
 } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
-import { createBingOAuthState } from "#server/utils/bing-oauth";
-import { createOAuthState } from "#server/utils/gsc-oauth";
-import { createGaOAuthState } from "#server/utils/ga-oauth";
+import { createBingOAuthState as createUnboundBingState } from "#server/utils/bing-oauth";
+import { createOAuthState as createUnboundGscState } from "#server/utils/gsc-oauth";
+import { createGaOAuthState as createUnboundGaState } from "#server/utils/ga-oauth";
 import { encryptToken } from "#server/utils/google-oauth";
 
 // Hoisted above the imports by Vitest, so env.ts sees these values.
@@ -49,6 +49,20 @@ async function mockSessionWithEmail(userId: string, email: string) {
   auth.api.getSession.mockResolvedValue({ user: { id: userId, email } });
 }
 
+/** The sign-in cookie of the browser that started every flow here. */
+const NONCE = "test-nonce";
+const BROWSER_COOKIE = ["gsc", "analytics", "bing"]
+  .map((purpose) => `rh_oauth_${purpose}=${NONCE}`)
+  .join("; ");
+const createBingOAuthState = (
+  projectCuid: string,
+  options: Parameters<typeof createUnboundBingState>[1] = {},
+) => createUnboundBingState(projectCuid, { ...options, nonce: NONCE });
+const createOAuthState = (projectCuid: string, options = {}) =>
+  createUnboundGscState(projectCuid, { ...options, nonce: NONCE });
+const createGaOAuthState = (projectCuid: string, options = {}) =>
+  createUnboundGaState(projectCuid, { ...options, nonce: NONCE });
+
 function callRedirectEndpoint(
   handler: EventHandler,
   options: { query?: Record<string, string> } = {},
@@ -59,13 +73,13 @@ function callRedirectEndpoint(
   const event = {
     method: "GET",
     path,
-    headers: new Headers(),
+    headers: new Headers({ cookie: BROWSER_COOKIE }),
     context: { params: {} },
     node: {
       req: {
         method: "GET",
         url: path,
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", cookie: BROWSER_COOKIE },
       },
       res: {
         statusCode: 200,
@@ -245,9 +259,10 @@ describeIntegration("Bing OAuth endpoints", () => {
         createOAuthState(project.cuid, {}),
         createGaOAuthState(project.cuid, {}),
       ]) {
-        await expect(
-          callRedirectEndpoint(callback, { query: { code: "abc", state } }),
-        ).rejects.toMatchObject({ statusCode: 400 });
+        const result = await callRedirectEndpoint(callback, {
+          query: { code: "abc", state },
+        });
+        expect(result.location).toContain("/dashboard?bing=sign-in-expired");
       }
       expect(await db.select().from(bingConnections)).toHaveLength(0);
     });
@@ -271,7 +286,11 @@ describeIntegration("Bing OAuth endpoints", () => {
       const user = await makeUser({ id: "bing-cb-user-5" });
       const project = await makeProject({ userId: user.id });
       await mockSessionWithEmail(user.id, "cb5@example.com");
-      tokenAnswer({ access_token: "at", token_type: "bearer", expires_in: 3599 });
+      tokenAnswer({
+        access_token: "at",
+        token_type: "bearer",
+        expires_in: 3599,
+      });
 
       const result = await callRedirectEndpoint(callback, {
         query: { code: "abc", state: createBingOAuthState(project.cuid) },

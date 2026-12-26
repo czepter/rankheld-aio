@@ -283,7 +283,7 @@ describe("processPageStatusCheck", () => {
     expect(mocks.recordPageStatusEvent).toHaveBeenCalledWith(
       expect.objectContaining({
         statusCode: null,
-        errorMessage: "Browserless connection failed",
+        errorMessage: "FETCH_FAILED",
       }),
     );
     expect(mocks.publishProjectEvent).toHaveBeenCalledWith(

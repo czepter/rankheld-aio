@@ -303,7 +303,7 @@ describeIntegration("project members", () => {
     });
   });
 
-  it("changes nothing while teams are off: 404 everywhere", async () => {
+  it("only takes access away while teams are off: 404 for everything else", async () => {
     await withCleanDb(async () => {
       const w = await world();
       await updateInstanceSettings(w.owner.id, { "teams.enabled": false });
@@ -311,14 +311,17 @@ describeIntegration("project members", () => {
       const calls = [
         listMembers(w.owner.id, "mem-project"),
         changeMemberRole(w.owner.id, "mem-project", w.viewerRow.cuid, "editor"),
-        removeMember(w.owner.id, "mem-project", w.viewerRow.cuid, noop),
-        leaveProject(w.editor.id, "mem-project", noop),
       ];
       for (const call of calls) {
         expect((await rejection(call))?.statusCode).toBe(404);
       }
-      const rows = await membersOf(w.project.id);
-      expect(rows.map((m) => m.role).sort()).toEqual(["editor", "viewer"]);
+      expect((await membersOf(w.project.id)).map((m) => m.role).sort()).toEqual(
+        ["editor", "viewer"],
+      );
+
+      await removeMember(w.owner.id, "mem-project", w.viewerRow.cuid, noop);
+      await leaveProject(w.editor.id, "mem-project", noop);
+      expect(await membersOf(w.project.id)).toEqual([]);
     });
   });
 });

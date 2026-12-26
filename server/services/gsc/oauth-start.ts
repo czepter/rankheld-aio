@@ -21,6 +21,8 @@ export async function startGscOauth(
     selectAccount?: boolean;
     /** The language the callback returns in. */
     locale?: OAuthLocale;
+    /** The value of the browser's sign-in cookie, carried in the state. */
+    nonce?: string;
   },
 ): Promise<string> {
   const project = await requireProjectAccess(
@@ -37,6 +39,7 @@ export async function startGscOauth(
     onboarding: options.onboarding,
     returnTo: options.returnTo,
     locale: options.locale,
+    nonce: options.nonce,
   });
 
   return client.generateAuthUrl({

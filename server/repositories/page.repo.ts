@@ -829,10 +829,11 @@ export async function listStatusTransitions(
           status_code, error_message, redirect_chain,
           lag(status_code) over w as prev_status_code,
           lag(error_message) over w as prev_error_message,
-          -- A check that may have ended in a loop: its message says so, the
+          -- A check that may have ended in a loop: its message says so
+          -- ("REDIRECT_LOOP <url>", in old rows "Redirect loop at <url>"), the
           -- chain repeats a URL (compared loosely here, exactly in code), or
           -- it stopped at the hop limit. Only these carry their chain.
-          (coalesce(error_message ilike '%redirect loop%', false)
+          (coalesce(error_message ~* 'redirect[ _]loop', false)
             or (jsonb_typeof(redirect_chain) = 'array'
               and jsonb_array_length(redirect_chain) > 1
               and (select count(*) <> count(distinct n) from (

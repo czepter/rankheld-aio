@@ -601,6 +601,24 @@ describe("redirect chains and loops", () => {
     expect(event!.data.cycle).toEqual([A, A]);
   });
 
+  it("reads the stored code the same way as the old message", () => {
+    const [event] = deriveRedirectLoops(
+      [
+        loopRow(`REDIRECT_LOOP ${A}`, null, {
+          redirectChain: [hop(A), hop(B)],
+        }),
+      ],
+      pagesOf(page(1)),
+    );
+    expect(event!.data.cycle).toEqual([A, B, A]);
+    expect(
+      deriveRedirectLoops(
+        [loopRow(null, `REDIRECT_LOOP ${A}`, { redirectChain: [hop(A)] })],
+        pagesOf(page(1)),
+      )[0]?.kind,
+    ).toBe("redirect-loop-resolved");
+  });
+
   it("finds a loop in the stored chain without an error message", () => {
     const [event] = deriveRedirectLoops(
       [

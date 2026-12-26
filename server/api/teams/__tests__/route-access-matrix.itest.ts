@@ -268,7 +268,27 @@ describeIntegration("team routes with teams.enabled off", () => {
     projects: await db.select().from(projects),
   });
 
-  for (const { key, load } of routes) {
+  /* Taking access away stays possible, see `teams/gate.ts`. */
+  const revoking = new Set([
+    "DELETE /api/teams/:teamCuid/members/:memberCuid",
+    "POST /api/teams/:teamCuid/leave",
+  ]);
+
+  it("still lets the owner remove a member and a member leave", async () => {
+    const leave = routes.find(
+      (route) => route.key === "POST /api/teams/:teamCuid/leave",
+    )!;
+    const result = await call(world, "owner", leave.key, await leave.load());
+    // The service answered: the owner may not leave, rather than "no such route".
+    expect(result.statusCode).toBe(409);
+    expect(
+      [...revoking].every((key) => routes.some((r) => r.key === key)),
+    ).toBe(true);
+  });
+
+  for (const { key, load } of routes.filter(
+    (route) => !revoking.has(route.key),
+  )) {
     it(`${key} is dark for everybody and changes nothing`, async () => {
       const handler = await load();
       const before = await snapshot();

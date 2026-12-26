@@ -672,6 +672,7 @@ export const spendGuard: SpendGuard & {
     ctx: SpendContext,
     estimate: Pick<CostEstimate, "maxUsd">,
     klass: SpendClass,
+    options?: { notify?: boolean },
   ): Promise<void>;
   reserveRankChecks: typeof reserveRankChecks;
   settleRankChecks: typeof settleRankChecks;
@@ -718,11 +719,16 @@ export const spendGuard: SpendGuard & {
     }
   },
 
-  /** The up-front check: the limits, without holding anything. Throws `spend_limit_reached`. */
-  async check(ctx, estimate, klass) {
+  /**
+   * The up-front check: the limits, without holding anything. Throws
+   * `spend_limit_reached`. `notify: false` for a preview: no mail, no key.
+   */
+  async check(ctx, estimate, klass, options = {}) {
     const outcome = await evaluate(ctx, estimate.maxUsd, klass, new Date());
     if (outcome.error) {
-      await mailRefusal(outcome.error, ctx.projectId);
+      if (options.notify !== false) {
+        await mailRefusal(outcome.error, ctx.projectId);
+      }
       throw await refusalFor(outcome.error);
     }
   },

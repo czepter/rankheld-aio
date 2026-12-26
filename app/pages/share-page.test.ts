@@ -82,18 +82,15 @@ const keywordData: ShareKeywordData = {
       position: 1,
       title: "Fremde Seite",
       url: "https://mitbewerber-a.de/hochzeit",
-      domain: "mitbewerber-a.de",
       isOwn: false,
     },
     {
       position: 4,
       title: "Unsere Seite",
       url: "https://beispiel-studio.de/hochzeit/",
-      domain: "beispiel-studio.de",
       isOwn: true,
     },
   ],
-  competitors: [{ domain: "mitbewerber-a.de", position: 1 }],
 };
 
 const groupData: ShareGroupData = {
@@ -153,7 +150,7 @@ const overviewData: ShareOverviewData = {
   ],
   changes: { visibility: 8.2, averagePosition: -2.6, top3: 3, top10: 7 },
   distribution: { current: bucket, previous: { ...bucket, top1: 0 } },
-  counts: { keywordCount: 64, rankingCount: 60, top3: 9, top10: 30 },
+  counts: { keywordCount: 64, top3: 9, top10: 30 },
   winners: [
     {
       keyword: "fotograf jena",
@@ -455,7 +452,6 @@ describe("/s/[token]", () => {
         history: [],
         features: [],
         results: [],
-        competitors: [],
       },
     });
 
@@ -829,7 +825,6 @@ describe("/s/[token]", () => {
         distribution: { current: null, previous: null },
         counts: {
           keywordCount: 0,
-          rankingCount: null,
           top3: null,
           top10: null,
         },

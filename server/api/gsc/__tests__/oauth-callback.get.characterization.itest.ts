@@ -17,7 +17,7 @@ import { gscConnections } from "#server/db/schema.postgres";
 import { installNitroGlobals, mockSession } from "#server/test/endpoint";
 import { makeProject, makeUser } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
-import { createOAuthState } from "#server/utils/gsc-oauth";
+import { createOAuthState as createUnboundState } from "#server/utils/gsc-oauth";
 import { eq } from "drizzle-orm";
 
 installNitroGlobals();
@@ -61,6 +61,17 @@ async function stubGoogleClient(tokens: {
 }
 
 /** See oauth-start.get.characterization.itest.ts for why this is local. */
+
+/** The sign-in cookie of the browser that started every flow here. */
+const NONCE = "test-nonce";
+const BROWSER_COOKIE = ["gsc", "analytics", "bing"]
+  .map((purpose) => `rh_oauth_${purpose}=${NONCE}`)
+  .join("; ");
+const createOAuthState = (
+  projectCuid: string,
+  options: Parameters<typeof createUnboundState>[1] = {},
+) => createUnboundState(projectCuid, { ...options, nonce: NONCE });
+
 function callRedirectEndpoint(
   handler: EventHandler,
   options: { query?: Record<string, string> } = {},
@@ -72,13 +83,13 @@ function callRedirectEndpoint(
   const event = {
     method: "GET",
     path,
-    headers: new Headers(),
+    headers: new Headers({ cookie: BROWSER_COOKIE }),
     context: { params: {} },
     node: {
       req: {
         method: "GET",
         url: path,
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", cookie: BROWSER_COOKIE },
       },
       res: {
         statusCode: 200,

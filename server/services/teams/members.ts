@@ -195,14 +195,17 @@ async function endMembership(
   return result;
 }
 
-/** Removes a member. Owner only (`members.manage`); the owner cannot be removed. */
+/**
+ * Removes a member. Owner only (`members.manage`); the owner cannot be removed.
+ * Works while teams are off too.
+ */
 export async function removeMember(
   userId: string,
   projectCuid: string,
   memberCuid: string,
   deps: MemberDeps = {},
 ): Promise<{ removed: true }> {
-  await assertTeamsEnabled();
+  // Not behind the switch: access granted while it was on must stay revocable.
   const project = await requireProjectAccess(
     userId,
     projectCuid,
@@ -215,14 +218,14 @@ export async function removeMember(
 
 /**
  * A member leaves the project. Editor and viewer may; the owner may not
- * (409), the project would be left without one.
+ * (409), the project would be left without one. Works while teams are off too.
  */
 export async function leaveProject(
   userId: string,
   projectCuid: string,
   deps: MemberDeps = {},
 ): Promise<{ left: true }> {
-  await assertTeamsEnabled();
+  // Not behind the switch, like `removeMember`.
   const project = await requireProjectAccess(
     userId,
     projectCuid,
