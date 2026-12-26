@@ -170,10 +170,19 @@ export async function buildOverviewView(
       : [];
   });
 
+  const measurementDepth = await serpDepthOfProject(projectId);
+  /* A list that ended at 30 makes its missing keywords "not in the top 30". */
+  const checkedDepth = Math.min(
+    measurementDepth,
+    ...[current, previous].flatMap((day) =>
+      day.measuredOn && day.measuredDepth != null ? [day.measuredDepth] : [],
+    ),
+  );
+
   return {
     updatedAt,
     data: {
-      measurementDepth: await serpDepthOfProject(projectId),
+      measurementDepth,
       asOf: basis?.date ?? null,
       trend: trend.map((point) => ({
         date: point.date,
@@ -193,6 +202,7 @@ export async function buildOverviewView(
         /* No measurement is not "every keyword outside the top 100". */
         current: current.measuredOn ? now : null,
         previous: previous.measuredOn ? buckets(previous.rankBuckets) : null,
+        checkedDepth,
       },
       counts: {
         keywordCount: basis?.trackedCount ?? tracking,

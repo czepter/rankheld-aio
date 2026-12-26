@@ -60,6 +60,7 @@ type BoardResponse = {
     domains: string[];
     cells: (number | null)[][];
     unknown: boolean[][];
+    checkedDepth?: (number | null)[];
   };
   ownOnDay: { volume: number | null; position: number | null }[];
 };

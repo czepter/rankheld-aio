@@ -155,9 +155,10 @@ export type TrackedKeywordDto = {
   /** rank on the previous measured day, null when unranked then (or pending). Carried explicitly because `position + change` cannot reconstruct it once either day is unranked — which is exactly the lost/recovered case. */
   previousPosition: number | null;
   /**
-   * The current list ended before the measurement depth and the own page is
-   * not in it: the position is unknown, not lost (RANKH-115). `position` is
-   * null then, and `change` compares nothing.
+   * The current list does not count as measured (`listCoverage`: it ended
+   * before the measurement depth and before Platz 30, or has a hole) and the
+   * own page is not in it: the position is unknown, not lost (RANKH-115,
+   * RANKH-169). `position` is null then, and `change` compares nothing.
    */
   positionUnknown: boolean;
   /** Depth the current list was checked to; null when pending or not recorded. */
@@ -352,14 +353,15 @@ export type RankHistoryPoint = {
   /** null on days with no measurement (should not happen once tracking starts). */
   exactRank: number | null;
   /**
-   * The day's list ended before the measurement depth without the own page:
-   * `exactRank` is null because the position is unknown, not because the page
-   * was not found (RANKH-115).
+   * The day's list does not count as measured (see `positionUnknown`) and
+   * lacks the own page: `exactRank` is null because the position is unknown,
+   * not because the page was not found (RANKH-115).
    */
   rankUnknown: boolean;
   /**
-   * The day's list ended before the measurement depth. A tracked competitor
-   * missing from it then has an unknown place, not "not found".
+   * The day's list does not count as measured (see `positionUnknown`). A
+   * tracked competitor missing from it then has an unknown place, not "not
+   * found".
    */
   listShort?: boolean;
   /** Depth the day's list was checked to; null when not recorded. */
@@ -445,8 +447,8 @@ export type SerpTrendPoint = {
  * left a keyword's position open, never a text. A day the figures exist for
  * has none; a day without figures has at least one.
  *
- * - `shortList`: the list ended before the measurement depth without the
- *   domain; `checkedDepth` says how far it went (null when not recorded).
+ * - `shortList`: the list ended before the measurement depth and before
+ *   Platz 30 (RANKH-169), or has a hole, without the domain; `checkedDepth` says how far it went (null when not recorded).
  * - `missed`: the measurement never ran (no provider task).
  * - `failed`: it ran and failed.
  * - `empty`: it returned no result list.
@@ -533,6 +535,12 @@ export type SerpLatestDayBreakdown = {
   rankBuckets: SerpRankBuckets;
   /** Tracked keywords whose SERP showed the feature on `measuredOn`. Absent key = zero. */
   featureCounts: Partial<Record<SerpFeatureFlag, number>>;
+  /**
+   * The day's `measuredDepth`: how far its shallowest list was checked, so
+   * "not in the top {depth}" holds for every keyword (RANKH-169). Null without
+   * a day or a recorded depth.
+   */
+  measuredDepth?: number | null;
 };
 
 export type SerpTrendResponse = {

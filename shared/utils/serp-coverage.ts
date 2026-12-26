@@ -2,7 +2,8 @@
  * How far one stored SERP list was actually checked (RANKH-115).
  *
  * A list that ends before the measurement depth says nothing about the
- * positions after its end: an own page missing from it is unknown, not lost.
+ * positions after its end: an own page missing from it is unknown, not lost,
+ * unless the list reached Platz 30 (below).
  * Every reader (keyword list, history, trend, visibility, alerts, share view)
  * goes through `listCoverage`, so they all draw the line at the same place.
  *
@@ -11,6 +12,13 @@
  * of results the list holds. A missing or zero total proves nothing. Only
  * reading decides this; the measurement stays stored as delivered.
  *
+ * A list that ends without a hole at position 30 or later counts as measured
+ * too (RANKH-169, ADR-016), even when the measurement depth is 50: Google
+ * often stops there. A domain missing from it is not found in the top
+ * `checkedDepth`, not unknown. Such a list is `complete`, not `fullDepth`:
+ * alerts and the paid recheck still only trust a list that reached the depth
+ * the project measures at, or its natural end.
+ *
  * Old rows need this too: the lists of 2026-12-16/17 ended at 30 of 50 but
  * were stored as `ok` with `depth_fetched` 50. Their stored result count gives
  * the real end, so the stored measurement is read, never rewritten.
@@ -18,6 +26,12 @@
  * Pure and framework-free.
  */
 import { SERP_PAGE_SIZE, type SerpMeasurementStatus } from "./serp-measurement";
+
+/**
+ * A gapless list that reached this depth counts as measured, though shorter
+ * than the measurement depth (RANKH-169).
+ */
+export const SHORT_LIST_MEASURED_DEPTH = 30;
 
 export type ListCoverageInput = {
   /** The day's measurement status; null when the day has no measurement row. */
@@ -29,11 +43,27 @@ export type ListCoverageInput = {
   resultCount: number | null;
   /** Total results reported for the query (`serp_rankings.se_results_count`). */
   seResultsCount: number | null;
+  /**
+   * Result pages that failed before the list's end (`serp_measurements.
+   * failed_pages`); undefined when the reader does not have them. Only the
+   * result count can tell a hole then.
+   */
+  failedPages?: readonly number[] | null;
 };
 
 export type ListCoverage = {
-  /** The list reached the measurement depth: a missing own page is not in it. */
+  /**
+   * The day counts as measured: the list reached the measurement depth, its
+   * natural end, or position 30 without a hole. A missing own page is not in
+   * the top `checkedDepth`.
+   */
   complete: boolean;
+  /**
+   * Stricter than `complete`: the list reached the measurement depth or its
+   * natural end. Alerts and the miss recheck go by this: a short list gets no
+   * recheck, so a loss read from it would be unconfirmed (RANKH-169).
+   */
+  fullDepth: boolean;
   /**
    * Deepest position the list covers, capped at the measurement depth. Null
    * for a day measured before diagnostics existed: its depth was not recorded.
@@ -64,10 +94,10 @@ export function listCoverage(
   // Before diagnostics nothing about the depth was recorded; such a day
   // always counted as complete, and still does.
   if (status === null || status === "unknown_legacy") {
-    return { complete: true, checkedDepth: null };
+    return { complete: true, fullDepth: true, checkedDepth: null };
   }
   if (status === "failed" || status === "empty") {
-    return { complete: false, checkedDepth: 0 };
+    return { complete: false, fullDepth: false, checkedDepth: 0 };
   }
 
   let delivered = input.depthFetched ?? 0;
@@ -81,23 +111,43 @@ export function listCoverage(
   // The list's own result count, not the whole pages it reached: 27 results of
   // a reported 29 leave two unseen. Not for a list with a failed page before
   // its end (gapless depth short of what it holds).
+  const holeByCount =
+    input.resultCount !== null &&
+    delivered < depthOfResultCount(input.resultCount);
   const naturalEnd =
+    !holeByCount &&
     input.resultCount !== null &&
     input.seResultsCount !== null &&
     input.seResultsCount > 0 &&
-    input.seResultsCount <= input.resultCount &&
-    delivered >= depthOfResultCount(input.resultCount);
-  return delivered >= target || naturalEnd
-    ? { complete: true, checkedDepth: target }
-    : { complete: false, checkedDepth: delivered };
+    input.seResultsCount <= input.resultCount;
+  if (delivered >= target || naturalEnd) {
+    return { complete: true, fullDepth: true, checkedDepth: target };
+  }
+  // A recorded failed page counts here too: the result count alone misses a
+  // hole when the pages around it held fewer than ten organic results.
+  const hole = holeByCount || (input.failedPages?.length ?? 0) > 0;
+  const measured =
+    !hole && delivered >= Math.min(target, SHORT_LIST_MEASURED_DEPTH);
+  return { complete: measured, fullDepth: false, checkedDepth: delivered };
 }
 
 /** The own position is known: found in the list, or the list is complete. */
 export function isPositionKnown(
   rank: number | null,
-  coverage: ListCoverage,
+  coverage: Pick<ListCoverage, "complete" | "checkedDepth">,
 ): boolean {
   return rank !== null || coverage.complete;
+}
+
+/**
+ * The strict reading for alerts and the miss recheck: a missing own page is a
+ * loss only in a list that reached the measurement depth or its natural end.
+ */
+export function isLossConfirmable(
+  rank: number | null,
+  coverage: Pick<ListCoverage, "fullDepth">,
+): boolean {
+  return rank !== null || coverage.fullDepth;
 }
 
 /**
@@ -105,7 +155,7 @@ export function isPositionKnown(
  * use for the day: `ok` only when the list is complete.
  */
 export function coverageStatus(
-  coverage: ListCoverage,
+  coverage: Pick<ListCoverage, "complete" | "checkedDepth">,
 ): Exclude<SerpMeasurementStatus, "unknown_legacy" | "empty"> {
   if (coverage.complete) return "ok";
   return (coverage.checkedDepth ?? 0) > 0 ? "partial" : "failed";

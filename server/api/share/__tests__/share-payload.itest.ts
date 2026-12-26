@@ -338,7 +338,7 @@ const KEYS = {
       "top3",
       "visibility",
     ]),
-    ...under("data.distribution", ["current", "previous"]),
+    ...under("data.distribution", ["checkedDepth", "current", "previous"]),
     ...under("data.distribution.current", BUCKETS),
     ...under("data.counts", ["keywordCount", "top10", "top3"]),
     ...under("data.winners[]", [
@@ -892,13 +892,14 @@ describeIntegration("shared view payloads", () => {
   it("leaves a gap for an incomplete newest day and dates the one before", async () => {
     await withCleanDb(async () => {
       const a = await seedProject("a");
-      /* The list of 30 results ends before the 100 measured and lacks the
-         domain: the keyword's position is unknown on that day. */
+      /* The list of 20 results ends before the 100 measured and lacks the
+         domain: the keyword's position is unknown on that day. A list that
+         reaches 30 would count as measured (RANKH-169). */
       await makeSerpRanking({
         serpKeywordId: a.up.serpKeywordId,
         date: day(0),
         items: serp(
-          ...Array.from({ length: 30 }, (_, i): [string, number] => [
+          ...Array.from({ length: 20 }, (_, i): [string, number] => [
             `other-${i}.example`,
             i + 1,
           ]),
@@ -909,9 +910,9 @@ describeIntegration("shared view payloads", () => {
         date: day(0),
         status: "partial",
         depthRequested: 100,
-        depthFetched: 30,
+        depthFetched: 20,
         pagesRequested: 10,
-        pagesOk: 3,
+        pagesOk: 2,
         startedAt: new Date(),
         finishedAt: new Date(),
       });
@@ -939,7 +940,7 @@ describeIntegration("shared view payloads", () => {
         serpKeywordId: a.up.serpKeywordId,
         date: day(0),
         items: serp(
-          ...Array.from({ length: 30 }, (_, i): [string, number] => [
+          ...Array.from({ length: 20 }, (_, i): [string, number] => [
             `other-${i}.example`,
             i + 1,
           ]),
@@ -950,9 +951,9 @@ describeIntegration("shared view payloads", () => {
         date: day(0),
         status: "partial",
         depthRequested: 100,
-        depthFetched: 30,
+        depthFetched: 20,
         pagesRequested: 10,
-        pagesOk: 3,
+        pagesOk: 2,
         startedAt: new Date(),
         finishedAt: new Date(),
       });
@@ -961,7 +962,7 @@ describeIntegration("shared view payloads", () => {
       const shortList = {
         kind: "shortList",
         count: 1,
-        checkedDepth: 30,
+        checkedDepth: 20,
         measuredOn: null,
         of: "own",
       };
@@ -1128,7 +1129,11 @@ describeIntegration("shared view payloads", () => {
           top3: null,
           top10: null,
         },
-        distribution: { current: null, previous: null },
+        distribution: {
+          checkedDepth: expect.any(Number),
+          current: null,
+          previous: null,
+        },
         counts: {
           keywordCount: 0,
           top3: null,

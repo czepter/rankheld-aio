@@ -16,6 +16,8 @@ type Matrix = {
   domains: string[];
   cells: (number | null)[][];
   unknown: boolean[][];
+  /** Per keyword: how far its latest list was checked (RANKH-169). */
+  checkedDepth?: (number | null)[];
 };
 
 type SortMode = "gap" | "volume" | "alpha";
@@ -32,13 +34,20 @@ const { t } = useI18n();
 const sortMode = ref<SortMode>("gap");
 const onlyLosing = ref(false);
 
+/* "Not in the top" at the depth the keyword's list was checked to: one that
+   ended at 30 says 30, not the measurement depth. */
+const absentDepth = (checkedDepth: number | null | undefined) =>
+  Math.min(props.measurementDepth, checkedDepth ?? props.measurementDepth);
+
 const rows = computed(() =>
   props.matrix.keywords.map((keyword, keywordIndex) => {
     const positions = props.matrix.cells[keywordIndex] ?? [];
     const ownPosition = positions[0] ?? null;
     const unknown = props.matrix.unknown[keywordIndex] ?? [];
+    const depth = absentDepth(props.matrix.checkedDepth?.[keywordIndex]);
     return {
       cuid: keyword.cuid,
+      depth,
       keyword: keyword.keyword,
       volume: keyword.volume,
       gapScore: keyword.gapScore,
@@ -60,6 +69,18 @@ const rows = computed(() =>
       })),
     };
   }),
+);
+
+/* The legend holds for every dash: the shallowest depth of a row with one. */
+const legendDepth = computed(() =>
+  Math.min(
+    props.measurementDepth,
+    ...rows.value
+      .filter((row) =>
+        row.cells.some((cell) => !cell.unknown && cell.position === null),
+      )
+      .map((row) => row.depth),
+  ),
 );
 
 const visibleRows = computed(() => {
@@ -236,7 +257,17 @@ const keywordHref = (cuid: string) =>
               <span v-if="cell.unknown" class="text-muted-foreground">
                 {{ unknownRankLabel(t) }}
               </span>
-              <template v-else>{{ cell.position ?? "—" }}</template>
+              <span
+                v-else
+                :title="
+                  cell.position === null
+                    ? $t('serp.competitors.matrix.legend.absent', {
+                        depth: row.depth,
+                      })
+                    : undefined
+                "
+                >{{ cell.position ?? "—" }}</span
+              >
             </td>
           </tr>
         </tbody>
@@ -271,7 +302,7 @@ const keywordHref = (cuid: string) =>
           >
           {{
             $t("serp.competitors.matrix.legend.absent", {
-              depth: measurementDepth,
+              depth: legendDepth,
             })
           }}
         </li>

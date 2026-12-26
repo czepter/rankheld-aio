@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
-// RANKH-115: own.de is missing from a list that ended at 30 of 50.
-const items = Array.from({ length: 30 }, (_, i) => {
+// RANKH-115: own.de is missing from a list that ended at 20 of 50, before
+// Platz 30 (RANKH-169).
+const items = Array.from({ length: 20 }, (_, i) => {
   const domain = i === 2 ? "rival.de" : `other${i}.de`;
   return { rank: i + 1, url: `https://${domain}/`, domain, title: domain };
 });
@@ -47,7 +48,7 @@ vi.mock("#server/repositories/serp-measurement.repo", () => ({
       date: "2026-07-30",
       status: "partial",
       depthRequested: 50,
-      depthFetched: 30,
+      depthFetched: 20,
     },
   ],
 }));

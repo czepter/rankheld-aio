@@ -546,6 +546,57 @@ describe("/s/[token]", () => {
     expect(page.text).not.toContain("unbekannt");
   });
 
+  // RANKH-169: a list that ended at 30 of 50 counts as measured to 30.
+  it.each([
+    ["de", "Nicht in den Top 30", "Nicht in den Top 50"],
+    ["en", "Not in the top 30", "Not in the top 50"],
+  ] as const)(
+    "names the checked depth of a list that ended at 30 (%s)",
+    async (locale, shown, hidden) => {
+      const page = await render(
+        {
+          ...keyword,
+          view: "serp_keyword",
+          data: {
+            ...keywordData,
+            position: null,
+            checkedDepth: 30,
+            measurementDepth: 50,
+            history: [
+              {
+                date: "2026-12-21",
+                position: null,
+                unknown: false,
+                checkedDepth: 30,
+              },
+            ],
+          },
+        },
+        { locale },
+      );
+
+      expect(page.text).toContain(shown);
+      expect(page.text).not.toContain(hidden);
+      expect(page.text).not.toMatch(/unbekannt|unknown/);
+    },
+  );
+
+  it("names the checked depth in the overview's last range", async () => {
+    const page = await render({
+      ...overview,
+      view: "serp_overview",
+      data: {
+        ...overviewData,
+        measurementDepth: 50,
+        distribution: { ...overviewData.distribution, checkedDepth: 30 },
+      },
+    });
+
+    expect(page.text).toContain("Platz 21–50");
+    expect(page.text).toContain("Nicht in Top 30");
+    expect(page.text).not.toContain("Nicht in Top 50");
+  });
+
   it("marks an unknown position in a group row", async () => {
     const page = await render({
       ...group,

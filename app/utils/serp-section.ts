@@ -213,12 +213,15 @@ const RANK_BUCKETS: Array<{
  * (RANKH-134): at depth 30 "21 – 30" and no "51 – 100". The reads already cut
  * positions below the depth to "not found" (RANKH-106); should a count for a
  * range past the depth arrive all the same, it is added to the last row, which
- * names the depth, rather than dropped.
+ * names the depth, rather than dropped. `checkedDepth`, the day's shallowest
+ * checked list, names the last row when shorter: a keyword missing from a list
+ * that ended at 30 is not in the top 30, not "not in the top 50" (RANKH-169).
  */
 export function rankBucketRows(
   t: Translate,
   buckets: SerpRankBuckets,
   depth: number,
+  checkedDepth: number | null = null,
 ) {
   let past = 0;
   const rows = RANK_BUCKETS.flatMap(({ key, from, to }) => {
@@ -242,7 +245,9 @@ export function rankBucketRows(
     ...rows,
     {
       key: "unranked",
-      label: t(t_("buckets.unranked"), { depth }),
+      label: t(t_("buckets.unranked"), {
+        depth: Math.min(depth, checkedDepth ?? depth),
+      }),
       count: buckets.unranked + past,
     },
   ];

@@ -112,8 +112,10 @@ export type ShareKeywordData = {
   rankingUrl: string | null;
   lastMeasuredOn: string | null;
   /**
-   * The latest list ended before the measurement depth and the own page is not
-   * in it: the position is unknown, not lost (RANKH-115). `position` is null.
+   * The latest list does not count as measured (it ended before the
+   * measurement depth and before Platz 30, or has a hole) and the own page is
+   * not in it: the position is unknown, not lost (RANKH-115, RANKH-169).
+   * `position` is null.
    */
   positionUnknown: boolean;
   /** Depth the latest list was checked to; null when not recorded. */
@@ -222,6 +224,11 @@ export type ShareOverviewData = {
      * measurement.
      */
     previous: SerpRankBuckets | null;
+    /**
+     * How far the shallowest list of the two days was checked, at most
+     * `measurementDepth`: the "not in the top" row names it (RANKH-169).
+     */
+    checkedDepth?: number;
   };
   /**
    * As of `asOf`, with the keywords measured then. Without such a day the

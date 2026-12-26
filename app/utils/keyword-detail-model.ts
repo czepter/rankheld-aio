@@ -293,8 +293,8 @@ const trendPoints = (
 
 /**
  * The days of a keyword's history on which a place is unknown because the
- * list ended before the measurement depth: for the own page when it is not in
- * that list, for a competitor (`domain`) likewise. The chart bridges them with
+ * list does not count as measured (listCoverage): for the own page when it is
+ * not in that list, for a competitor (`domain`) likewise. The chart bridges them with
  * a dashed line and names the reason (RANKH-160).
  */
 export function historyGapDays(

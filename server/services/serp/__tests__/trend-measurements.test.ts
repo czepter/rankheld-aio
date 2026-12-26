@@ -143,6 +143,38 @@ describe("buildSerpTrend", () => {
     });
   });
 
+  // RANKH-169: the rows of 2026-12-16/17 are stored `ok` at 50 but hold 30
+  // results. They count as measured, at the depth they really reached.
+  it("counts an old row that ended at 30 at depth 30, not its stored 50", () => {
+    const trend = buildSerpTrend({
+      measurementDepth: 50,
+      rows: [
+        { ...ranking(1, "2026-12-16", miss), resultCount: 30 },
+        { ...ranking(2, "2026-12-16", hit(4)), resultCount: 50 },
+      ],
+      measurements: [
+        measurement(1, "2026-12-16", "ok", 50),
+        measurement(2, "2026-12-16", "ok", 50),
+      ],
+    });
+    expect(trend[0]).toMatchObject({
+      rankingCount: 1,
+      top10: 1,
+      unknownCount: 0,
+      incompleteCount: 0,
+      measuredDepth: 30,
+    });
+  });
+
+  it("keeps the stored depth of a list that reached the measurement depth", () => {
+    const trend = buildSerpTrend({
+      measurementDepth: 50,
+      rows: [{ ...ranking(1, "2026-12-18", miss), resultCount: 50 }],
+      measurements: [measurement(1, "2026-12-18", "ok", 50)],
+    });
+    expect(trend[0]!.measuredDepth).toBe(50);
+  });
+
   it("returns days in date order", () => {
     const trend = buildSerpTrend({
       measurementDepth: 50,

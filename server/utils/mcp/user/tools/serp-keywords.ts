@@ -38,7 +38,7 @@ export const rankheldListSerpKeywordsDef: UserToolDef<
 > = {
   name: "rankheld_list_serp_keywords",
   description:
-    "List a project's tracked SERP keywords with location, language, device, fetch frequency, active state and latest position.",
+    "List a project's tracked SERP keywords with location, language, device, fetch frequency, active state and latest position. checkedDepth is how far the latest result list was checked: with position null and positionUnknown false the project is not in the top checkedDepth, which can be less than the measurement depth when Google's list ended early; with positionUnknown true the list ended too early to tell.",
   inputSchema: listSerpKeywordsInput,
   outputSchema: z.looseObject({}),
   destructive: false,
