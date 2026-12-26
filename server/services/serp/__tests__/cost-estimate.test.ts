@@ -34,6 +34,9 @@ vi.mock("../measurement-quota", () => ({
 }));
 // Retries come from the environment in production and depth from the account.
 // Pin both so the arithmetic here does not depend on a developer's .env.
+vi.mock("#server/services/spend/serp-constants", () => ({
+  SERP_MEASUREMENT_MAX_RETRIES: 2,
+}));
 vi.mock("../constants", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../constants")>();
   return {

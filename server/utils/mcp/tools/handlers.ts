@@ -12,9 +12,9 @@ import {
 import { listProjectsPageForUser } from "#server/services/projects/list";
 import {
   addOwnProfiles,
-  getOwnProfilesWithSuggestions,
   removeOwnProfiles,
 } from "#server/services/projects/own-profiles";
+import { getOwnProfilesWithSuggestions } from "#server/services/serp/own-profiles";
 import { applyKeywordTargetChange } from "#server/services/performance/keyword-target-change";
 import { getProjectRecommendations } from "#server/services/recommendations/report";
 import { getSerpKeywordHistoryForMcp } from "#server/services/serp/mcp-history";

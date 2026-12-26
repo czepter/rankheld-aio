@@ -1,5 +1,175 @@
 import withNuxt from "./.nuxt/eslint.config.mjs";
 
+// Vertical service domain tiers (ADR-017). Every top-level directory and `.ts`
+// module under `server/services/` (excluding `__tests__`) belongs to exactly
+// one tier — enforced by `server/services/__tests__/service-tier-coverage.test.ts`.
+// Dependencies may point down or sideways within a tier, never upward:
+//   Tier 2 (composites) -> Tier 1 (sources) -> Tier 0 (foundation)
+const SERVICE_TIERS = {
+  foundation: [
+    "context.ts",
+    "errors.ts",
+    "token.ts",
+    "isolated-steps.ts",
+    "cache",
+    "events",
+    "observability",
+    "health",
+    "settings",
+    "auth",
+    "users",
+    "account",
+    "teams",
+    "projects",
+    "provider",
+    "dataforseo",
+    "rendering",
+    "spend",
+  ],
+  sources: [
+    "gsc",
+    "bing",
+    "serp",
+    "sitemaps",
+    "crawl",
+    "cwv",
+    "pages",
+    "onpage-events",
+    "sync-events",
+    "analytics",
+    "backlinks",
+    "domain-metrics",
+    "research",
+    "ai-visibility",
+    "indexnow",
+    "groups",
+    "annotations",
+    "milestones",
+  ],
+  composites: [
+    "performance",
+    "search-performance",
+    "audit",
+    "website-check",
+    "page-comparison",
+    "measures",
+    "recommendations",
+    "share",
+    "exports",
+    "notifications",
+    "scheduling",
+    "search",
+    "mcp",
+    "admin",
+  ],
+};
+
+const SERVICE_TEST_IGNORES = [
+  "**/__tests__/**",
+  "**/*.test.ts",
+  "**/*.itest.ts",
+];
+
+const tierFiles = (entries) =>
+  entries.map((entry) =>
+    entry.endsWith(".ts")
+      ? `server/services/${entry}`
+      : `server/services/${entry}/**/*.ts`,
+  );
+
+// The leading "#" must be escaped in `patterns.group`: no-restricted-imports
+// uses gitignore-style globs where an unescaped "#" starts a comment and
+// silently never matches (verified against ESLint 10.4.0).
+//
+// Relative patterns carry a trailing `/**` so same-domain sibling files whose
+// basename matches a higher-tier domain (e.g. `provider/calls/serp.ts`,
+// `annotations/mcp.ts`) are not false-positived when imported as `./serp` or
+// `./mcp`; every Tier 1 and Tier 2 domain is a directory without an index.ts.
+const disallowServiceDomains = (domains) =>
+  domains.flatMap((domain) => {
+    const name = domain.replace(/\.ts$/, "");
+    return [
+      `\\#server/services/${name}`,
+      `\\#server/services/${name}/**`,
+      `~~/server/services/${name}`,
+      `~~/server/services/${name}/**`,
+      `./${name}/**`,
+      `../${name}/**`,
+      `../../${name}/**`,
+    ];
+  });
+
+// Shared DB/ORM bans applied to every service tier block (ADR-009). Kept as a
+// shared structure because ESLint flat config merges `no-restricted-imports`
+// by replacing earlier matching blocks rather than concatenating options, so
+// each non-overlapping tier block must carry both the DB ban and its tier ban.
+const SERVICE_DB_RESTRICTIONS = {
+  paths: [
+    {
+      name: "#server/db/schema.postgres",
+      message:
+        "Services must not import table objects directly. Route persistence through #server/repositories instead.",
+    },
+    {
+      // Banning only the table objects leaves the connection itself
+      // reachable: a service could `import { db }` and query directly,
+      // which is the exact bypass this layer exists to prevent.
+      name: "#server/db",
+      message:
+        "Services must not open database connections. Route persistence through #server/repositories instead.",
+    },
+    {
+      name: "~~/server/db/schema.postgres",
+      message:
+        "Services must not import table objects directly. Route persistence through #server/repositories instead.",
+    },
+    {
+      name: "~~/server/db",
+      message:
+        "Services must not open database connections. Route persistence through #server/repositories instead.",
+    },
+    {
+      // Banning the client and the table objects still leaves the ORM
+      // itself reachable, and a service holding `sql` can build query
+      // fragments that only the repository layer knows how to type.
+      // server/services/annotations/mcp.ts did exactly that until
+      // 2026-07-30: it assembled `updatedAt: sql`now()`` into an
+      // update patch and needed an `as unknown as Date` cast to get
+      // the fragment past `$inferInsert`. The fix moved the stamp into
+      // annotation.repo.ts's updateByCuidAndUser; this ban is what
+      // stops the next one. Repositories are unaffected — they are not
+      // in this block's `files`.
+      name: "drizzle-orm",
+      message:
+        "Services must not build SQL. Move the fragment into the repository that owns the table (#server/repositories).",
+    },
+  ],
+  patterns: [
+    {
+      group: [
+        "\\#server/db/schema/*",
+        "\\#server/db/schema/**",
+        "~~/server/db/schema/*",
+        "~~/server/db/schema/**",
+        "../db",
+        "../../db",
+        "../../../db",
+        "../db/schema.postgres",
+        "../../db/schema.postgres",
+        "../../../db/schema.postgres",
+        "../db/schema/*",
+        "../../db/schema/*",
+        "../../../db/schema/*",
+        "../db/schema/**",
+        "../../db/schema/**",
+        "../../../db/schema/**",
+      ],
+      message:
+        "Services must not reach the database or schema directly. Route persistence through #server/repositories instead.",
+    },
+  ],
+};
+
 export default withNuxt(
   {
     ignores: [".claude/worktrees/**", "docs/superpowers/workflows/**"],
@@ -119,17 +289,28 @@ export default withNuxt(
             {
               // `paths` only matches exact specifier strings, so it cannot
               // see the relative forms (`../db`, `../../db`, `../../../db`,
-              // and the same three depths for schema.postgres) that reach
-              // the identical module. Three levels covers every depth the
-              // adapter roots above nest to, including server/routes'
-              // .well-known subdirectory and server/emails/templates.
+              // and the same three depths for schema.postgres and split
+              // schema modules) that reach the identical module. Three levels
+              // covers every depth the adapter roots above nest to, including
+              // server/routes' .well-known subdirectory and
+              // server/emails/templates.
               group: [
+                "\\#server/db/schema/*",
+                "\\#server/db/schema/**",
+                "~~/server/db/schema/*",
+                "~~/server/db/schema/**",
                 "../db",
                 "../../db",
                 "../../../db",
                 "../db/schema.postgres",
                 "../../db/schema.postgres",
                 "../../../db/schema.postgres",
+                "../db/schema/*",
+                "../../db/schema/*",
+                "../../../db/schema/*",
+                "../db/schema/**",
+                "../../db/schema/**",
+                "../../../db/schema/**",
               ],
               message:
                 "Adapters must not query the database directly. Call a service in #server/services instead.",
@@ -140,51 +321,65 @@ export default withNuxt(
     },
   },
   {
-    // Services must not reach the database directly. `error`, not `warn`.
-    //
-    // This sat at `warn` with no comment explaining why it had not been
-    // escalated alongside the adapter rule above, which went through a
-    // deliberate, documented `warn` -> `error` progression. Given that, the
-    // `warn` read as an oversight rather than a decision, and the count of
-    // violations in server/services is zero -- so `error` costs nothing today
-    // and is the only thing that stops the first one from merging. A rule
-    // that only warns is enforced by whoever happens to read the log.
-    files: ["server/services/**/*.ts"],
-    ignores: ["**/__tests__/**", "**/*.test.ts", "**/*.itest.ts"],
+    // Tier 0 (foundation) services (ADR-017): may not reach the database or
+    // ORM directly (ADR-009) and may ONLY import Tier 0 services.
+    files: tierFiles(SERVICE_TIERS.foundation),
+    ignores: SERVICE_TEST_IGNORES,
     rules: {
       "no-restricted-imports": [
         "error",
         {
-          paths: [
+          paths: SERVICE_DB_RESTRICTIONS.paths,
+          patterns: [
+            ...SERVICE_DB_RESTRICTIONS.patterns,
             {
-              name: "#server/db/schema.postgres",
+              group: disallowServiceDomains([
+                ...SERVICE_TIERS.sources,
+                ...SERVICE_TIERS.composites,
+              ]),
               message:
-                "Services must not import table objects directly. Route persistence through #server/repositories instead.",
-            },
-            {
-              // Banning only the table objects leaves the connection itself
-              // reachable: a service could `import { db }` and query directly,
-              // which is the exact bypass this layer exists to prevent.
-              name: "#server/db",
-              message:
-                "Services must not open database connections. Route persistence through #server/repositories instead.",
-            },
-            {
-              // Banning the client and the table objects still leaves the ORM
-              // itself reachable, and a service holding `sql` can build query
-              // fragments that only the repository layer knows how to type.
-              // server/services/annotations/mcp.ts did exactly that until
-              // 2026-07-30: it assembled `updatedAt: sql`now()`` into an
-              // update patch and needed an `as unknown as Date` cast to get
-              // the fragment past `$inferInsert`. The fix moved the stamp into
-              // annotation.repo.ts's updateByCuidAndUser; this ban is what
-              // stops the next one. Repositories are unaffected — they are not
-              // in this block's `files`.
-              name: "drizzle-orm",
-              message:
-                "Services must not build SQL. Move the fragment into the repository that owns the table (#server/repositories).",
+                "Tier 0 (foundation) services may only import Tier 0 services, never Tier 1 (sources) or Tier 2 (composites). See ADR-017.",
             },
           ],
+        },
+      ],
+    },
+  },
+  {
+    // Tier 1 (sources) services (ADR-017): may not reach the database or ORM
+    // directly (ADR-009), may import Tier 0 and Tier 1 services, and MUST NOT
+    // import Tier 2 (composites) services.
+    files: tierFiles(SERVICE_TIERS.sources),
+    ignores: SERVICE_TEST_IGNORES,
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: SERVICE_DB_RESTRICTIONS.paths,
+          patterns: [
+            ...SERVICE_DB_RESTRICTIONS.patterns,
+            {
+              group: disallowServiceDomains(SERVICE_TIERS.composites),
+              message:
+                "Tier 1 (sources) services must not import Tier 2 (composites) services. Move shared primitives down to Tier 0 or Tier 1. See ADR-017.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Tier 2 (composites) services (ADR-017): may import Tier 0, Tier 1, and
+    // Tier 2 services, and still may not reach the database or ORM directly
+    // (ADR-009).
+    files: tierFiles(SERVICE_TIERS.composites),
+    ignores: SERVICE_TEST_IGNORES,
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: SERVICE_DB_RESTRICTIONS.paths,
+          patterns: SERVICE_DB_RESTRICTIONS.patterns,
         },
       ],
     },

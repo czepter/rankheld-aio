@@ -2,9 +2,9 @@ import * as projectSetupRepo from "#server/repositories/project-setup.repo";
 import * as userPropertyRepo from "#server/repositories/user-property.repo";
 import {
   analyticsAccessOfSource,
+  getAnalyticsGate,
   mayConnectAnalytics,
-} from "#server/services/analytics/connect-access";
-import { getAnalyticsGate } from "#server/services/analytics/gate";
+} from "#server/services/settings/analytics-gate";
 import { requireProjectAccess } from "#server/services/projects/access";
 import { withDbRetry } from "#server/utils/db-retry";
 import {

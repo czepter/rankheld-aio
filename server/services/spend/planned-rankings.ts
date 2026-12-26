@@ -2,11 +2,8 @@ import * as quotaRepo from "#server/repositories/account-quota.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import type { PlannedRankingRow } from "#server/repositories/tracked-keyword.repo";
 import { ServiceError } from "#server/services/errors";
-import { effectiveSerpDepth } from "#server/services/serp/depth";
-import {
-  frequencyOrMedium,
-  monthlyRangeFor,
-} from "#server/services/serp/forecast";
+import { effectiveSerpDepth } from "./serp-depth";
+import { frequencyOrMedium, monthlyRangeFor } from "./serp-forecast";
 import {
   PLANNED_RANKINGS_OVER_LIMIT_CODE,
   TRANSFER_SPEND_EXCEEDED_CODE,

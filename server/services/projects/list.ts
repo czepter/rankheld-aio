@@ -7,12 +7,12 @@ import * as teamRepo from "#server/repositories/team.repo";
 import * as trackedCompetitorRepo from "#server/repositories/tracked-competitor.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import * as userRepo from "#server/repositories/user.repo";
+import { getProjectSyncStatuses } from "#server/services/projects/sync-status";
+import { ownersWithAiVisibility } from "#server/services/settings/ai-visibility-gate";
 import {
   listAnalyticsAccess,
   type AnalyticsAccess,
-} from "#server/services/analytics/connect-access";
-import { getProjectSyncStatuses } from "#server/services/projects/sync-status";
-import { ownersWithAiVisibility } from "#server/services/ai-visibility/gate";
+} from "#server/services/settings/analytics-gate";
 import { isTeamsEnabled } from "#server/services/teams/gate";
 import { subtractDaysIso } from "#server/utils/date-window";
 import type { ProjectRole } from "~~/shared/utils/project-capabilities";
