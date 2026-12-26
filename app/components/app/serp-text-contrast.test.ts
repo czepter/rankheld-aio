@@ -19,6 +19,7 @@ const FILES = [
   "app/components/app/MeasureList.vue",
   "app/components/app/MeasureDone.vue",
   "app/components/app/MeasurePanel.vue",
+  "app/components/app/FilterSelect.vue",
   "app/components/rh/RhFacts.vue",
   "app/components/share/ShareKeywordView.vue",
   "app/components/share/ShareOverviewView.vue",

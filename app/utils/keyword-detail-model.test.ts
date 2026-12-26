@@ -330,4 +330,57 @@ describe("keyword position chart across days with unknown positions", () => {
     expect(position(false).bridgeGaps).toBe(false);
     expect(position(false).series[0]!.gaps).toBeUndefined();
   });
+
+  it("gives each competitor the short-list days it is missing from", () => {
+    const rank = (domain: string, value: number) => ({
+      domain,
+      label: null,
+      rank: value,
+    });
+    const rivals = [
+      day("2026-12-20", 5, {
+        competitorRanks: [rank("a.de", 3), rank("b.de", 8)],
+      }),
+      /* Own page known, list short without a.de: only a.de is unknown. */
+      day("2026-12-21", 4, {
+        listShort: true,
+        checkedDepth: 30,
+        competitorRanks: [rank("b.de", 9)],
+      }),
+      /* Own page unknown, but the list was complete for nobody else to be
+         missing from: a.de really is not on it. */
+      day("2026-12-22", null, {
+        rankUnknown: true,
+        listShort: true,
+        checkedDepth: 30,
+        competitorRanks: [rank("a.de", 2), rank("b.de", 9)],
+      }),
+      /* Complete list without a.de: not found, no bridge. */
+      day("2026-12-23", 6, { competitorRanks: [rank("b.de", 7)] }),
+    ];
+
+    expect(
+      historyGapDays(rivals, "competitor", "a.de").map((gap) => gap.date),
+    ).toEqual(["2026-12-21"]);
+    expect(historyGapDays(rivals, "competitor", "b.de")).toEqual([]);
+    expect(historyGapDays(rivals, "own").map((gap) => gap.date)).toEqual([
+      "2026-12-22",
+    ]);
+
+    const metric = keywordChartMetrics({
+      t,
+      tracked: true,
+      daily: true,
+      ownName: "own.de",
+      history: rivals,
+      gscTrend: null,
+      countryFiltered: false,
+    }).find((entry) => entry.key === "position")!;
+    const byKey = new Map(metric.series.map((line) => [line.key, line]));
+    expect(byKey.get("a.de")!.gaps!.map((gap) => gap.date)).toEqual([
+      "2026-12-21",
+    ]);
+    expect(byKey.get("a.de")!.gaps![0]!.reasons[0]!.of).toBe("competitor");
+    expect(byKey.get("b.de")!.gaps).toEqual([]);
+  });
 });

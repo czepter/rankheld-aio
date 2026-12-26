@@ -292,16 +292,23 @@ const trendPoints = (
   }));
 
 /**
- * The days of a keyword's history whose list ended before the measurement
- * depth: no position is known there, for the own page or a competitor. The
- * chart bridges them with a dashed line and names the reason (RANKH-160).
+ * The days of a keyword's history on which a place is unknown because the
+ * list ended before the measurement depth: for the own page when it is not in
+ * that list, for a competitor (`domain`) likewise. The chart bridges them with
+ * a dashed line and names the reason (RANKH-160).
  */
 export function historyGapDays(
   history: readonly RankHistoryPoint[],
   of: "own" | "competitor",
+  domain?: string,
 ): SerpGapDay[] {
+  const unknown = (point: RankHistoryPoint) =>
+    of === "own"
+      ? point.rankUnknown
+      : point.listShort === true &&
+        !point.competitorRanks?.some((entry) => entry.domain === domain);
   return history.flatMap((point) =>
-    point.rankUnknown
+    unknown(point)
       ? [
           {
             date: point.date,
@@ -384,7 +391,7 @@ export function keywordChartMetrics(input: {
           key: rival.domain,
           name: rival.label ?? rival.domain,
           color: index === 0 ? ("orange" as const) : ("grey" as const),
-          gaps: historyGapDays(history, "competitor"),
+          gaps: historyGapDays(history, "competitor", rival.domain),
           points: history.map((point) => ({
             date: point.date,
             value:

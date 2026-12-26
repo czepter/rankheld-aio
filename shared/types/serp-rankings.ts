@@ -357,6 +357,11 @@ export type RankHistoryPoint = {
    * was not found (RANKH-115).
    */
   rankUnknown: boolean;
+  /**
+   * The day's list ended before the measurement depth. A tracked competitor
+   * missing from it then has an unknown place, not "not found".
+   */
+  listShort?: boolean;
   /** Depth the day's list was checked to; null when not recorded. */
   checkedDepth: number | null;
   /** null on days with no GSC data — never 0, so charts must not interpolate. */

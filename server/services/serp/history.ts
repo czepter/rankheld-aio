@@ -70,6 +70,7 @@ export async function getTrackedKeywordHistory(
       date: row.date,
       rank,
       unknown: !isPositionKnown(rank, covered),
+      short: !covered.complete,
       checkedDepth: covered.checkedDepth,
       items,
       featureCount: toFeatures(row.features).length,
