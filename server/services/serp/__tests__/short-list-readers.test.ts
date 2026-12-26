@@ -530,6 +530,24 @@ describe("a list that ended at 30 of 50", () => {
       ]);
     });
 
+    it("reports lost from a gapless list ending at 27 at a measurement depth of 30", async () => {
+      data.depth = 30;
+      data.marker = "2026-11-08";
+      data.days = [day("2026-11-08", 11), day("2026-11-09", null, 27)];
+      expect(await alertsOn("2026-11-10")).toMatchObject([
+        { kind: "lost", previousPosition: 11 },
+      ]);
+    });
+
+    it("raises no alert from a gapless list ending at 27 of 50 while Google reports more", async () => {
+      data.marker = "2026-11-08";
+      data.days = [
+        day("2026-11-08", 11),
+        { ...day("2026-11-09", null, 27), seResultsCount: 4200 },
+      ];
+      expect(await alertsOn("2026-11-10")).toEqual([]);
+    });
+
     it("reports lost from a list of 30 at a measurement depth of 30", async () => {
       data.depth = 30;
       data.marker = "2026-11-08";

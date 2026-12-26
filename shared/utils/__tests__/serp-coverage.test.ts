@@ -202,6 +202,22 @@ describe("listCoverage: a list that ended at 30 or later", () => {
     expect(listCoverage(ended(end), 50)).toEqual(expected);
   });
 
+  // A gapless list whose last result is 21 to 29 reached the third result
+  // page: checked to 30 (decided with RANKH-169), even while Google reports
+  // more results than it sent.
+  it.each([
+    [27, { complete: true, fullDepth: false, checkedDepth: 30 }],
+    [21, { complete: true, fullDepth: false, checkedDepth: 30 }],
+    [20, { complete: false, fullDepth: false, checkedDepth: 20 }],
+  ])(
+    "at measurement depth 50, a gapless list whose last result is %i",
+    (end, expected) => {
+      expect(listCoverage(ended(end, { seResultsCount: 4200 }), 50)).toEqual(
+        expected,
+      );
+    },
+  );
+
   // The depth is read in whole result pages (depthOfResultCount): the third
   // page reached is 30, whether its last organic result is 29 or 30.
   it("counts a list whose last result is 29 or 30 alike", () => {
