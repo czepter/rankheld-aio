@@ -302,7 +302,7 @@ export async function scheduleDailyOnpageRollup() {
         taskName: "daily-onpage-rollup",
         cronExpression: DAILY_ONPAGE_ROLLUP_CRON,
         triggeredBy: "daily-cron",
-        status: "completed",
+        status: "success",
       });
       log.info({ jobId }, "queued onpage rollup");
     } catch (error) {
@@ -313,7 +313,7 @@ export async function scheduleDailyOnpageRollup() {
         taskName: "daily-onpage-rollup",
         cronExpression: DAILY_ONPAGE_ROLLUP_CRON,
         triggeredBy: "daily-cron",
-        status: "failed",
+        status: "failure",
         errorMessage: error instanceof Error ? error.message : String(error),
       });
     }

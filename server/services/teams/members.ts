@@ -9,7 +9,7 @@ import * as userRepo from "#server/repositories/user.repo";
 import { ServiceError } from "#server/services/errors";
 import { publishMembershipRevoked } from "#server/services/events/project-events";
 import { requireProjectAccess } from "#server/services/projects/access";
-import { assertTransferredProjectFits } from "#server/services/serp/measurement-quota";
+import { assertTransferredProjectFits } from "#server/services/account/measurement-quota";
 import { assertTransferredProjectAffordable } from "#server/services/spend/planned-rankings";
 
 import { assertTeamsEnabled } from "./gate";

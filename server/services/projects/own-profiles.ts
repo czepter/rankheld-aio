@@ -1,13 +1,6 @@
 import * as projectRepo from "#server/repositories/project.repo";
 import { requireProjectAccess } from "#server/services/projects/access";
-import { projectDomain } from "#server/services/serp/constants";
-import { latestSerpItemsByKeyword } from "#server/services/serp/competitors";
-import type { OwnProfilesResponse } from "~~/shared/types/own-profiles";
-import {
-  brandKeys,
-  profileStats,
-  profileSuggestions,
-} from "~~/shared/utils/own-profile-suggestions";
+import { projectDomain } from "#server/services/projects/domain";
 import {
   MAX_OWN_PROFILES,
   normalizeOwnProfileUrl,
@@ -30,34 +23,6 @@ export async function getOwnProfileUrls(
     "project.read",
   );
   return { urls: project.ownProfileUrls };
-}
-
-/**
- * The list plus per-profile SERP stats and suggestions from the latest SERPs.
- * Reads every active keyword's latest SERP, so only the settings page asks
- * for it.
- */
-export async function getOwnProfilesWithSuggestions(
-  actor: Actor,
-  projectCuid: string,
-): Promise<OwnProfilesResponse> {
-  const project = await requireProjectAccess(
-    actor,
-    projectCuid,
-    "project.read",
-  );
-  const urls = project.ownProfileUrls;
-  const byKeyword = await latestSerpItemsByKeyword(project.id);
-  const entries = [...byKeyword.values()];
-  return {
-    urls,
-    stats: profileStats(urls, entries),
-    suggestions: profileSuggestions(entries, {
-      keys: brandKeys(project.name, project.rootUrl),
-      saved: urls,
-      ownDomain: projectDomain(project.rootUrl),
-    }),
-  };
 }
 
 /**

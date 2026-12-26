@@ -3,6 +3,7 @@ import type { AuditRecentUrl, AuditRunStatus, AuditStopReason } from "./audit";
 export type EventType =
   | "page-discovery"
   | "cwv-run"
+  | "cwv-scheduled-complete"
   | "progress"
   | "error"
   | "gsc-backfill-complete"
@@ -41,19 +42,40 @@ export interface CwvRunEvent {
     page_url: string;
     device: "mobile" | "desktop";
     /** Carries no INP: a lab run has none (see LighthouseMetrics). */
-    metrics: {
-      LCP: number;
-      FID: number;
-      CLS: number;
-      TTFB: number;
-      SI: number;
-    };
+    metrics:
+      | {
+          LCP: number;
+          FID: number;
+          CLS: number;
+          TTFB: number;
+          SI: number;
+        }
+      | {
+          lcp: number | null;
+          fid: number | null;
+          cls: number | null;
+          ttfb: number | null;
+          fcp: number | null;
+          si: number | null;
+          tbt: number | null;
+          tti: number | null;
+        };
     scores: {
-      performance: number;
-      accessibility: number;
-      best_practices: number;
-      seo: number;
+      performance: number | null;
+      accessibility: number | null;
+      best_practices: number | null;
+      seo: number | null;
+      pwa?: number | null;
     };
+  };
+}
+
+export interface CwvScheduledCompleteEvent {
+  type: "cwv-scheduled-complete";
+  timestamp: string;
+  metadata: {
+    pages_sampled: number;
+    avg_performance_score: number | null;
   };
 }
 
@@ -275,6 +297,7 @@ export interface AuditLighthouseProgressEvent {
 export type ProjectEvent =
   | PageDiscoveryEvent
   | CwvRunEvent
+  | CwvScheduledCompleteEvent
   | ProgressEvent
   | ErrorEvent
   | GscBackfillCompleteEvent

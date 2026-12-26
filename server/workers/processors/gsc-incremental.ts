@@ -16,7 +16,7 @@ import {
   createErrorEvent,
 } from "#server/services/events/project-events";
 import { getRedis } from "#server/infra/redis";
-import type { GscLevel } from "~/shared/types/gsc";
+import type { GscLevel } from "~~/shared/types/gsc";
 import { enqueueBrandRollup } from "#server/services/gsc/brand-rollup-enqueue";
 import { enqueueProjectRecommendations } from "#server/services/recommendations/enqueue";
 import { queues } from "../queues";
@@ -73,7 +73,7 @@ export async function processGscIncremental(job: GscIncrementalJob) {
 
   try {
     // Try to acquire lock with 15 minute expiration
-    const lockAcquired = await getRedis().set(lockKey, job.id, "NX", "EX", 900);
+    const lockAcquired = await getRedis().set(lockKey, job.id, "EX", 900, "NX");
     holdsLock = Boolean(lockAcquired);
     if (!lockAcquired) {
       log.info("another sync holds the lock; skipping");
@@ -109,8 +109,8 @@ export async function processGscIncremental(job: GscIncrementalJob) {
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - 5);
 
-    const startDateStr = startDate.toISOString().split("T")[0];
-    const endDateStr = endDate.toISOString().split("T")[0];
+    const startDateStr = startDate.toISOString().slice(0, 10);
+    const endDateStr = endDate.toISOString().slice(0, 10);
 
     log.debug(
       { startDate: startDateStr, endDate: endDateStr },

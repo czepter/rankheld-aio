@@ -2,7 +2,7 @@ import * as gscDailyRepo from "#server/repositories/gsc-daily.repo";
 import * as gscDailyPageRepo from "#server/repositories/gsc-daily-page.repo";
 import * as gscDailyQueryRepo from "#server/repositories/gsc-daily-query.repo";
 
-import type { GscLevel } from "~/shared/types/gsc";
+import type { GscLevel } from "~~/shared/types/gsc";
 
 /**
  * Shape of one row returned by `GscClient.query` — the subset both

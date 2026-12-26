@@ -32,6 +32,13 @@ export function normalizeAnnotationLinks(value: string[]) {
   );
 }
 
+/** Trimmed and without duplicates. Links are not split: a page url can hold a comma. */
+export function normalizeMeasureLinks(value: readonly string[]): string[] {
+  return Array.from(
+    new Set(value.map((item) => item.trim()).filter((item) => item !== "")),
+  ).slice(0, 50);
+}
+
 export function calculatePositionDelta(
   beforePosition: number | null,
   afterPosition: number | null,

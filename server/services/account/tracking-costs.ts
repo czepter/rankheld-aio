@@ -1,12 +1,12 @@
 import * as projectRepo from "#server/repositories/project.repo";
+import { getMeasurementQuota } from "#server/services/account/measurement-quota";
 import { getAccountTrackingSettings } from "#server/services/account/tracking-settings";
-import { serpDepthOfAccount } from "#server/services/serp/depth";
-import { projectDomain } from "#server/services/serp/constants";
-import { getMeasurementQuota } from "#server/services/serp/measurement-quota";
+import { projectDomain } from "#server/services/projects/domain";
+import { serpDepthOfAccount } from "#server/services/spend/serp-depth";
 import {
   forecastFromRows,
   listForecastRowsByProject,
-} from "#server/services/serp/forecast";
+} from "#server/services/spend/serp-forecast";
 import { amountsVisibleTo } from "#server/services/spend/amounts-visible";
 import {
   getAccountStanding,

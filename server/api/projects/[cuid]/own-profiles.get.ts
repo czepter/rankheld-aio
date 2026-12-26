@@ -1,10 +1,8 @@
 import { createError, defineEventHandler, getQuery, getRouterParams } from "h3";
 
 import type { OwnProfilesResponse } from "~~/shared/types/own-profiles";
-import {
-  getOwnProfileUrls,
-  getOwnProfilesWithSuggestions,
-} from "#server/services/projects/own-profiles";
+import { getOwnProfileUrls } from "#server/services/projects/own-profiles";
+import { getOwnProfilesWithSuggestions } from "#server/services/serp/own-profiles";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 
