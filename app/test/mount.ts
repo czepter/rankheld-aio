@@ -9,21 +9,29 @@ export type TestNode = {
   children: TestNode[];
   parent: TestNode | null;
   focus: () => void;
+  /** How often `focus()` was called on this node. */
+  focused: number;
   /** `v-model` on a native field listens here; a test calls the props instead. */
   addEventListener: () => void;
   getRootNode: () => object;
 };
 
-const node = (tag: string, text = ""): TestNode => ({
-  tag,
-  text,
-  props: {},
-  children: [],
-  parent: null,
-  focus: () => {},
-  addEventListener: () => {},
-  getRootNode: () => ({}),
-});
+const node = (tag: string, text = ""): TestNode => {
+  const created: TestNode = {
+    tag,
+    text,
+    props: {},
+    children: [],
+    parent: null,
+    focus: () => {
+      created.focused += 1;
+    },
+    focused: 0,
+    addEventListener: () => {},
+    getRootNode: () => ({}),
+  };
+  return created;
+};
 
 const remove = (child: TestNode) => {
   const siblings = child.parent?.children;

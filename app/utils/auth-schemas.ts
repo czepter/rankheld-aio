@@ -23,3 +23,18 @@ export const nameField = (t: Translate) =>
   required(t, "auth.errors.nameRequired")
     .min(2, { error: () => t("auth.errors.nameTooShort") })
     .max(64, { error: () => t("auth.errors.nameTooLong") });
+
+/**
+ * The forms validate themselves (`novalidate`), so no browser bubble covers
+ * their messages (RANKH-128). The bubble also put the keyboard on the field;
+ * after a refused submit this does: the first field marked invalid.
+ */
+export function focusFirstInvalid(
+  form: { querySelector?: (selector: string) => unknown } | null | undefined,
+): boolean {
+  const field = form?.querySelector?.('[aria-invalid="true"]') as
+    { focus?: () => void } | null | undefined;
+  if (typeof field?.focus !== "function") return false;
+  field.focus();
+  return true;
+}
