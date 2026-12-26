@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { ShareView } from "~~/shared/types/share";
 
-/* The "Teilen" button of a page header and its dialog. Owner only. */
+/* The "Teilen" button of a page header and its dialog. Owner only: a role
+   without share.manage gets no button at all, not even a locked one, since
+   there is nothing it could do with the dialog. The server checks it too. */
 defineProps<{
   projectId: string;
   view: ShareView;
@@ -14,11 +16,7 @@ useReturnFocus(open);
 </script>
 
 <template>
-  <AppCapabilityGate
-    capability="share.manage"
-    :label="$t('sharing.button')"
-    :project-id="projectId"
-  >
+  <AppCapabilityGate capability="share.manage" :project-id="projectId">
     <RhButton variant="secondary" @click="open = true">
       <Icon name="lucide:share-2" class="size-4" aria-hidden="true" />
       {{ $t("sharing.button") }}

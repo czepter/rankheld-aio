@@ -291,7 +291,7 @@ const itemClass = (active: boolean, nested = false) => [
             {{ entry.label }}
             <span
               v-if="badgeText(entry.badge)"
-              class="ml-auto text-[12.5px] text-fg-3 tabular-nums"
+              class="ml-auto text-[12.5px] text-fg-2 tabular-nums"
             >
               {{ badgeText(entry.badge) }}
             </span>
@@ -312,7 +312,7 @@ const itemClass = (active: boolean, nested = false) => [
               {{ entry.title }}
               <span
                 v-if="!isOpen(entry.key) && groupBadge(entry)"
-                class="ml-auto text-[12.5px] text-fg-3 tabular-nums"
+                class="ml-auto text-[12.5px] text-fg-2 tabular-nums"
               >
                 {{ groupBadge(entry) }}
               </span>
@@ -335,7 +335,7 @@ const itemClass = (active: boolean, nested = false) => [
               <template v-for="item in entry.items" :key="item.to">
                 <div
                   v-if="item.heading"
-                  class="mt-1.5 px-2.5 pt-1 pb-0.5 text-[12px] text-fg-3"
+                  class="mt-1.5 px-2.5 pt-1 pb-0.5 text-[12px] text-fg-2"
                 >
                   {{ item.heading }}
                 </div>
@@ -352,7 +352,7 @@ const itemClass = (active: boolean, nested = false) => [
                   {{ item.label }}
                   <span
                     v-if="badgeText(item.badge)"
-                    class="ml-auto text-[12.5px] text-fg-3 tabular-nums"
+                    class="ml-auto text-[12.5px] text-fg-2 tabular-nums"
                   >
                     {{ badgeText(item.badge) }}
                   </span>

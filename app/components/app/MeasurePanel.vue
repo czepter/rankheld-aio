@@ -338,7 +338,7 @@ const rowClass =
                 :class="DELTA_TONE_CLASS[line.tone]"
                 >{{ line.change }}</span
               >
-              <span v-if="line.partial" class="block text-[12.5px] text-fg-3">{{
+              <span v-if="line.partial" class="block text-[12.5px] text-fg-2">{{
                 $t("measures.list.detail.completeFrom", {
                   date: formatIsoDay(line.completeFrom, locale),
                 })
@@ -447,7 +447,7 @@ const rowClass =
           :key="entry.key"
           class="flex gap-4 border-b border-line-soft py-2.5 text-sm last:border-b-0"
         >
-          <span class="w-12 shrink-0 text-fg-3 tabular-nums">{{
+          <span class="w-12 shrink-0 text-fg-2 tabular-nums">{{
             formatShortDay(entry.day, locale)
           }}</span>
           <span>{{ $t(`measures.list.detail.${entry.key}`) }}</span>

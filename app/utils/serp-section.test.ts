@@ -465,6 +465,19 @@ describe("SERP KPI strip", () => {
     ]);
   });
 
+  // RANKH-137 point 1: an incomplete day shows no figure from the rest.
+  it("leaves the position line empty on an incomplete day", () => {
+    const kpis = strip({
+      trend: [
+        day("2026-11-27", 20, { avgPosition: 8 }),
+        gap("2026-11-28", 19),
+        day("2026-11-29", 20, { avgPosition: 9 }),
+      ],
+    });
+
+    expect(kpis[2]!.spark).toEqual([8, null, 9]);
+  });
+
   it("explains the visibility behind the info button", () => {
     expect(strip()[1]).toMatchObject({
       info: de.serp.overview.visibilityInfo,

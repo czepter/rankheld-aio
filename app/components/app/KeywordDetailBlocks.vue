@@ -110,7 +110,7 @@ const tiles = computed(() => {
         <dd class="mt-1.5 text-[21px] leading-tight font-medium text-fg">
           {{ tile.value }}
         </dd>
-        <dd class="mt-0.5 text-[13px] text-fg-3">{{ tile.note }}</dd>
+        <dd class="mt-0.5 text-[13px] text-fg-2">{{ tile.note }}</dd>
       </div>
     </dl>
   </section>

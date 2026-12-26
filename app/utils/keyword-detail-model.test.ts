@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  historyGapDays,
   keywordChartMetrics,
   keywordKpis,
   keywordPeriodFacts,
@@ -263,5 +264,123 @@ describe("keyword facts of the period", () => {
       coverage: null,
     });
     expect(facts.find((fact) => fact.key === "movement")?.value).toBe("—");
+  });
+});
+
+// RANKH-137 points 1 and 2: the keyword's own course follows RANKH-160.
+describe("keyword position chart across days with unknown positions", () => {
+  const day = (
+    date: string,
+    exactRank: number | null,
+    extra: Partial<RankHistoryPoint> = {},
+  ) =>
+    ({
+      date,
+      exactRank,
+      rankUnknown: false,
+      checkedDepth: 100,
+      gscClicks: null,
+      serpMovement: null,
+      ...extra,
+    }) as RankHistoryPoint;
+  const history = [
+    day("2026-12-20", 5),
+    day("2026-12-21", null, { rankUnknown: true, checkedDepth: 30 }),
+    day("2026-12-22", null),
+    day("2026-12-23", 7),
+  ];
+  const position = (tracked: boolean) =>
+    keywordChartMetrics({
+      t,
+      tracked,
+      daily: true,
+      ownName: "own.de",
+      history,
+      gscTrend: tracked ? null : [],
+      countryFiltered: false,
+    }).find((metric) => metric.key === "position")!;
+
+  it("names only the short-list day as a gap, with its depth", () => {
+    expect(historyGapDays(history, "own")).toEqual([
+      {
+        date: "2026-12-21",
+        reasons: [
+          {
+            kind: "shortList",
+            count: 1,
+            checkedDepth: 30,
+            measuredOn: null,
+            of: "own",
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("bridges the gap and never invents a value for it", () => {
+    const metric = position(true);
+    const own = metric.series[0]!;
+
+    expect(metric.bridgeGaps).toBe(true);
+    expect(own.gaps?.map((gap) => gap.date)).toEqual(["2026-12-21"]);
+    expect(own.points.map((point) => point.value)).toEqual([5, null, null, 7]);
+  });
+
+  it("leaves the Search Console course without bridges", () => {
+    expect(position(false).bridgeGaps).toBe(false);
+    expect(position(false).series[0]!.gaps).toBeUndefined();
+  });
+
+  it("gives each competitor the short-list days it is missing from", () => {
+    const rank = (domain: string, value: number) => ({
+      domain,
+      label: null,
+      rank: value,
+    });
+    const rivals = [
+      day("2026-12-20", 5, {
+        competitorRanks: [rank("a.de", 3), rank("b.de", 8)],
+      }),
+      /* Own page known, list short without a.de: only a.de is unknown. */
+      day("2026-12-21", 4, {
+        listShort: true,
+        checkedDepth: 30,
+        competitorRanks: [rank("b.de", 9)],
+      }),
+      /* Own page unknown, but the list was complete for nobody else to be
+         missing from: a.de really is not on it. */
+      day("2026-12-22", null, {
+        rankUnknown: true,
+        listShort: true,
+        checkedDepth: 30,
+        competitorRanks: [rank("a.de", 2), rank("b.de", 9)],
+      }),
+      /* Complete list without a.de: not found, no bridge. */
+      day("2026-12-23", 6, { competitorRanks: [rank("b.de", 7)] }),
+    ];
+
+    expect(
+      historyGapDays(rivals, "competitor", "a.de").map((gap) => gap.date),
+    ).toEqual(["2026-12-21"]);
+    expect(historyGapDays(rivals, "competitor", "b.de")).toEqual([]);
+    expect(historyGapDays(rivals, "own").map((gap) => gap.date)).toEqual([
+      "2026-12-22",
+    ]);
+
+    const metric = keywordChartMetrics({
+      t,
+      tracked: true,
+      daily: true,
+      ownName: "own.de",
+      history: rivals,
+      gscTrend: null,
+      countryFiltered: false,
+    }).find((entry) => entry.key === "position")!;
+    const byKey = new Map(metric.series.map((line) => [line.key, line]));
+    expect(byKey.get("a.de")!.gaps!.map((gap) => gap.date)).toEqual([
+      "2026-12-21",
+    ]);
+    expect(byKey.get("a.de")!.gaps![0]!.reasons[0]!.of).toBe("competitor");
+    expect(byKey.get("b.de")!.gaps).toEqual([]);
   });
 });

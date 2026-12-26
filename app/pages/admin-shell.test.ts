@@ -50,4 +50,20 @@ describe("admin operations shell", () => {
     expect(en).toContain("controlPlane:");
     expect(en).toContain("Back to app");
   });
+
+  // RANKH-123: a link that is only an icon needs a name naming its target.
+  it("names the icon-only back link of the user account page in de and en", async () => {
+    const page = read("app/pages/admin/users/[id].vue");
+    const link = page.slice(
+      page.indexOf("<NuxtLink"),
+      page.indexOf("</NuxtLink>"),
+    );
+    expect(link).toContain(":aria-label=\"$t('admin.user.backToList')\"");
+    expect(link).toMatch(/<Icon[^>]*aria-hidden="true"/);
+
+    const { default: de } = await import("../../i18n/locales/de");
+    const { default: en } = await import("../../i18n/locales/en");
+    expect(de.admin.user.backToList).toBe("Zurück zur Benutzerliste");
+    expect(en.admin.user.backToList).toBe("Back to the user list");
+  });
 });

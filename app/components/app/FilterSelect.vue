@@ -30,7 +30,7 @@ const pick = (value: unknown) => {
       :title="hint"
       class="h-[34px] max-w-full min-w-0 gap-2 rounded-md border-0 bg-raised px-3 text-[13.5px] text-fg shadow-none focus-visible:ring-0 dark:bg-raised dark:hover:bg-raised"
     >
-      <span class="text-fg-3">{{ label }}</span>
+      <span class="text-fg-2">{{ label }}</span>
       <SelectValue />
     </SelectTrigger>
     <SelectContent align="start">

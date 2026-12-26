@@ -121,8 +121,8 @@ const cellClass = (state: string) => {
     ahead: "bg-green-bg text-green",
     behind: "bg-red-bg text-red",
     tie: "bg-raised text-muted-foreground",
-    absent: "text-fg-3",
-    unknown: "text-fg-3",
+    absent: "text-muted-foreground",
+    unknown: "text-muted-foreground",
   };
   return classes[state] ?? "";
 };
@@ -233,7 +233,7 @@ const keywordHref = (cuid: string) =>
               class="rounded-sm px-1 py-1.5 text-center tabular-nums"
               :class="cellClass(cell.state)"
             >
-              <span v-if="cell.unknown" class="text-fg-3">
+              <span v-if="cell.unknown" class="text-muted-foreground">
                 {{ unknownRankLabel(t) }}
               </span>
               <template v-else>{{ cell.position ?? "—" }}</template>
@@ -265,7 +265,7 @@ const keywordHref = (cuid: string) =>
         </li>
         <li class="flex items-center gap-1.5">
           <span
-            class="flex size-3.5 items-center justify-center text-fg-3"
+            class="flex size-3.5 items-center justify-center text-muted-foreground"
             aria-hidden="true"
             >—</span
           >
@@ -276,7 +276,7 @@ const keywordHref = (cuid: string) =>
           }}
         </li>
         <li class="flex items-center gap-1.5">
-          <span class="text-fg-3">{{ unknownRankLabel(t) }}</span>
+          <span class="text-muted-foreground">{{ unknownRankLabel(t) }}</span>
           {{ $t("serp.competitors.matrix.legend.unknown") }}
         </li>
         <li class="flex items-center gap-1.5">

@@ -46,15 +46,9 @@ const hint = computed(() => {
     class="tabular-nums text-sm font-semibold text-foreground"
     >{{ label }}</span
   >
-  <span
-    v-else
-    class="text-[11px]"
-    :class="
-      state === 'notMeasured'
-        ? 'text-muted-foreground/70'
-        : 'text-muted-foreground'
-    "
-    :title="hint"
-    >{{ label }}</span
-  >
+  <!-- One colour for every state without a number: the faded variant fell
+       below 4.5:1. The label itself tells the states apart. -->
+  <span v-else class="text-[11px] text-muted-foreground" :title="hint">{{
+    label
+  }}</span>
 </template>

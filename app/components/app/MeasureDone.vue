@@ -124,7 +124,7 @@ const lines = (measure: MeasureDto) =>
 
 /* The header row is hidden below md, so each cell names its own number there
    and for a screen reader from md up. */
-const labelClass = "text-fg-3 md:sr-only";
+const labelClass = "text-fg-2 md:sr-only";
 
 const columns =
   "md:grid-cols-[28px_minmax(0,1fr)_104px_150px_96px_130px] md:gap-x-4";
@@ -199,7 +199,7 @@ const columns =
               </span>
               <template v-if="lines(row)![0]!.state === 'ready'">
                 {{ lines(row)![0]!.before }}
-                <span class="text-fg-3">→</span>
+                <span class="text-fg-2">→</span>
                 {{ lines(row)![0]!.after }}
               </template>
               <template v-else-if="lines(row)![0]!.state === 'pending'">
@@ -214,7 +214,7 @@ const columns =
                 v-if="
                   lines(row)![0]!.state === 'ready' && lines(row)![0]!.partial
                 "
-                class="block text-[12.5px] text-fg-3"
+                class="block text-[12.5px] text-fg-2"
                 >{{
                   $t("measures.list.detail.completeFrom", {
                     date: formatIsoDay(lines(row)![0]!.completeFrom, locale),
@@ -237,7 +237,7 @@ const columns =
               </span>
               <template v-if="lines(row)![1]!.state === 'ready'">
                 {{ lines(row)![1]!.before }}
-                <span class="text-fg-3">→</span>
+                <span class="text-fg-2">→</span>
                 {{ lines(row)![1]!.after }}
               </template>
               <template v-else>–</template>

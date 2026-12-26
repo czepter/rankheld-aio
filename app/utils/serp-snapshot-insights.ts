@@ -490,6 +490,21 @@ export function ownHitLabels(
 /* ── Movement ────────────────────────────────────────────────────────── */
 
 /**
+ * The depth the comparison stopped at, when the list goes deeper than that:
+ * results below it carry no change and are never "new", so the line above the
+ * list has to say how far it compared. Null when everything shown was compared.
+ */
+export function comparisonCutoff(snapshot: {
+  previousMeasuredAt: string | null;
+  comparedDepth: number | null;
+  items: ReadonlyArray<{ rank: number }>;
+}): number | null {
+  const { previousMeasuredAt, comparedDepth, items } = snapshot;
+  if (previousMeasuredAt === null || comparedDepth === null) return null;
+  return items.some((item) => item.rank > comparedDepth) ? comparedDepth : null;
+}
+
+/**
  * Whether a result is new since the previous measurement. Below the depth the
  * previous list was checked to, nobody knows.
  */

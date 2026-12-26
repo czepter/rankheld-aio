@@ -76,6 +76,26 @@ describe("buildSerpTrend", () => {
     });
   });
 
+  // RANKH-137 point 1: the keywords left over must not swing the average.
+  it("reports no average position on a day one keyword failed", () => {
+    const trend = buildSerpTrend({
+      measurementDepth: 50,
+      rows: [
+        ranking(1, "2026-10-01", hit(2)),
+        ranking(2, "2026-10-01", hit(40)),
+        ranking(1, "2026-10-02", hit(2)),
+      ],
+      measurements: [
+        measurement(1, "2026-10-01", "ok", 50),
+        measurement(2, "2026-10-01", "ok", 50),
+        measurement(1, "2026-10-02", "ok", 50),
+        measurement(2, "2026-10-02", "failed", 0),
+      ],
+    });
+
+    expect(trend.map((day) => day.avgPosition)).toEqual([21, null]);
+  });
+
   it("keeps a partial measurement that found the domain as a valid observation", () => {
     const trend = buildSerpTrend({
       measurementDepth: 50,

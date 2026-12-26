@@ -41,11 +41,11 @@ const allTitle = computed(() =>
     <span v-for="feature in visible" :key="feature">{{
       serpFeatureLabel(t, feature)
     }}</span>
-    <span v-if="overflow > 0" class="text-muted-foreground/70">{{
+    <span v-if="overflow > 0" class="text-muted-foreground">{{
       t("serp.keywordsPage.serpFeatures.more", { count: overflow })
     }}</span>
   </div>
-  <span v-else class="text-[11px] text-muted-foreground/70">{{
+  <span v-else class="text-[11px] text-muted-foreground">{{
     t("serp.keywordsPage.serpFeatures.none")
   }}</span>
 </template>

@@ -648,6 +648,7 @@ export default {
     user: {
       title: "User",
       description: "Edit user",
+      backToList: "Back to the user list",
       saved: "User saved",
       saveFailed: "Save failed",
       banned: "User banned",
@@ -6572,9 +6573,9 @@ export default {
         featuresOwned: "{count} yours",
       },
       snapshot: {
-        newBadge: "New",
         measuredHeading: "SERP on {date}",
         comparedTo: "Change vs. {date}",
+        comparedToUntil: "Change vs. {date}, compared down to position {depth}",
         noComparison: "No earlier measurement to compare against",
         jumpToOwn: "Your result → pos. {rank}",
         ownNotRanking: "Your domain doesn't rank here",

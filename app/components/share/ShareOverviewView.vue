@@ -254,7 +254,7 @@ const BAR_ROW =
               {{ t("sharePage.now") }}
             </span>
             {{ row.now }}
-            <span v-if="row.before !== null" class="text-fg-3">
+            <span v-if="row.before !== null" class="text-fg-2">
               <span aria-hidden="true">/</span>
               <span class="sr-only">{{ t("sharePage.before") }}</span>
               {{ row.before }}

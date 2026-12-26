@@ -47,7 +47,7 @@ describe("KeywordCompetitorRail", () => {
 
   // RANKH-136
   it("says unknown for a competitor a short list could not show", async () => {
-    let items: { value: string; title?: string }[] = [];
+    let items: { value: string; note?: string; title?: string }[] = [];
     const component = await loadSfc(
       "app/components/app/KeywordCompetitorRail.vue",
       {
@@ -97,9 +97,11 @@ describe("KeywordCompetitorRail", () => {
     );
     textOf(root);
 
-    expect(items.map((item) => [item.value, item.title])).toEqual([
-      ["unbekannt", "nur bis Platz 30 geprüft"],
-      ["nicht auf dieser SERP", undefined],
+    /* The reason is a visible line, not hover text a phone cannot show
+       (RANKH-137). */
+    expect(items.map((item) => [item.value, item.note, item.title])).toEqual([
+      ["unbekannt", "nur bis Platz 30 geprüft", undefined],
+      ["nicht auf dieser SERP", undefined, undefined],
     ]);
   });
 });

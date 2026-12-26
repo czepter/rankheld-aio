@@ -42,3 +42,19 @@ describe("SerpResultRow: own profile", () => {
     expect(source).toContain("serp.detail.snapshot.profileTag");
   });
 });
+
+// RANKH-137 point 9 and RANKH-123: a new result says so once, legibly.
+describe("SerpResultRow: new results and addresses", () => {
+  it("says 'new' only in the change column, not as a chip as well", () => {
+    expect(source).not.toContain("snapshot.newBadge");
+    expect(source.match(/v-if="isNew"/g)).toHaveLength(1);
+    expect(source).toContain('t("detail.keyword.serp.new")');
+  });
+
+  it("draws the address, breadcrumb and 'new' in fg-2, never fg-3", () => {
+    expect(source).not.toContain("text-fg-3");
+    expect(source).toMatch(
+      /font-mono text-xs text-fg-2[^>]*>\s*\{\{ displayUrl/,
+    );
+  });
+});
