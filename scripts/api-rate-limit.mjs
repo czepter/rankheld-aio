@@ -9,10 +9,13 @@
  * `whiteList` entry below every one of those calls, for every person and every
  * route, was counted in one shared budget (RANKH-152).
  *
- * The empty address is the renderer's alone. A request that comes over a
- * connection has the peer's address, or the first entry of `X-Forwarded-For`;
- * an empty or blank header falls back to the peer's address. Each in-process
- * call also follows a page request from outside, which is not limited here.
+ * The empty address is the renderer's alone. nuxt-security reads the address
+ * with h3's `getRequestIP`, which returns `event.context.clientAddress` first;
+ * server/plugins/00-client-address.ts sets that for every request that comes
+ * over a connection, from X-Forwarded-For counted from the right
+ * (TRUSTED_PROXY_COUNT, default 1) or else the connection's address
+ * (server/utils/client-address.ts). Each in-process call also follows a page
+ * request from outside, which is not limited here.
  */
 export const apiRateLimiter = {
   tokensPerInterval: 1000,

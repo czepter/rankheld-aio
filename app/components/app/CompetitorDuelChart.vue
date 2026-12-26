@@ -4,6 +4,7 @@ import type { DetailChartMetric } from "~/utils/detail-chart";
 import { formatDecimal } from "~~/shared/utils/detail-format";
 import { knownPosition } from "~/utils/detail-trend";
 import type { NoteMark } from "~/utils/overview-notes";
+import type { SerpGapReason } from "~~/shared/types/serp-rankings";
 
 type Side = {
   visibility: number | null;
@@ -14,6 +15,12 @@ type Side = {
 const props = withDefaults(
   defineProps<{
     series: Array<{ date: string; own: Side; rival: Side }>;
+    /** Why a side of a point has no figures (RANKH-160). */
+    seriesGaps?: Array<{
+      date: string;
+      own: SerpGapReason[];
+      rival: SerpGapReason[];
+    }>;
     startDate: string;
     endDate: string;
     ownName: string;
@@ -26,7 +33,7 @@ const props = withDefaults(
     /** False when the KPI tiles already switch every metric. */
     metricSwitch?: boolean;
   }>(),
-  { loading: false, metricSwitch: true },
+  { loading: false, metricSwitch: true, seriesGaps: () => [] },
 );
 
 const metric = defineModel<string | null>("metric", { required: true });
@@ -54,10 +61,14 @@ const metrics = computed<DetailChartMetric[]>(() => {
       key,
       name,
       color,
+      own: key === "own",
       points: props.series.map((point) => ({
         date: point.date,
         value: value(point[key]),
       })),
+      gaps: props.seriesGaps.flatMap((day) =>
+        day[key].length > 0 ? [{ date: day.date, reasons: day[key] }] : [],
+      ),
     }));
   const base = (key: "visibility" | "avgPosition" | "coverage") => ({
     key,
@@ -65,6 +76,7 @@ const metrics = computed<DetailChartMetric[]>(() => {
     title: t("serp.competitors.detail.chartTitle"),
     subtitle,
     kind: "line" as const,
+    bridgeGaps: true,
   });
 
   return [

@@ -4,7 +4,11 @@
  * what is not named here never leaves the server.
  */
 import type { DaySpan } from "../utils/day-span";
-import type { SerpFeatureFlag, SerpRankBuckets } from "./serp-rankings";
+import type {
+  SerpFeatureFlag,
+  SerpGapReason,
+  SerpRankBuckets,
+} from "./serp-rankings";
 import type { SerpKeywordDevice } from "../utils/serp-keyword-normalize";
 
 export const SHARE_VIEWS = [
@@ -193,6 +197,15 @@ export type ShareOverviewData = {
     date: string;
     visibility: number | null;
     averagePosition: number | null;
+  }[];
+  /**
+   * Why a `trend` figure is null, per metric (RANKH-160): kinds, counts,
+   * depths and days only, never a keyword. Absent without such a day.
+   */
+  trendGaps?: {
+    date: string;
+    visibility: SerpGapReason[];
+    averagePosition: SerpGapReason[];
   }[];
   /**
    * Current minus the period of equal length directly before; a negative

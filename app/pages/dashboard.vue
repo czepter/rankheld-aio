@@ -9,9 +9,11 @@ import { displayDomain } from "~/utils/prototype-format";
 import {
   SEARCH_FROM_PROPERTIES,
   activityAreaLabel,
+  activityWhatLabel,
   formatActivityTime,
   propertyCard,
 } from "~/utils/property-card";
+import { localeNumber } from "~~/shared/utils/locale-tag";
 import { sectionState, stateText } from "~/utils/section-state";
 import {
   gscOauthNotice,
@@ -36,6 +38,7 @@ await teamList.ready;
 const team = teamList.selected;
 const listed = computed(() => inTeam(projects.value, team.value));
 const { t, locale } = useI18n();
+const formatCount = localeNumber({});
 
 /* "Verbrauch". Fetched in the browser alone and not awaited, so it never holds
    up or breaks the list above it. */
@@ -49,12 +52,12 @@ const usageRows = computed(() =>
   usageState.value === "ready"
     ? [
         {
-          label: "Aktive getrackte Keywords",
-          value: usage.value!.trackedKeywords.toLocaleString("de-DE"),
+          label: t("dashboard.usage.keywords"),
+          value: formatCount(usage.value!.trackedKeywords, locale.value),
         },
         {
-          label: "Erfasste Seiten",
-          value: usage.value!.pages.toLocaleString("de-DE"),
+          label: t("dashboard.usage.pages"),
+          value: formatCount(usage.value!.pages, locale.value),
         },
       ]
     : [],
@@ -73,8 +76,8 @@ const activityRows = computed(() =>
   activityState.value === "ready"
     ? activity.value!.items.map((item) => ({
         key: `${item.at}-${item.project.id}-${item.what}`,
-        time: formatActivityTime(item.at),
-        text: `${item.project.name} · ${item.what}`,
+        time: formatActivityTime(item.at, locale.value),
+        text: `${item.project.name} · ${activityWhatLabel(item.what, t)}`,
         area: activityAreaLabel(item.area),
       }))
     : [],
@@ -104,7 +107,7 @@ onMounted(() => {
     route.query,
     projects.value.map((project) => ({
       id: project.id,
-      synced: propertyCard(project).synced,
+      synced: propertyCard(project, t, locale.value).synced,
     })),
     locale.value,
   );
@@ -132,7 +135,7 @@ const cards = computed(() =>
   filteredProjects.value.map((project) => ({
     id: project.id,
     domain: displayDomain(project.domain),
-    ...propertyCard(project),
+    ...propertyCard(project, t, locale.value),
   })),
 );
 
@@ -144,8 +147,8 @@ const notice = computed(() => {
   if (team.value && listed.value.length === 0) {
     return t("teams.emptyList", { team: team.value.name });
   }
-  if (projects.value.length === 0) return "Noch keine Property angelegt.";
-  return cards.value.length === 0 ? "Keine Property passt zur Suche." : null;
+  if (projects.value.length === 0) return t("dashboard.empty");
+  return cards.value.length === 0 ? t("dashboard.noMatch") : null;
 });
 
 const createProject = async () => {
@@ -167,9 +170,11 @@ const createProject = async () => {
         fullLoad ? navigateTo(path, { external: true }) : router.push(path),
     });
   } catch (error) {
-    $toast.error("Property konnte nicht erstellt werden", {
+    $toast.error(t("dashboard.create.failed"), {
       description:
-        error instanceof Error ? error.message : "Bitte prüfe die Domain.",
+        error instanceof Error
+          ? error.message
+          : t("dashboard.create.failedHint"),
     });
   } finally {
     createLoading.value = false;
@@ -179,7 +184,7 @@ const createProject = async () => {
 
 <template>
   <div class="px-[34px] pt-[30px] pb-14">
-    <RhPageHeader title="Properties">
+    <RhPageHeader :title="t('nav.groups.properties')">
       <template #actions>
         <RhChip v-if="team" data-team-filter>
           <Icon name="lucide:users" class="size-3.5" aria-hidden="true" />
@@ -188,11 +193,11 @@ const createProject = async () => {
         <RhSearchField
           v-if="showSearch"
           v-model="search"
-          label="Domain suchen"
+          :label="t('dashboard.searchLabel')"
         />
         <RhButton @click="showCreateDialog = true">
           <Icon name="lucide:plus" class="size-4" aria-hidden="true" />
-          Property hinzufügen
+          {{ t("nav.sidebar.addProperty") }}
         </RhButton>
       </template>
     </RhPageHeader>
@@ -270,7 +275,7 @@ const createProject = async () => {
                   {{ card.clicks }}
                 </span>
                 <span class="mt-1.5 block text-[13px] text-fg-2">
-                  Klicks, 28 Tage
+                  {{ t("dashboard.clicks") }}
                   <template v-if="card.trend">
                     ·
                     <span :class="TREND_CLASS[card.trend.tone]">{{
@@ -293,8 +298,7 @@ const createProject = async () => {
           </template>
           <template v-else>
             <span class="mt-5 block text-sm leading-normal text-fg-2">
-              Die Property ist angelegt. Es fehlt noch der Zugriff auf die
-              Search Console, danach starten Sync und erster Crawl.
+              {{ t("dashboard.pending") }}
             </span>
             <AppCapabilityGate
               capability="google.connect"
@@ -309,7 +313,7 @@ const createProject = async () => {
                     class="size-3.5"
                     aria-hidden="true"
                   />
-                  Search Console verbinden
+                  {{ t("dashboard.connect") }}
                 </span>
               </span>
             </AppCapabilityGate>
@@ -320,15 +324,15 @@ const createProject = async () => {
 
     <div class="mt-12 grid gap-x-14 gap-y-10 lg:grid-cols-2">
       <RhRowList
-        title="Verbrauch"
+        :title="t('dashboard.usage.title')"
         :link-to="localePath('/account')"
-        link-label="Konto öffnen"
+        :link-label="t('dashboard.usage.link')"
       >
         <RhRow
           v-for="row in usageRows"
           :key="row.label"
           :primary="row.label"
-          secondary="Über alle Properties"
+          :secondary="t('dashboard.usage.scope')"
           :value="row.value"
           wrap
         />
@@ -341,7 +345,7 @@ const createProject = async () => {
         </p>
       </RhRowList>
 
-      <RhRowList title="Letzte Aktivität">
+      <RhRowList :title="t('dashboard.activity.title')">
         <RhRow
           v-for="item in activityRows"
           :key="item.key"
@@ -360,7 +364,7 @@ const createProject = async () => {
         >
           {{
             activityState === "ready"
-              ? "Keine Aktivität"
+              ? t("dashboard.activity.empty")
               : stateText(activityState, t)
           }}
         </p>
@@ -371,14 +375,16 @@ const createProject = async () => {
     <Dialog v-model:open="showCreateDialog">
       <DialogContent class="sm:max-w-[30rem]">
         <DialogHeader>
-          <DialogTitle>Property hinzufügen</DialogTitle>
+          <DialogTitle>{{ t("nav.sidebar.addProperty") }}</DialogTitle>
           <DialogDescription>
-            Die Domain muss in der Search Console dieses Kontos bestätigt sein.
+            {{ t("dashboard.create.description") }}
           </DialogDescription>
         </DialogHeader>
         <form class="grid gap-4" @submit.prevent="createProject">
           <div class="grid gap-2">
-            <Label for="new-property-url">Property-URL</Label>
+            <Label for="new-property-url">{{
+              t("dashboard.create.url")
+            }}</Label>
             <Input
               id="new-property-url"
               v-model="newProjectUrl"
@@ -388,12 +394,14 @@ const createProject = async () => {
             />
           </div>
           <div class="grid gap-2">
-            <Label for="new-property-name">Anzeigename</Label>
+            <Label for="new-property-name">{{
+              t("dashboard.create.name")
+            }}</Label>
             <Input
               id="new-property-name"
               v-model="newProjectName"
               type="text"
-              placeholder="Optional, sonst die Domain"
+              :placeholder="t('dashboard.create.namePlaceholder')"
             />
           </div>
           <DialogFooter>
@@ -402,9 +410,11 @@ const createProject = async () => {
               variant="ghost"
               @click="showCreateDialog = false"
             >
-              Abbrechen
+              {{ t("dashboard.create.cancel") }}
             </Button>
-            <Button type="submit" :loading="createLoading">Hinzufügen</Button>
+            <Button type="submit" :loading="createLoading">{{
+              t("dashboard.create.submit")
+            }}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

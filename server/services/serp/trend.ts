@@ -8,6 +8,7 @@ import { getProjectPerformanceComparisonDateRange } from "#server/utils/project-
 import type {
   RankingsSummary,
   SerpFeatureFlag,
+  SerpGapDay,
   SerpLatestDayBreakdown,
   SerpRankBuckets,
   SerpTrendPoint,
@@ -28,6 +29,11 @@ import {
   SERP_CARRY_LOOKBACK_DAYS,
 } from "./carry-forward";
 import { coverageOf, loadCoverage } from "./coverage";
+import {
+  summarizeGapReasons,
+  unknownCause,
+  type UnknownCause,
+} from "./gap-reasons";
 import { serpDepthOfProject } from "./depth";
 import {
   completeOwnPositions,
@@ -305,13 +311,27 @@ export async function getProjectSerpTrend(
   startDate: string,
   endDate: string,
 ): Promise<SerpTrendPoint[]> {
+  return (
+    await getProjectSerpTrendWithGaps(projectId, domain, startDate, endDate)
+  ).trend;
+}
+
+/** getProjectSerpTrend with the reasons of its days without figures. */
+export async function getProjectSerpTrendWithGaps(
+  projectId: number,
+  domain: string,
+  startDate: string,
+  endDate: string,
+): Promise<{ trend: SerpTrendPoint[]; gaps: SerpGapDay[] }> {
   const positions = await loadCarriedPositions(
     projectId,
     domain,
     startDate,
     endDate,
   );
-  return positions ? buildSerpTrend(positions) : [];
+  return positions
+    ? buildSerpTrendWithGaps(positions)
+    : { trend: [], gaps: [] };
 }
 
 /**
@@ -358,7 +378,7 @@ export async function loadCarriedPositions(
     ...carryForwardRankings({
       // A carried copy keeps the day its result was measured on.
       rows: rows.map((row) => ({ ...row, measuredOn: row.date })),
-      measurements,
+      measurements: measurements.map((m) => ({ ...m, measuredOn: m.date })),
       units,
       frequencyChanges,
       startDate,
@@ -374,7 +394,26 @@ type TrendMeasurement = {
   status: string;
   depthRequested?: number | null;
   depthFetched: number | null;
+  providerTaskId?: string | null;
+  measuredOn?: string;
 };
+
+type TrendInput = {
+  rows: readonly {
+    serpKeywordId: number;
+    date: string;
+    resultCount?: number | null;
+    seResultsCount: number | null;
+    own: Pick<OwnPositionValue, "rank" | "url">;
+    measuredOn?: string;
+  }[];
+  measurements: readonly TrendMeasurement[];
+  measurementDepth: number;
+};
+
+export function buildSerpTrend(input: TrendInput): SerpTrendPoint[] {
+  return buildSerpTrendWithGaps(input).trend;
+}
 
 /**
  * Pure half of getProjectSerpTrend: per day, one observation per unit.
@@ -388,23 +427,15 @@ type TrendMeasurement = {
  *     is not known, so it must not read as "not ranking".
  * A day with any unknown unit gets `null` for every figure. A number
  * summed over fewer keywords would draw a phantom drop; null draws a gap and
- * keeps the day out of every trend computed from this series.
+ * keeps the day out of every trend computed from this series. `gaps` names
+ * the reasons of each such day, taken where its unknown units are counted
+ * (RANKH-160).
  */
-export function buildSerpTrend({
+export function buildSerpTrendWithGaps({
   rows,
   measurements,
   measurementDepth,
-}: {
-  rows: readonly {
-    serpKeywordId: number;
-    date: string;
-    resultCount?: number | null;
-    seResultsCount: number | null;
-    own: Pick<OwnPositionValue, "rank" | "url">;
-  }[];
-  measurements: readonly TrendMeasurement[];
-  measurementDepth: number;
-}): SerpTrendPoint[] {
+}: TrendInput): { trend: SerpTrendPoint[]; gaps: SerpGapDay[] } {
   const coverage = coverageOf(measurements, measurementDepth);
   const measurementByKey = new Map(
     measurements.map((m) => [`${m.serpKeywordId}|${m.date}`, m]),
@@ -415,6 +446,7 @@ export function buildSerpTrend({
     measured: number;
     unknown: number;
     incomplete: number;
+    causes: UnknownCause[];
     depths: number[];
     ranks: (number | null)[];
     pagesTop3: Set<string>;
@@ -429,6 +461,7 @@ export function buildSerpTrend({
       measured: 0,
       unknown: 0,
       incomplete: 0,
+      causes: [],
       depths: [],
       ranks: [],
       pagesTop3: new Set(),
@@ -454,6 +487,16 @@ export function buildSerpTrend({
     if (status !== "ok") bucket.incomplete += 1;
     if (!isValidObservation(status, rank !== null)) {
       bucket.unknown += 1;
+      bucket.causes.push(
+        unknownCause({
+          date: row.date,
+          measurement,
+          row: {
+            measuredOn: row.measuredOn,
+            checkedDepth: covered.checkedDepth,
+          },
+        }),
+      );
       continue;
     }
 
@@ -478,34 +521,44 @@ export function buildSerpTrend({
     bucket.units += 1;
     bucket.incomplete += 1;
     bucket.unknown += 1;
+    bucket.causes.push(
+      unknownCause({ date: measurement.date, measurement, row: null }),
+    );
   }
 
-  return [...byDate.entries()]
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([date, bucket]) => {
-      const rankedOnly = bucket.ranks.filter((r): r is number => r !== null);
-      const gap = bucket.unknown > 0;
-      return {
-        date,
-        trackedCount: bucket.measured,
-        rankingCount: gap ? null : rankedOnly.length,
-        avgPosition: gap ? null : avgPosition(rankedOnly).value,
-        top1: gap ? null : rankedOnly.filter((r) => r <= 1).length,
-        top3: gap ? null : rankedOnly.filter((r) => r <= 3).length,
-        top10: gap ? null : rankedOnly.filter((r) => r <= 10).length,
-        pagesTop3: gap ? null : bucket.pagesTop3.size,
-        pagesTop10: gap ? null : bucket.pagesTop10.size,
-        // Daily trend has no per-row keyword attribution to weight by volume
-        // (see unweightedVisibilityScore's doc comment) — the headline KPI
-        // in summarizeRankings below is the volume-weighted one.
-        visibilityScore: gap ? null : unweightedVisibilityScore(bucket.ranks),
-        unitCount: bucket.units,
-        incompleteCount: bucket.incomplete,
-        unknownCount: bucket.unknown,
-        measuredDepth:
-          bucket.depths.length > 0 ? Math.min(...bucket.depths) : null,
-      };
-    });
+  const days = [...byDate.entries()].sort(([a], [b]) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  );
+  const gaps = days.flatMap(([date, bucket]) =>
+    bucket.unknown > 0
+      ? [{ date, reasons: summarizeGapReasons(bucket.causes) }]
+      : [],
+  );
+  const trend = days.map(([date, bucket]) => {
+    const rankedOnly = bucket.ranks.filter((r): r is number => r !== null);
+    const gap = bucket.unknown > 0;
+    return {
+      date,
+      trackedCount: bucket.measured,
+      rankingCount: gap ? null : rankedOnly.length,
+      avgPosition: gap ? null : avgPosition(rankedOnly).value,
+      top1: gap ? null : rankedOnly.filter((r) => r <= 1).length,
+      top3: gap ? null : rankedOnly.filter((r) => r <= 3).length,
+      top10: gap ? null : rankedOnly.filter((r) => r <= 10).length,
+      pagesTop3: gap ? null : bucket.pagesTop3.size,
+      pagesTop10: gap ? null : bucket.pagesTop10.size,
+      // Daily trend has no per-row keyword attribution to weight by volume
+      // (see unweightedVisibilityScore's doc comment) — the headline KPI
+      // in summarizeRankings below is the volume-weighted one.
+      visibilityScore: gap ? null : unweightedVisibilityScore(bucket.ranks),
+      unitCount: bucket.units,
+      incompleteCount: bucket.incomplete,
+      unknownCount: bucket.unknown,
+      measuredDepth:
+        bucket.depths.length > 0 ? Math.min(...bucket.depths) : null,
+    };
+  });
+  return { trend, gaps };
 }
 
 /**

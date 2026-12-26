@@ -935,6 +935,73 @@ describeIntegration("shared view payloads", () => {
     });
   });
 
+  it("says why a day has no value, by kind and count, without a keyword", async () => {
+    await withCleanDb(async () => {
+      const a = await seedProject("a");
+      await makeSerpRanking({
+        serpKeywordId: a.up.serpKeywordId,
+        date: day(0),
+        items: serp(
+          ...Array.from({ length: 30 }, (_, i): [string, number] => [
+            `other-${i}.example`,
+            i + 1,
+          ]),
+        ),
+      });
+      await db.insert(serpMeasurements).values({
+        serpKeywordId: a.up.serpKeywordId,
+        date: day(0),
+        status: "partial",
+        depthRequested: 100,
+        depthFetched: 30,
+        pagesRequested: 10,
+        pagesOk: 3,
+        startedAt: new Date(),
+        finishedAt: new Date(),
+      });
+
+      const body = await payload<ShareOverviewData>(a.tokens.overview);
+      const shortList = {
+        kind: "shortList",
+        count: 1,
+        checkedDepth: 30,
+        measuredOn: null,
+        of: "own",
+      };
+
+      expect(body.data.trendGaps).toEqual([
+        { date: day(0), visibility: [shortList], averagePosition: [shortList] },
+      ]);
+      expect(keyPaths(body.data.trendGaps, "trendGaps")).toEqual(
+        [
+          ...under("trendGaps[]", ["averagePosition", "date", "visibility"]),
+          ...["averagePosition", "visibility"].flatMap((metric) =>
+            under(`trendGaps[].${metric}[]`, [
+              "checkedDepth",
+              "count",
+              "kind",
+              "measuredOn",
+              "of",
+            ]),
+          ),
+        ].sort(),
+      );
+      const text = JSON.stringify(body.data.trendGaps);
+      for (const keyword of ["shoe-a", "loose-a"]) {
+        expect(text).not.toContain(keyword);
+      }
+      /* Every point without a value says why; every other says nothing. */
+      for (const point of body.data.trend) {
+        const found = body.data.trendGaps!.find(
+          (gap) => gap.date === point.date,
+        );
+        expect((found?.visibility.length ?? 0) > 0).toBe(
+          point.visibility === null,
+        );
+      }
+    });
+  });
+
   it("states a keyword's change as its page does, within the period", async () => {
     await withCleanDb(async () => {
       const a = await seedProject("a");

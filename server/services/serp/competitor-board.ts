@@ -12,6 +12,7 @@ import {
   weekStartIso,
 } from "~~/shared/utils/competitor-board";
 import { completeDayPair, lastCompleteDay } from "~~/shared/utils/complete-day";
+import type { SerpGapDay, SerpGapReason } from "~~/shared/types/serp-rankings";
 import {
   carryForwardRankings,
   SERP_CARRY_LOOKBACK_DAYS,
@@ -27,7 +28,12 @@ import {
   type CoverageOf,
 } from "./coverage";
 import { serpDepthOfProject } from "./depth";
-import { buildDomainDays, type DayRanks } from "./domain-days";
+import {
+  buildDomainDays,
+  buildDomainDaysWithGaps,
+  type DayRanks,
+} from "./domain-days";
+import { competitorGapReasons } from "./gap-reasons";
 import { projectDomain } from "./constants";
 import { completeOwnPositions, ownPositionDomain } from "./own-positions";
 import { toItems } from "./ranking-shapes";
@@ -73,6 +79,11 @@ export type CompetitorBoardSeries = {
   domain: string;
   own: boolean;
   points: CompetitorBoardSeriesPoint[];
+  /**
+   * Why each point without figures has none (RANKH-160): a competitor's
+   * series names the own domain's reasons on a day blank for it, then its own.
+   */
+  gaps?: SerpGapDay[];
 };
 
 export type CompetitorBoardRankingRow = {
@@ -181,7 +192,7 @@ function rankRows(
   return rows.map((row) => {
     const items = toItems(row.items);
     // No entry: missing from a list that ended early, so unknown (RANKH-115).
-    const { complete } = coverage({
+    const { complete, checkedDepth } = coverage({
       serpKeywordId: row.serpKeywordId,
       date: row.date,
       resultCount: items.length,
@@ -192,7 +203,12 @@ function rankRows(
       const rank = rankFor(items, domain);
       if (rank !== null || complete) ranks.set(domain, rank);
     }
-    return { serpKeywordId: row.serpKeywordId, date: row.date, ranks };
+    return {
+      serpKeywordId: row.serpKeywordId,
+      date: row.date,
+      ranks,
+      checkedDepth,
+    };
   });
 }
 
@@ -334,7 +350,7 @@ export async function buildCompetitorBoard(
     if (!lastMeasuredAt || row.date > lastMeasuredAt) lastMeasuredAt = row.date;
   }
 
-  const daysOf = (
+  const withGapsOf = (
     window: { startDate: string; endDate: string },
     ranked: DayRanks[],
     measured: readonly CoverageMeasurement[],
@@ -342,7 +358,7 @@ export async function buildCompetitorBoard(
     new Map(
       participants.map((participant) => [
         participant.domain,
-        buildDomainDays({
+        buildDomainDaysWithGaps({
           ...window,
           rows: ranked,
           measurements: measured,
@@ -353,10 +369,17 @@ export async function buildCompetitorBoard(
         }),
       ]),
     );
-  const current = daysOf(
+  const daysOf = (...args: Parameters<typeof withGapsOf>) =>
+    new Map(
+      [...withGapsOf(...args)].map(([domain, found]) => [domain, found.days]),
+    );
+  const currentWithGaps = withGapsOf(
     filters,
     rankRows(rows, domainList, coverage),
     measurements,
+  );
+  const current = new Map(
+    [...currentWithGaps].map(([domain, found]) => [domain, found.days]),
   );
   const previous = daysOf(
     comparisonRange,
@@ -433,6 +456,20 @@ export async function buildCompetitorBoard(
       };
     });
 
+  /* The reasons of the points seriesOf leaves blank, from the same days. */
+  const gapsOf = (domain: string): SerpGapDay[] => {
+    const ownGaps = currentWithGaps.get(ownDomain)!.gaps;
+    const gaps = currentWithGaps.get(domain)!.gaps;
+    return pointDates.flatMap((date) => {
+      const own = ownGaps.get(date) ?? [];
+      const reasons =
+        domain === ownDomain
+          ? own
+          : competitorGapReasons(own, gaps.get(date) ?? []);
+      return reasons.length > 0 ? [{ date, reasons }] : [];
+    });
+  };
+
   const domains = domainList;
   const scored = keywords.map((keyword) => {
     const perDomain = latest.get(keyword.serpKeywordId);
@@ -467,6 +504,7 @@ export async function buildCompetitorBoard(
       domain: participant.domain,
       own: participant.own,
       points: seriesOf(participant.domain),
+      gaps: gapsOf(participant.domain),
     })),
     ranking,
     matrix: {
@@ -503,7 +541,7 @@ export type VisibilityShare = {
  * top 100 per keyword and day:
  *
  * - `ownByDay`: the own domain's series, one value per measured day, null on a
- *   day with an unknown position.
+ *   day with an unknown position; `ownGaps` says why.
  * - `sharesOn(day)`: the `visibility` column of the board's ranking on that
  *   day, most visible first; empty without a day.
  *
@@ -517,10 +555,13 @@ export async function getVisibilityFigures(
   endDate: string,
 ): Promise<{
   ownByDay: Map<string, number | null>;
+  /** Why each null day of `ownByDay` is null (RANKH-160). */
+  ownGaps: Map<string, SerpGapReason[]>;
   sharesOn: (day: string | null) => Promise<VisibilityShare[]>;
 }> {
   const nothing = {
     ownByDay: new Map<string, number | null>(),
+    ownGaps: new Map<string, SerpGapReason[]>(),
     sharesOn: async () => [],
   };
   const [tracked, competitors] = await Promise.all([
@@ -577,12 +618,12 @@ export async function getVisibilityFigures(
     const rank = onSubdomain(row)
       ? (exactRanks.get(sourceKey(row)) ?? null)
       : row.own.rank;
+    const { complete, checkedDepth } = coverage(row);
     return {
       serpKeywordId: row.serpKeywordId,
       date: row.date,
-      ranks: new Map(
-        rank !== null || coverage(row).complete ? [[ownDomain, rank]] : [],
-      ),
+      ranks: new Map(rank !== null || complete ? [[ownDomain, rank]] : []),
+      checkedDepth,
     };
   });
   const figures = {
@@ -590,7 +631,7 @@ export async function getVisibilityFigures(
     frequencyChanges,
     keywords,
   };
-  const own = buildDomainDays({
+  const { days: own, gaps: ownGaps } = buildDomainDaysWithGaps({
     ...figures,
     rows: ownRows,
     units: keywordRows,
@@ -681,6 +722,7 @@ export async function getVisibilityFigures(
 
   return {
     ownByDay,
+    ownGaps,
     sharesOn,
   };
 }

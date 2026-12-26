@@ -4,6 +4,7 @@ import type { NoteMark } from "~/utils/overview-notes";
 import {
   formatAxisDay,
   axisTicks,
+  lineBridges,
   lineSegments,
   listDays,
   markIndex,
@@ -16,6 +17,7 @@ import {
   type RhSeriesColor,
 } from "~/utils/rh-chart";
 import { localeTag } from "~~/shared/utils/locale-tag";
+import type { SerpGapDay } from "~~/shared/types/serp-rankings";
 
 const props = withDefaults(
   defineProps<{
@@ -26,6 +28,10 @@ const props = withDefaults(
       name: string;
       color: RhSeriesColor;
       points: Array<{ date: string; value: number | null }>;
+      /** The own domain, whose reasons a gap names first. */
+      own?: boolean;
+      /** Why a point is null; read with `bridgeGaps` only. */
+      gaps?: SerpGapDay[];
     }>;
     /** Average position: 1 belongs on top. */
     inverted?: boolean;
@@ -46,6 +52,11 @@ const props = withDefaults(
     locale?: string;
     /** Names and last values at the right end of the lines. */
     endLabel?: boolean;
+    /**
+     * Links two measured points across the days between them with a thin
+     * dashed line, and says on each null day why it has no value (RANKH-160).
+     */
+    bridgeGaps?: boolean;
   }>(),
   {
     inverted: false,
@@ -56,6 +67,7 @@ const props = withDefaults(
     unit: "",
     locale: "de",
     endLabel: true,
+    bridgeGaps: false,
   },
 );
 
@@ -138,12 +150,28 @@ const chart = computed(() => {
       })),
     );
     const last = lineSegments(placed).at(-1)?.at(-1);
+    /* Only across days without figures for a reason, see lineBridges. */
+    const gapDays = new Set(line.gaps?.map((day) => day.date));
+    const bridges = props.bridgeGaps
+      ? lineBridges(placed, (point) => gapDays.has(point.date)).map(
+          ({ from, to }) => ({
+            x1: from.x,
+            y1: y(from.value),
+            x2: to.x,
+            y2: y(to.value),
+          }),
+        )
+      : [];
 
     return {
       key: line.key,
       name: line.name,
+      own: line.own,
+      gaps: line.gaps,
+      points: placed,
       color: RH_SERIES_COLOR[line.color],
       segments,
+      bridges,
       end: last
         ? { x: last.x, y: y(last.value), value: withUnit(last.value) }
         : null,
@@ -182,7 +210,7 @@ const chart = computed(() => {
 </script>
 
 <template>
-  <div ref="frame" class="w-full min-w-0">
+  <div ref="frame" class="w-full min-w-0" :class="{ relative: bridgeGaps }">
     <svg
       width="100%"
       :height="height"
@@ -226,6 +254,24 @@ const chart = computed(() => {
       />
 
       <g v-for="line in chart.lines" :key="line.key">
+        <!-- Across a gap: thinner and dashed, a dot at each measured end. -->
+        <g
+          v-for="(bridge, index) in line.bridges"
+          :key="`bridge-${index}`"
+          data-bridge
+        >
+          <line
+            :x1="bridge.x1"
+            :y1="bridge.y1"
+            :x2="bridge.x2"
+            :y2="bridge.y2"
+            :stroke="line.color"
+            stroke-width="1"
+            stroke-dasharray="2 3"
+          />
+          <circle :cx="bridge.x1" :cy="bridge.y1" r="2.5" :fill="line.color" />
+          <circle :cx="bridge.x2" :cy="bridge.y2" r="2.5" :fill="line.color" />
+        </g>
         <template v-for="(run, index) in line.segments" :key="index">
           <polyline
             v-if="run.length > 1"
@@ -281,6 +327,16 @@ const chart = computed(() => {
         </text>
       </g>
     </svg>
+    <RhGapStrips
+      v-if="bridgeGaps"
+      :lines="chart.lines"
+      :start="chart.left"
+      :end="chart.left + chart.plotWidth"
+      :top="chart.plot.top"
+      :height="chart.plot.height"
+      :width="width"
+      :locale="locale"
+    />
     <ul
       v-if="chart.legend.length > 0"
       class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[12px]"

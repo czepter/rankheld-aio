@@ -215,6 +215,27 @@ describe("fillMissingMeasurements", () => {
   // 2026-10-07 12:00 UTC: grace passed, the closed days are 10-06, 10-05, 10-04.
   const now = new Date("2026-10-07T12:00:00Z");
 
+  // RANKH-161: the same-day catch-up posts until 20:30 UTC, so a day may not
+  // be judged before then; it is judged from 06:00 UTC of the next day.
+  it("does not judge a day before the catch-up window of that day is over", async () => {
+    const judged = async (at: string) => {
+      mocks.listActiveUnitsLackingRowOn.mockClear();
+      mocks.listActiveUnitsLackingRowOn.mockResolvedValue([]);
+      await fillMissingMeasurements(new Date(at));
+      return mocks.listActiveUnitsLackingRowOn.mock.calls.map(
+        ([date]) => date as string,
+      );
+    };
+    for (const at of [
+      "2026-12-25T20:30:00Z",
+      "2026-12-25T23:59:59Z",
+      "2026-12-26T05:59:59Z",
+    ]) {
+      expect(await judged(at)).not.toContain("2026-12-25");
+    }
+    expect(await judged("2026-12-26T06:00:00Z")).toContain("2026-12-25");
+  });
+
   it("writes failed/unknown rows for due units without a row", async () => {
     mocks.listActiveUnitsLackingRowOn.mockImplementation(
       async (date: string) =>

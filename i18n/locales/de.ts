@@ -464,6 +464,7 @@ export default {
           "monthly-cloud-cwv": "Monatliche Cloud CWV",
           "monthly-t2-derivation": "Monatliche T2-Derivation",
           "daily-serp-tracking": "Tägliches SERP-Tracking",
+          "serp-catch-up": "SERP-Nachholen am selben Tag",
           "monthly-dataforseo-locations-sync":
             "Monatlicher Standort-/Sprach-Sync",
           "daily-search-volume": "Tägliches Suchvolumen",
@@ -6314,6 +6315,17 @@ export default {
     idleHint: "Wird nicht gemessen.",
   },
   serp: {
+    gaps: {
+      keywords: "{count} Keyword unbekannt | {count} Keywords unbekannt",
+      shortList: "Liste nur bis Platz {depth} geprüft",
+      shortListNoDepth: "Liste unvollständig",
+      missed: "Messung ausgeblieben",
+      failed: "Messung fehlgeschlagen",
+      empty: "leere Antwort",
+      carried: "Messung vom {date}",
+      ownDomain: "Eigene Domain",
+      noValue: "{date}: kein Wert",
+    },
     features: {
       compareSites: "Weitere Websites",
     },
@@ -8259,6 +8271,56 @@ export default {
       ok: "in Ordnung",
       warning: "Warnung",
       error: "Fehler",
+    },
+  },
+  dashboard: {
+    searchLabel: "Domain suchen",
+    empty: "Noch keine Property angelegt.",
+    noMatch: "Keine Property passt zur Suche.",
+    chip: {
+      setup: "Einrichtung",
+      current: "Aktuell",
+      stale: "Sync {days} Tage alt",
+    },
+    clicks: "Klicks, 28 Tage",
+    counts: {
+      keywords: "{count} Keywords | {count} Keywords",
+      pages: "{count} Seiten | {count} Seiten",
+      competitors: "{count} Wettbewerber | {count} Wettbewerber",
+    },
+    pending:
+      "Die Property ist angelegt. Es fehlt noch der Zugriff auf die Search Console, danach starten Sync und erster Crawl.",
+    connect: "Search Console verbinden",
+    usage: {
+      title: "Verbrauch",
+      link: "Konto öffnen",
+      scope: "Über alle Properties",
+      keywords: "Aktive getrackte Keywords",
+      pages: "Erfasste Seiten",
+    },
+    activity: {
+      title: "Letzte Aktivität",
+      empty: "Keine Aktivität",
+      what: {
+        backfill: "Verlauf abgerufen",
+        incremental: "Daten aktualisiert",
+        serpDone: "Rankings aktualisiert",
+        serpFailed: "Messung fehlgeschlagen",
+        discovery: "Seiten erfasst",
+        statusCheck: "Seiten geprüft",
+        cwv: "Core Web Vitals gemessen",
+      },
+    },
+    create: {
+      description:
+        "Die Domain muss in der Search Console dieses Kontos bestätigt sein.",
+      url: "Property-URL",
+      name: "Anzeigename",
+      namePlaceholder: "Optional, sonst die Domain",
+      cancel: "Abbrechen",
+      submit: "Hinzufügen",
+      failed: "Property konnte nicht erstellt werden",
+      failedHint: "Bitte prüfe die Domain.",
     },
   },
   gscOauth: {

@@ -76,6 +76,21 @@ export const emailStrings = {
       cta: "Einladung ansehen",
       expires: "Der Link gilt {days} Tage und nur für diese E-Mail-Adresse.",
     },
+    serpCatchUp: {
+      subject: "Rank-Tracking: {count} Messungen am {date} ausgeblieben",
+      subjectOne: "Rank-Tracking: 1 Messung am {date} ausgeblieben",
+      heading: "Messungen ausgeblieben",
+      intro:
+        "Für {count} fällige Keywords wurde am {date} kein Messauftrag erteilt, auch nicht bei den Nachholversuchen bis {lastAttempt} UTC. Für diesen Tag gibt es keinen Messwert.",
+      introOne:
+        "Für 1 fälliges Keyword wurde am {date} kein Messauftrag erteilt, auch nicht bei den Nachholversuchen bis {lastAttempt} UTC. Für diesen Tag gibt es keinen Messwert.",
+      missing: "Fehlende Messungen",
+      date: "Tag (UTC)",
+      lastError: "Letzter Fehler",
+      noError: "Kein Fehler gespeichert",
+      cta: "DataForSEO-Status ansehen",
+      note: "Keywords am Kostenlimit sind nicht mitgezählt. Der nächste Tageslauf beginnt um 04:00 UTC.",
+    },
     spendLimit: {
       subject: "Kostenlimit {level}: {scopeLabel}",
       heading: "Kostenlimit zu {percent} % erreicht",
@@ -337,6 +352,21 @@ export const emailStrings = {
       cta: "View the invitation",
       expires:
         "The link is valid for {days} days and only for this email address.",
+    },
+    serpCatchUp: {
+      subject: "Rank tracking: {count} measurements missing on {date}",
+      subjectOne: "Rank tracking: 1 measurement missing on {date}",
+      heading: "Measurements missing",
+      intro:
+        "{count} keywords that were due on {date} got no measurement task, not even in the catch-up attempts until {lastAttempt} UTC. There is no value for that day.",
+      introOne:
+        "1 keyword that was due on {date} got no measurement task, not even in the catch-up attempts until {lastAttempt} UTC. There is no value for that day.",
+      missing: "Missing measurements",
+      date: "Day (UTC)",
+      lastError: "Last error",
+      noError: "No error recorded",
+      cta: "View DataForSEO status",
+      note: "Keywords held at a spend limit are not counted. The next daily run starts at 04:00 UTC.",
     },
     spendLimit: {
       subject: "Spend limit {level}: {scopeLabel}",

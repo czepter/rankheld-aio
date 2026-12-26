@@ -29,9 +29,9 @@ describe("usage on the properties page", () => {
   const page = read("dashboard.vue");
 
   it("shows two plain counts and a link to the account", () => {
-    expect(page).toContain('title="Verbrauch"');
-    expect(page).toContain('"Aktive getrackte Keywords"');
-    expect(page).toContain('"Erfasste Seiten"');
+    expect(page).toContain(`:title="t('dashboard.usage.title')"`);
+    expect(page).toContain('t("dashboard.usage.keywords")');
+    expect(page).toContain('t("dashboard.usage.pages")');
     expect(page).toContain(`:link-to="localePath('/account')"`);
     /* No limit exists, so nothing is measured against one. */
     expect(page).not.toMatch(/RhMeter|Kontingent| von \{\{|%/);

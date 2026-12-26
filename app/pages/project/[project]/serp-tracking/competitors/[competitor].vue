@@ -8,6 +8,7 @@ import {
   type ProjectPerformanceFilters,
 } from "~/utils/project-performance-filters";
 import { shouldDownsampleToWeeks } from "~~/shared/utils/competitor-board";
+import type { SerpGapReason } from "~~/shared/types/serp-rankings";
 
 definePageMeta({
   middleware: "auth",
@@ -68,6 +69,12 @@ type DetailResponse = {
       avgPosition: number | null;
       coverage: number | null;
     };
+  }[];
+  /** Why a side of a `series` point has no figures (RANKH-160). */
+  seriesGaps?: {
+    date: string;
+    own: SerpGapReason[];
+    rival: SerpGapReason[];
   }[];
   keywords: {
     cuid: string;
@@ -373,6 +380,7 @@ async function untrack() {
         <AppCompetitorDuelChart
           v-model:metric="metric"
           :series="detail.series"
+          :series-gaps="detail.seriesGaps ?? []"
           :start-date="performanceFilters.startDate"
           :end-date="performanceFilters.endDate"
           :own-name="ownName"

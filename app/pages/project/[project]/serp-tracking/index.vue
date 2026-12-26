@@ -47,7 +47,7 @@ definePageMeta({
 const route = useRoute();
 const router = useRouter();
 const localePath = useLocalePath();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const projectId = route.params.project as string;
 const projectBase = `/project/${projectId}`;
 
@@ -567,6 +567,8 @@ const moverPath = (id: string) =>
               :start-date="visibility.dates[0]!"
               :end-date="visibility.dates.at(-1)!"
               :series="visibility.series"
+              bridge-gaps
+              :locale="locale"
               axis="percent"
               unit=" %"
               :summary="

@@ -31,6 +31,7 @@ import { processRecommendations } from "./processors/recommendations";
 import { processSearchOpportunities } from "./processors/search-opportunities";
 import { processCacheWarm } from "./processors/cache-warm";
 import { processSerpEnqueue } from "./processors/serp-enqueue";
+import { processSerpCatchUp } from "./processors/serp-catch-up";
 import { processSerpVolumeEnqueue } from "./processors/serp-volume-enqueue";
 import { processDataForSeoLocationsSync } from "./processors/dataforseo-locations-sync";
 import { processSerpReconcile } from "./processors/serp-reconcile";
@@ -63,6 +64,7 @@ import {
   scheduleDailySearchVolume,
   scheduleMonthlyDataForSeoLocationsSync,
   scheduleSerpReconcile,
+  scheduleSerpCatchUp,
   scheduleDailySiteAuditTick,
   scheduleGscSiteHealth,
   scheduleDailyMaintenance,
@@ -148,6 +150,8 @@ export async function startWorkers() {
 
   queueWorkers.push(createWorker("serp-enqueue", processSerpEnqueue, 2));
 
+  queueWorkers.push(createWorker("serp-catch-up", processSerpCatchUp, 1));
+
   queueWorkers.push(createWorker("serp-volume", processSerpVolumeEnqueue, 2));
 
   queueWorkers.push(
@@ -224,6 +228,8 @@ export async function startWorkers() {
     cronJobs.push(onpageRollupCron);
     const serpTrackingCron = await scheduleDailySerpTracking();
     cronJobs.push(serpTrackingCron);
+    const serpCatchUpCron = await scheduleSerpCatchUp();
+    cronJobs.push(serpCatchUpCron);
     const searchVolumeCron = await scheduleDailySearchVolume();
     cronJobs.push(searchVolumeCron);
     const dataforseoLocationsSyncCron =

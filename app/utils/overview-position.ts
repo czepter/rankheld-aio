@@ -1,5 +1,6 @@
 import type { CompetitorBoard } from "~~/server/services/serp/competitor-board";
 import type { RhSeriesColor } from "./rh-chart";
+import type { SerpGapDay } from "~~/shared/types/serp-rankings";
 
 type BoardSlice = Pick<CompetitorBoard, "ownDomain" | "series" | "ranking">;
 
@@ -8,6 +9,9 @@ export type PositionSeries = {
   name: string;
   color: RhSeriesColor;
   points: Array<{ date: string; value: number | null }>;
+  own: boolean;
+  /** Why a point is null (RANKH-160). */
+  gaps: SerpGapDay[];
 };
 
 /**
@@ -24,15 +28,17 @@ export function positionSeries(board: BoardSlice | null) {
     key: PositionSeries["key"],
     name: string,
     color: RhSeriesColor,
-    points: BoardSlice["series"][number]["points"],
+    series: BoardSlice["series"][number],
   ): PositionSeries => ({
     key,
     name,
     color,
-    points: points.map((point) => ({
+    points: series.points.map((point) => ({
       date: point.date,
       value: point.avgPosition,
     })),
+    own: series.own,
+    gaps: series.gaps ?? [],
   });
 
   const strongest = board.ranking.find((row) => !row.own);
@@ -44,9 +50,9 @@ export function positionSeries(board: BoardSlice | null) {
 
   return {
     series: [
-      line("own", board.ownDomain || own.domain, "blue", own.points),
+      line("own", board.ownDomain || own.domain, "blue", own),
       ...(competitor && theirs
-        ? [line("competitor", competitor, "orange", theirs.points)]
+        ? [line("competitor", competitor, "orange", theirs)]
         : []),
     ],
     competitor,

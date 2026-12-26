@@ -72,9 +72,14 @@ export type RankCheckBatchPlan = {
 export type SkipCollector = {
   /** Units the limits kept out of the batch entirely. */
   readonly unitsSkipped: number;
+  /**
+   * The ids of those units, where the caller passed them to `countUnit`. The
+   * same-day catch-up reads them: a unit held at a limit is no failed run.
+   */
+  readonly skippedUnitIds: readonly number[];
   /** `projectId` null: nobody tracks the unit, only an instance limit held it back. */
   add(projectId: number | null, scope: SpendScope, unitId: number): void;
-  countUnit(): void;
+  countUnit(unitId?: number): void;
   flush(now: Date): Promise<void>;
 };
 
@@ -86,9 +91,13 @@ export function createSkipCollector(
     { projectId: number | null; scope: SpendScope; units: Set<number> }
   >();
   let unitsSkipped = 0;
+  const skippedUnitIds = new Set<number>();
   return {
     get unitsSkipped() {
       return unitsSkipped;
+    },
+    get skippedUnitIds() {
+      return [...skippedUnitIds];
     },
     add(projectId, scope, unitId) {
       const key = `${projectId}:${scope}`;
@@ -99,8 +108,9 @@ export function createSkipCollector(
       }
       entry.units.add(unitId);
     },
-    countUnit() {
+    countUnit(unitId) {
       unitsSkipped += 1;
+      if (unitId !== undefined) skippedUnitIds.add(unitId);
     },
     async flush(now) {
       if (byKey.size === 0) return;
@@ -192,7 +202,7 @@ export async function planRankCheckBatch(
     if (!decision || !decision.admitted) {
       // Nobody can pay: not posted, and the reason is kept for every tracker.
       if (decision && decision.refused.length > 0) {
-        skips.countUnit();
+        skips.countUnit(unitId);
         for (const refused of decision.refused) {
           skips.add(refused.projectId, refused.scope, unitId);
         }

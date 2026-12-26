@@ -260,6 +260,21 @@ const QUEUE_DEFINITIONS = {
       removeOnFail: { age: 30 * DAY, count: 1_000 },
     },
   },
+  /**
+   * The hourly same-day catch-up of the daily run (RANKH-161). It posts paid
+   * tasks through serpEnqueue's path, so serpEnqueue's policy. The job catches
+   * provider failures itself (the next hour is its retry); what reaches the
+   * queue is a database or Redis failure, and a second attempt cannot pay
+   * twice: the same-day claim keeps a posted unit from being posted again.
+   */
+  serpCatchUp: {
+    name: "serp-catch-up",
+    jobOptions: {
+      attempts: 2,
+      backoff: { type: "exponential", delay: 30_000 },
+      removeOnFail: { age: 30 * DAY, count: 1_000 },
+    },
+  },
   serpDerive: { name: "serp-derive", jobOptions: {} },
   serpVolume: {
     name: "serp-volume",

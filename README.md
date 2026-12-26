@@ -119,6 +119,8 @@ Never commit real values. `.gitignore` excludes `.env` and `.env.*` except `.env
 
 **Health.** `GET /api/health` is the readiness check (database and Redis), `GET /api/health/live` is liveness without I/O, `GET /api/health/worker` reports whether a worker is alive (the worker publishes a heartbeat through Redis). Admins see queues, schedules and task events at `/admin/workers`.
 
+**Client address.** The request limits count per client address: the entry `TRUSTED_PROXY_COUNT` places from the right in `X-Forwarded-For` (default 1, for one proxy in front of the app), else the address of the connection. Set it to the number of proxies of your own in front of the app; 0 means none.
+
 **Deployment files.**
 
 - `docker-compose.coolify.yml`: template for Coolify. Secrets come from Coolify's `SERVICE_*` variables.

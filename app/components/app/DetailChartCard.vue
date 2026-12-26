@@ -222,6 +222,7 @@ const selectDay = (date: string) => {
           :marks="marks"
           :summary="summary"
           :locale="locale"
+          :bridge-gaps="active.bridgeGaps"
         />
       </template>
       <div

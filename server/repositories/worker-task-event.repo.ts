@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { workerTaskEvents } from "#server/db/schema.postgres";
@@ -86,6 +86,37 @@ export async function listSerpFetchSummariesSince(
       ),
     )
     .orderBy(desc(workerTaskEvents.createdAt), desc(workerTaskEvents.id));
+}
+
+/**
+ * The newest failure of any of `taskNames` since `since` that carries an error
+ * message, or null. For the operator mail of the SERP catch-up, which quotes
+ * the last error of the day.
+ */
+export async function findLatestFailureSince(
+  taskNames: string[],
+  since: Date,
+): Promise<{ createdAt: Date; errorMessage: string } | null> {
+  if (taskNames.length === 0) return null;
+  const [row] = await db
+    .select({
+      createdAt: workerTaskEvents.createdAt,
+      errorMessage: workerTaskEvents.errorMessage,
+    })
+    .from(workerTaskEvents)
+    .where(
+      and(
+        inArray(workerTaskEvents.taskName, taskNames),
+        eq(workerTaskEvents.status, "failure"),
+        isNotNull(workerTaskEvents.errorMessage),
+        gte(workerTaskEvents.createdAt, since),
+      ),
+    )
+    .orderBy(desc(workerTaskEvents.createdAt), desc(workerTaskEvents.id))
+    .limit(1);
+  return row?.errorMessage
+    ? { createdAt: row.createdAt, errorMessage: row.errorMessage }
+    : null;
 }
 
 export type WorkerTaskEventFilters = {

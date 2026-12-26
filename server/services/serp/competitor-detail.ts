@@ -15,6 +15,7 @@ import {
 } from "~~/shared/utils/competitor-board";
 import { completeDayPair, lastCompleteDay } from "~~/shared/utils/complete-day";
 import { avgPosition } from "~~/shared/utils/serp-position";
+import type { SerpGapReason } from "~~/shared/types/serp-rankings";
 import {
   type CompareSitesKeywordPresence,
   type CompareSitesPresence,
@@ -29,7 +30,13 @@ import {
   type CoverageMeasurement,
   type CoverageOf,
 } from "./coverage";
-import { buildDomainDays, type DayRanks, type DomainDay } from "./domain-days";
+import {
+  buildDomainDays,
+  buildDomainDaysWithGaps,
+  type DayRanks,
+  type DomainDay,
+} from "./domain-days";
+import { competitorGapReasons } from "./gap-reasons";
 import { toItems } from "./ranking-shapes";
 
 /**
@@ -105,6 +112,15 @@ export type CompetitorDetail = {
     } | null;
   };
   series: CompetitorDetailSeriesPoint[];
+  /**
+   * Why a side of a `series` point has no figures (RANKH-160): the rival
+   * names the own reasons on a day blank for the own side, then its own.
+   */
+  seriesGaps?: {
+    date: string;
+    own: SerpGapReason[];
+    rival: SerpGapReason[];
+  }[];
   keywords: {
     cuid: string;
     keyword: string;
@@ -163,13 +179,21 @@ function rankRows(
   return rows.map((row) => {
     const items = toItems(row.items);
     // No entry: missing from a list that ended early, so unknown (RANKH-115).
-    const { complete } = coverage({ ...row, resultCount: items.length });
+    const { complete, checkedDepth } = coverage({
+      ...row,
+      resultCount: items.length,
+    });
     const ranks = new Map<string, number | null>();
     for (const domain of domains) {
       const rank = rankFor(items, domain).position;
       if (rank !== null || complete) ranks.set(domain, rank);
     }
-    return { serpKeywordId: row.serpKeywordId, date: row.date, ranks };
+    return {
+      serpKeywordId: row.serpKeywordId,
+      date: row.date,
+      ranks,
+      checkedDepth,
+    };
   });
 }
 
@@ -292,6 +316,7 @@ export async function buildCompetitorDetail(
       asOf: null,
       duel: emptyDuel,
       series: [],
+      seriesGaps: [],
       keywords: [],
       rivalPages: [],
       movements: [],
@@ -374,8 +399,18 @@ export async function buildCompetitorDetail(
     allParticipantDomains,
     comparisonCoverage,
   );
-  const ownDays = daysOf(filters, ranked, measurements, ownDomain);
-  const rivalDays = daysOf(filters, ranked, measurements, rivalDomain);
+  const withGapsOf = (domain: string) =>
+    buildDomainDaysWithGaps({
+      ...filters,
+      rows: ranked,
+      measurements,
+      units: keywordRows,
+      frequencyChanges,
+      keywords,
+      domain,
+    });
+  const { days: ownDays, gaps: ownGaps } = withGapsOf(ownDomain);
+  const { days: rivalDays, gaps: rivalGaps } = withGapsOf(rivalDomain);
   const ownDaysBefore = daysOf(
     comparisonRange,
     rankedBefore,
@@ -610,6 +645,11 @@ export async function buildCompetitorDetail(
       headToHead,
     },
     series,
+    seriesGaps: series.flatMap(({ date }) => {
+      const own = ownGaps.get(date) ?? [];
+      const rival = competitorGapReasons(own, rivalGaps.get(date) ?? []);
+      return own.length > 0 || rival.length > 0 ? [{ date, own, rival }] : [];
+    }),
     keywords: keywordRowsOut,
     rivalPages,
     movements,

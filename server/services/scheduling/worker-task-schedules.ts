@@ -26,6 +26,7 @@ type WorkerQueues = {
   cwvScheduled: QueueAddOnly;
   t2Derive: QueueAddOnly;
   serpEnqueue: QueueAddOnly;
+  serpCatchUp: QueueAddOnly;
   dataforseoLocationsSync: QueueAddOnly;
   serpVolume: QueueAddOnly;
   onpageRollup: QueueAddOnly;
@@ -77,6 +78,14 @@ export const workerTaskScheduleDefinitions = [
     label: "Daily SERP tracking",
     taskName: "daily-serp-tracking",
     cronExpression: "0 4 * * *",
+  },
+  // Same-day catch-up of the daily run (RANKH-161); the expression is
+  // SERP_CATCH_UP_CRON in server/services/serp/catch-up.ts.
+  {
+    id: "serp-catch-up",
+    label: "SERP same-day catch-up",
+    taskName: "serp-catch-up",
+    cronExpression: "30 5-20 * * *",
   },
   {
     id: "monthly-dataforseo-locations-sync",
@@ -220,6 +229,7 @@ const scheduleDirectQueueNames: Record<WorkerTaskScheduleId, string[]> = {
   "monthly-cloud-cwv": ["cwv-scheduled", "cwv-on-discovery"],
   "monthly-t2-derivation": ["t2-derive"],
   "daily-serp-tracking": ["serp-enqueue"],
+  "serp-catch-up": ["serp-catch-up"],
   "monthly-dataforseo-locations-sync": ["dataforseo-locations-sync"],
   "daily-search-volume": ["serp-volume"],
   "daily-onpage-rollup": ["onpage-rollup"],
@@ -733,6 +743,20 @@ export async function triggerWorkerTaskSchedule(
           status: "pending",
         });
       }
+    } else if (schedule.id === "serp-catch-up") {
+      const jobId = `serp-catch-up-manual-${now()}`;
+      await taskQueues.serpCatchUp.add(jobId, { triggeredBy });
+      queued++;
+      await recordRequiredAuditEvent(recordAuditEvent, {
+        source: "admin",
+        eventType: "queued",
+        taskName: "serp-catch-up",
+        queueName: "serp-catch-up",
+        jobId,
+        cronExpression: schedule.cronExpression,
+        triggeredBy,
+        status: "pending",
+      });
     } else if (
       schedule.id === "daily-serp-tracking" ||
       schedule.id === "monthly-dataforseo-locations-sync" ||

@@ -7,6 +7,7 @@ import { englishT, germanT } from "../test/locale-t";
 import { click, findAll, mount, settle, textOf } from "../test/mount";
 import * as kpiSelect from "../utils/kpi-select";
 import * as rhChart from "../utils/rh-chart";
+import * as gapReasons from "../utils/gap-reasons";
 import * as serpHeadline from "../utils/serp-headline";
 import * as asOfLine from "../utils/as-of-line";
 import * as auditOverview from "../utils/audit-overview";
@@ -247,6 +248,7 @@ async function setup(
       query,
     }),
     useI18n: () => ({ t, locale: vue.ref(locale) }),
+    useId: () => "gap-note",
     useRequestHeaders: () => ({ "x-forwarded-for": "203.0.113.7" }),
     useRequestEvent: () => ({}),
     setResponseStatus,
@@ -283,6 +285,7 @@ async function setup(
     "~/utils/share-view": shareView,
     "~/utils/unknown-rank": unknownRank,
     "~/utils/rh-chart": rhChart,
+    "~/utils/gap-reasons": gapReasons,
     "~/utils/serp-headline": serpHeadline,
     "~/utils/kpi-select": kpiSelect,
     "~~/shared/utils/rh-delta": rhDelta,
@@ -309,6 +312,7 @@ async function setup(
     RhDetailKpiStrip: "rh/RhDetailKpiStrip",
     RhKpi: "rh/RhKpi",
     RhLineChart: "rh/RhLineChart",
+    RhGapStrips: "rh/RhGapStrips",
     RhMeter: "rh/RhMeter",
     RhSegmented: "rh/RhSegmented",
     ShareChange: "share/ShareChange",
@@ -1108,6 +1112,75 @@ describe("/s/[token]", () => {
       expect(textOf(root)).not.toContain(`${date} 0`);
     },
   );
+
+  /* RANKH-160: the line goes on across the day, dashed, and the day says
+     why it has no value; kinds and counts only, no keyword. */
+  const explained: SharePayload = {
+    ...gapped,
+    data: {
+      ...(gapped.data as ShareOverviewData),
+      trendGaps: [
+        {
+          date: "2026-11-04",
+          visibility: [
+            {
+              kind: "shortList",
+              count: 1,
+              checkedDepth: 30,
+              measuredOn: null,
+              of: "own",
+            },
+          ],
+          averagePosition: [
+            {
+              kind: "missed",
+              count: 2,
+              checkedDepth: null,
+              measuredOn: "2026-11-02",
+              of: "own",
+            },
+          ],
+        },
+      ],
+    },
+  };
+
+  it.each([
+    [
+      "de",
+      "4. Nov.: kein Wert. 1 Keyword unbekannt: Liste nur bis Platz 30 geprüft",
+    ],
+    [
+      "en",
+      "4 Nov: no value. 1 keyword unknown: list checked only to position 30",
+    ],
+  ] as const)(
+    "links the measured days across an incomplete one and says why (%s)",
+    async (locale, label) => {
+      const page = await render(explained, { locale });
+
+      expect(page.html.match(/<polyline/g)).toHaveLength(2);
+      expect(page.html.match(/data-bridge/g)).toHaveLength(1);
+      expect(page.html).toContain(`aria-label="${label}"`);
+      /* Still no value for the day. */
+      expect(page.html.match(/<title>/g)).toHaveLength(4);
+    },
+  );
+
+  it("says the reason of the average position under its own metric", async () => {
+    const context = await setup(explained);
+    const root = mount(context.host, () => ({}), context.register);
+    await settle();
+    click(root, "Ø Position");
+    await settle();
+
+    const strip = findAll(root, (node) => node.tag === "button").find(
+      (node) => typeof node.props["aria-label"] === "string",
+    );
+    expect(strip?.props["aria-label"]).toBe(
+      "4. Nov.: kein Wert. 2 Keywords unbekannt: Messung ausgeblieben (Messung vom 02.11.)",
+    );
+  });
 
   it("speaks English under the English address", async () => {
     const page = await render(overview, { locale: "en" });
