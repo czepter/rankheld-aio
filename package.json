@@ -35,6 +35,7 @@
     "db:seed-team-demo": "tsx scripts/seed-team-demo.ts",
     "prod:export": "node scripts/prod-export.mjs",
     "prod:import": "node scripts/prod-import.mjs",
+    "restore:drill": "node scripts/restore-drill/restore-drill.mjs",
     "serp:reprocess-raw": "tsx scripts/serp-reprocess-raw.ts",
     "serp:backfill-own-positions": "tsx scripts/serp-backfill-own-positions.ts"
   },

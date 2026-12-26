@@ -44,6 +44,8 @@ export default defineConfig({
             "shared/**/__tests__/**/*.ts",
             "i18n/**/*.test.ts",
             "i18n/**/__tests__/**/*.ts",
+            // Die übrigen Skript-Tests laufen mit `node --test`.
+            "scripts/restore-drill/**/*.test.mjs",
           ],
           exclude: ["**/node_modules/**", "**/*.itest.ts"],
         },
