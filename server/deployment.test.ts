@@ -139,3 +139,23 @@ describe("legal page links", () => {
     },
   );
 });
+
+/* The `image` of one service, read as text like serviceEnvironment above. */
+function serviceImage(compose: string, service: string) {
+  const block =
+    compose.split(`\n  ${service}:\n`)[1]?.split(/\n {0,2}(?=\S)/)[0] ?? "";
+  return block.match(/^ {4}image: "?([^"\n]+)"?$/m)?.[1];
+}
+
+describe("app image tag", () => {
+  // One variable pins the release for app and worker together, so the two
+  // services never run different builds. Unset, both follow `latest`.
+  it("docker-compose.coolify.yml tags app and worker from VERSION, default latest", () => {
+    const compose = readFileSync("docker-compose.coolify.yml", "utf8");
+
+    expect(serviceImage(compose, "app")).toBe(
+      "ghcr.io/czepter/rankheld-aio:${VERSION:-latest}",
+    );
+    expect(serviceImage(compose, "worker")).toBe(serviceImage(compose, "app"));
+  });
+});
