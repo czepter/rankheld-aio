@@ -7,7 +7,14 @@
  */
 import type { SerpFrequencyChange } from "~~/shared/utils/serp-fetch-frequency";
 import { avgPosition } from "~~/shared/utils/serp-position";
+import type { SerpGapReason } from "~~/shared/types/serp-rankings";
 import { carryForwardRankings } from "./carry-forward";
+import {
+  summarizeGapReasons,
+  unknownCause,
+  type GapMeasurement,
+  type UnknownCause,
+} from "./gap-reasons";
 import { visibilityScore } from "./ranking-shapes";
 
 export type DayRanks = {
@@ -15,6 +22,10 @@ export type DayRanks = {
   date: string;
   /** Position per domain, null when not ranking; no entry when unknown. */
   ranks: ReadonlyMap<string, number | null>;
+  /** How far the list was checked (listCoverage); names a short list's depth. */
+  checkedDepth?: number | null;
+  /** The day the list was measured on; set on a carried copy. */
+  measuredOn?: string;
 };
 
 export type DomainDay = {
@@ -28,7 +39,17 @@ export type DomainDay = {
   ranks: Map<number, number | null>;
 };
 
-export function buildDomainDays({
+export function buildDomainDays(
+  input: Parameters<typeof buildDomainDaysWithGaps>[0],
+): Map<string, DomainDay | null> {
+  return buildDomainDaysWithGaps(input).days;
+}
+
+/**
+ * `buildDomainDays` with the reasons of every day that is null (RANKH-160):
+ * each comes from the keyword that made the day null, at the same place.
+ */
+export function buildDomainDaysWithGaps({
   rows,
   measurements,
   units,
@@ -40,21 +61,30 @@ export function buildDomainDays({
 }: {
   rows: readonly DayRanks[];
   /** A measurement without a row (failed, empty) leaves its day incomplete. */
-  measurements: readonly {
+  measurements: readonly ({
     serpKeywordId: number;
     date: string;
-    status: string;
-  }[];
+  } & GapMeasurement)[];
   units: readonly { id: number; fetchFrequency: string }[];
   frequencyChanges: readonly SerpFrequencyChange[];
   startDate: string;
   endDate: string;
   keywords: readonly { serpKeywordId: number; volume: number | null }[];
   domain: string;
-}): Map<string, DomainDay | null> {
+}): {
+  days: Map<string, DomainDay | null>;
+  gaps: Map<string, SerpGapReason[]>;
+} {
+  // A carried copy keeps the day it was measured on: the reason names it.
   const carried = carryForwardRankings({
-    rows,
-    measurements,
+    rows: rows.map((row) => ({
+      ...row,
+      measuredOn: row.measuredOn ?? row.date,
+    })),
+    measurements: measurements.map((m) => ({
+      ...m,
+      measuredOn: m.measuredOn ?? m.date,
+    })),
     units,
     frequencyChanges,
     startDate,
@@ -69,18 +99,41 @@ export function buildDomainDays({
   };
   for (const row of carried.rows) dayOf(row.date).set(row.serpKeywordId, row);
 
-  const incomplete = new Set(
-    carried.rows.filter((row) => !row.ranks.has(domain)).map((row) => row.date),
+  const measurementByKey = new Map(
+    carried.measurements.map((m) => [`${m.serpKeywordId}|${m.date}`, m]),
   );
+  const causes = new Map<string, UnknownCause[]>();
+  const unknownOn = (date: string, cause: UnknownCause) =>
+    causes.set(date, [...(causes.get(date) ?? []), cause]);
+  for (const row of carried.rows) {
+    if (row.ranks.has(domain)) continue;
+    unknownOn(
+      row.date,
+      unknownCause({
+        date: row.date,
+        measurement: measurementByKey.get(`${row.serpKeywordId}|${row.date}`),
+        row: {
+          measuredOn: row.measuredOn,
+          checkedDepth: row.checkedDepth ?? null,
+        },
+      }),
+    );
+  }
   for (const measurement of carried.measurements) {
     if (!dayOf(measurement.date).has(measurement.serpKeywordId)) {
-      incomplete.add(measurement.date);
+      unknownOn(
+        measurement.date,
+        unknownCause({ date: measurement.date, measurement, row: null }),
+      );
     }
   }
+  const gaps = new Map(
+    [...causes].map(([date, found]) => [date, summarizeGapReasons(found)]),
+  );
 
-  return new Map(
+  const days = new Map<string, DomainDay | null>(
     [...byDate.keys()].sort().map((date) => {
-      if (incomplete.has(date)) return [date, null];
+      if (causes.has(date)) return [date, null];
       const day = byDate.get(date)!;
       const entries = keywords.flatMap((keyword) => {
         const row = day.get(keyword.serpKeywordId);
@@ -111,4 +164,5 @@ export function buildDomainDays({
       ];
     }),
   );
+  return { days, gaps };
 }

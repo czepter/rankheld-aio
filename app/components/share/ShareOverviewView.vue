@@ -70,7 +70,14 @@ const series = computed(() => [
     key: metric.value,
     name: t(`sharePage.${metric.value}`),
     color: "blue" as const,
+    own: true,
     points: points.value,
+    /* Why a day has no value (RANKH-160): kinds and counts, no keyword. */
+    gaps: (props.data.trendGaps ?? []).flatMap((day) =>
+      day[metric.value].length > 0
+        ? [{ date: day.date, reasons: day[metric.value] }]
+        : [],
+    ),
   },
 ]);
 const pointText = (value: number | null) => {
@@ -170,6 +177,7 @@ const BAR_ROW =
         :axis="metric === 'visibility' ? 'ratio' : 'position'"
         :unit="metric === 'visibility' ? percentSign(locale) : ''"
         :inverted="metric === 'averagePosition'"
+        bridge-gaps
         :summary="
           t('sharePage.trendSummary', {
             metric: t(`sharePage.${metric}`),

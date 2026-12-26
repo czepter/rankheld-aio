@@ -7,6 +7,7 @@ import { serpDepthOfProject } from "#server/services/serp/depth";
 import {
   getProjectSerpLatestDayBreakdown,
   getProjectSerpTrend,
+  getProjectSerpTrendWithGaps,
   latestDayDeltas,
 } from "#server/services/serp/trend";
 import { getProjectPerformanceComparisonDateRange } from "#server/utils/project-performance-filters";
@@ -45,7 +46,13 @@ export async function buildOverviewView(
     endDate: to,
     compare: "previous",
   });
-  const trendNow = getProjectSerpTrend(projectId, domain, from, to);
+  const trendWithGaps = getProjectSerpTrendWithGaps(
+    projectId,
+    domain,
+    from,
+    to,
+  );
+  const trendNow = trendWithGaps.then((found) => found.trend);
   const trendThen = getProjectSerpTrend(
     projectId,
     domain,
@@ -146,6 +153,22 @@ export async function buildOverviewView(
       ? visibilityChange(own.visibility, ownBefore.visibility, ownBefore.ranked)
       : null;
   const deltas = latestDayDeltas(trend, trendBefore);
+  /* Each metric's own reasons: the visibility is the board's figure. */
+  const { gaps } = await trendWithGaps;
+  const positionGaps = new Map(gaps.map((day) => [day.date, day.reasons]));
+  const trendGaps = trend.flatMap(({ date }) => {
+    const averagePosition = positionGaps.get(date) ?? [];
+    const visibilityKnown = visibility.ownByDay.get(date) != null;
+    const ownGaps = visibility.ownGaps.get(date) ?? [];
+    const visibilityGaps = visibilityKnown
+      ? []
+      : ownGaps.length > 0
+        ? ownGaps
+        : averagePosition;
+    return visibilityGaps.length > 0 || averagePosition.length > 0
+      ? [{ date, visibility: visibilityGaps, averagePosition }]
+      : [];
+  });
 
   return {
     updatedAt,
@@ -158,6 +181,8 @@ export async function buildOverviewView(
         visibility: visibility.ownByDay.get(point.date) ?? null,
         averagePosition: point.avgPosition,
       })),
+      /* Only with a day to explain: the payload of a gapless period stays. */
+      ...(trendGaps.length > 0 ? { trendGaps } : {}),
       changes: {
         visibility: visibilityDelta,
         averagePosition: deltas.latestAvgPositionDelta,

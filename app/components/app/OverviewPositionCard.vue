@@ -16,7 +16,7 @@ const props = defineProps<{
 }>();
 
 const view = ref<RhView>("chart");
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 const data = computed(() => positionSeries(props.board));
 const rows = computed(() => positionRows(data.value.series));
@@ -82,6 +82,8 @@ const position = (value: number | null) =>
       :series="data.series"
       :marks="marks"
       inverted
+      bridge-gaps
+      :locale="locale"
       :summary="
         t('overview.position.summary', {
           from: formatShortDay(window.startDate),

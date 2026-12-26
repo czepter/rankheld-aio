@@ -301,6 +301,51 @@ export function lineSegments<T extends { value: number | null }>(
 }
 
 /**
+ * The dashed links between the runs of `lineSegments` (RANKH-160): from the
+ * last measured point before a gap to the first one after it. Nothing before
+ * the first or after the last measured point, and no value is made up. Only
+ * across nulls that `isGap` calls gaps: a null that is a measured "none", such
+ * as no average position without a ranking keyword, stays open.
+ */
+export function lineBridges<T extends { value: number | null }>(
+  points: readonly T[],
+  isGap: (point: T) => boolean = () => true,
+) {
+  const bridges: Array<{
+    from: T & { value: number };
+    to: T & { value: number };
+  }> = [];
+  let from: (T & { value: number }) | null = null;
+  let open = true;
+  let skipped = false;
+  for (const point of points) {
+    if (point.value === null) {
+      skipped = true;
+      open &&= isGap(point);
+      continue;
+    }
+    const to = point as T & { value: number };
+    if (from && skipped && open) bridges.push({ from, to });
+    from = to;
+    open = true;
+    skipped = false;
+  }
+  return bridges;
+}
+
+/**
+ * The stretch of the x axis each of `xs` (sorted) owns: halfway to its
+ * neighbours, the first and last reaching `start` and `end`. A gap day is a
+ * target as wide as the room around it, not a point.
+ */
+export function pointBands(xs: readonly number[], start: number, end: number) {
+  return xs.map((x, index) => ({
+    from: index === 0 ? start : (xs[index - 1]! + x) / 2,
+    to: index === xs.length - 1 ? end : (x + xs[index + 1]!) / 2,
+  }));
+}
+
+/**
  * Moves end labels apart until they are `gap` pixels from each other and keeps
  * them inside [min, max]. Returns them in the order they came in.
  */

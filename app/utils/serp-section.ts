@@ -424,10 +424,13 @@ export function visibilityLines(board: CompetitorBoard | null, window: Window) {
     key: participant.series.domain || "own",
     name: participant.name,
     color: LINE_COLORS[index]!,
+    own: participant.series.own,
     points: participant.series.points.map((point) => ({
       date: point.date,
       value: point.visibility,
     })),
+    /* Why a point is blank (RANKH-160); absent from an older response. */
+    gaps: participant.series.gaps ?? [],
   }));
   const dates = series[0]!.points.map((point) => point.date).sort();
 
