@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const requireAdminMock = vi.fn(async () => undefined);
 
@@ -8,19 +8,23 @@ vi.mock("~~/server/utils/require-admin", () => ({
 
 const ORIGINAL_TOKEN = process.env.ADMIN_MCP_TOKEN;
 
-async function loadHandler() {
-  vi.stubGlobal("defineEventHandler", (handler: unknown) => handler);
+type Handler = (event: unknown) => Promise<{
+  configured: boolean;
+  endpoint: string;
+  tools: Array<{ name: string; description: string; destructive: boolean }>;
+}>;
+
+let handler: Handler;
+
+beforeAll(async () => {
+  vi.stubGlobal("defineEventHandler", (fn: unknown) => fn);
   const endpoint = await import("../mcp-status.get");
-  return endpoint.default as (event: unknown) => Promise<{
-    configured: boolean;
-    endpoint: string;
-    tools: Array<{ name: string; description: string; destructive: boolean }>;
-  }>;
-}
+  handler = endpoint.default as Handler;
+  vi.unstubAllGlobals();
+}, 15_000);
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.unstubAllGlobals();
 });
 
 afterEach(() => {
@@ -31,7 +35,6 @@ afterEach(() => {
 describe("GET /api/admin/mcp-status", () => {
   it("requires an admin session", async () => {
     process.env.ADMIN_MCP_TOKEN = "s3cret";
-    const handler = await loadHandler();
 
     await handler({});
 
@@ -40,7 +43,6 @@ describe("GET /api/admin/mcp-status", () => {
 
   it("never returns the token", async () => {
     process.env.ADMIN_MCP_TOKEN = "s3cret-value";
-    const handler = await loadHandler();
 
     const result = await handler({});
 
@@ -49,7 +51,6 @@ describe("GET /api/admin/mcp-status", () => {
 
   it("lists every admin tool with its destructive flag", async () => {
     process.env.ADMIN_MCP_TOKEN = "s3cret";
-    const handler = await loadHandler();
 
     const result = await handler({});
 

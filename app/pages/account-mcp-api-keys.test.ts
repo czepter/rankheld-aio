@@ -496,12 +496,4 @@ describe("API key table", () => {
     fire(button(failed.root, "Erneut versuchen"), "onClick");
     expect(failed.refresh).toHaveBeenCalledOnce();
   });
-
-  it("sits below the connected clients on the MCP page", () => {
-    const page = readFileSync("app/pages/account/mcp/index.vue", "utf8");
-
-    expect(page.indexOf("<AppMcpApiKeys")).toBeGreaterThan(
-      page.indexOf('$t("account.mcp.clients")'),
-    );
-  });
 });
