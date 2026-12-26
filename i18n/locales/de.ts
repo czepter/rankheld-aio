@@ -3848,10 +3848,16 @@ export default {
         onlyDomain: "Nur Links von {domain}",
         showAll: "Alle anzeigen",
         times: "mehrfach ×{count}",
+        partial:
+          "{loaded} von {total} geladen, sortiert wird innerhalb der geladenen",
+        partialUnknown:
+          "Nicht alle geladen, sortiert wird innerhalb der geladenen",
+        loadMore: "Weitere {size} laden",
       },
       confirm: {
         first: "Erste {size} Zeilen laden",
         refresh: "Neu abrufen",
+        more: "Nächste {size} Zeilen laden",
         page: "Seite {page} laden",
         pageSize: "{size} Zeilen je Seite laden",
         sort: "Neu sortieren",

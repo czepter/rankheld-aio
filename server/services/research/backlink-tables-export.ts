@@ -29,6 +29,7 @@ import {
 } from "~~/shared/types/backlink-tables";
 import { backlinkFlagsOf } from "~~/shared/utils/backlink-flags";
 import { maxBacklinkPage } from "~~/shared/utils/backlink-table-limits";
+import { uniqueBacklinkRows } from "~~/shared/utils/backlink-table-rows";
 import { translator, type Translate } from "~~/shared/utils/messages";
 import {
   exportFileName,
@@ -156,9 +157,14 @@ function withNote(
   return `${body.replace(/\r\n$/, "")}\r\n${quoted}\r\n`;
 }
 
-/** The pages named by the client, read from what is stored, expired or not: a page that is gone is 409. */
+/**
+ * The pages named by the client, read from what is stored, expired or not: a
+ * page that is gone is 409. A row a later page repeats is dropped, as the
+ * table on the page drops it, so the file holds the rows that were shown.
+ */
 async function readLoadedPages(
   r: Awaited<ReturnType<typeof resolveBacklinkRequest>>,
+  table: BacklinkExportTable,
   prepared: PreparedTable,
   pages: unknown,
 ): Promise<{
@@ -202,7 +208,11 @@ async function readLoadedPages(
     oldest = Math.min(oldest, hit.fetchedAt.getTime());
   }
   await keepBacklinkAnswers(r, answerKeys, { touch: false });
-  return { rows, total, fetchedAt: new Date(oldest) };
+  return {
+    rows: uniqueBacklinkRows(table, prepared, rows),
+    total,
+    fetchedAt: new Date(oldest),
+  };
 }
 
 /**
@@ -277,7 +287,7 @@ export async function exportBacklinkTable(
       input.table === "broken_pages"
         ? resolveLoadAll(r, { ...input, rows: 1 }).prepared
         : prepareTable(r, input.table, input);
-    const loaded = await readLoadedPages(r, prepared, input.pages);
+    const loaded = await readLoadedPages(r, input.table, prepared, input.pages);
     rows = loaded.rows;
     total = loaded.total;
     fetchedAt = loaded.fetchedAt;

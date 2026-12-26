@@ -12,7 +12,11 @@ import {
 import { makeProject, makeUser } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
 import { clearProviderRedis } from "#server/test/backlinks-fake-provider";
-import { createTablesFakeProvider } from "#server/test/backlink-tables-fake-provider";
+import {
+  createTablesFakeProvider,
+  linksFrom,
+  makeLink,
+} from "#server/test/backlink-tables-fake-provider";
 
 installNitroGlobals();
 
@@ -291,6 +295,60 @@ describeIntegration("backlink table endpoints", () => {
       expect(file.headers["x-export-truncated"]).toBe("false");
       expect(file.body).toContain("Source URL");
       expect(fake.sent).toHaveLength(sent);
+    });
+  });
+
+  it("exports the loaded pages with each row once when the data moved between them", async () => {
+    await withCleanDb(async () => {
+      const { owner, project } = await seed();
+      await mockSession(owner.id);
+      const params = { cuid: project.cuid };
+      fake.links = linksFrom("many.example", 120).map((link, i) => ({
+        ...link,
+        page_from_rank: 500 - i,
+      }));
+      const view = {
+        mode: "all",
+        pageSize: 50,
+        sort: { key: "linkAuthority", dir: "desc" },
+      };
+      const loadPage = async (page: number) => {
+        const priced = (await callEndpoint(estimate, {
+          params,
+          body: body({ kind: "links", ...view, page }),
+        })) as { maxUsd: number };
+        return (await callEndpoint(links, {
+          params,
+          body: body({ ...view, page, maxCostUsd: priced.maxUsd }),
+        })) as { rows: { sourceUrl: string }[] };
+      };
+
+      const first = await loadPage(1);
+      /* A new link ranks first: the last row of page 1 is now on page 2. */
+      fake.links = [
+        makeLink({
+          domain_from: "new.example",
+          url_from: "https://new.example/top",
+          page_from_rank: 999,
+        }),
+        ...fake.links,
+      ];
+      const second = await loadPage(2);
+      expect(second.rows[0]!.sourceUrl).toBe(first.rows.at(-1)!.sourceUrl);
+
+      const file = await callEndpointWithResponse<string>(exportRoute, {
+        params,
+        body: body({
+          ...view,
+          table: "links",
+          load: "loaded",
+          pages: [1, 2],
+          format: "csv",
+          locale: "en",
+        }),
+      });
+      expect(file.headers["x-export-rows"]).toBe("99");
+      expect(file.body.split(first.rows.at(-1)!.sourceUrl).length - 1).toBe(1);
     });
   });
 
