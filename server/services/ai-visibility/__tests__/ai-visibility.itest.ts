@@ -11,6 +11,7 @@ import {
   setDataForSeoTransport,
   type DataForSeoTransport,
 } from "#server/infra/provider/dataforseo-http";
+import { getRedis } from "#server/infra/redis";
 import * as projectSpendLimitRepo from "#server/repositories/project-spend-limit.repo";
 import * as userRepo from "#server/repositories/user.repo";
 import { listProjectsForUser } from "#server/services/projects/list";
@@ -770,6 +771,41 @@ describeIntegration("AI visibility (RANKH-110)", () => {
         fits: false,
         blockedBy: "project_month",
       });
+    });
+
+    it("mails nobody and keeps the 100 % warning for the real refusal", async () => {
+      const { owner, project } = await setup();
+      const viewer = await makeUser();
+      await makeProjectMember({
+        projectId: project.id,
+        userId: viewer.id,
+        role: "viewer",
+      });
+      await createAiVisibilityQuestion(owner.id, project.cuid, {
+        text: "Eine Frage?",
+      });
+      await projectSpendLimitRepo.upsert(project.id, 0.01, owner.id);
+      const redis = getRedis();
+      const notifyKeys = () => redis.keys(`spend:notify:*:${project.id}:*`);
+      const stale = await notifyKeys();
+      if (stale.length > 0) await redis.del(...stale);
+
+      const preview = await getAiVisibilityCostPreview(
+        viewer.id,
+        project.cuid,
+        3,
+      );
+      expect(preview.projectMonth.blockedBy).toBe("project_month");
+      expect(await notifyKeys()).toEqual([]);
+
+      // Switching on is the request the limit really refuses.
+      await expect(
+        saveAiVisibilitySettings(owner.id, project.cuid, SETTINGS),
+      ).rejects.toMatchObject({ statusCode: 402 });
+      expect(await notifyKeys()).toEqual([
+        expect.stringMatching(/^spend:notify:project_month:\d+:[\d-]+:100$/),
+      ]);
+      await redis.del(...(await notifyKeys()));
     });
 
     it("counts the owner's account cap, and keeps it from a member", async () => {

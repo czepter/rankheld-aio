@@ -21,11 +21,16 @@ export function getBingRedirectUri(): string {
 
 export function createBingOAuthState(
   projectCuid: string,
-  options: { returnTo?: BingReturnTo; locale?: OAuthLocale } = {},
+  options: {
+    returnTo?: BingReturnTo;
+    locale?: OAuthLocale;
+    nonce?: string;
+  } = {},
 ): string {
   return createSignedOAuthState(projectCuid, {
     returnTo: options.returnTo,
     locale: options.locale,
+    nonce: options.nonce,
     purpose: "bing",
   });
 }

@@ -123,6 +123,13 @@ vi.mock("#server/utils/google-oauth", () => ({
   encryptToken: async (token: string) => `enc:${token}`,
   decryptToken: async (token: string) => token,
   readOAuthStateLocale: () => undefined,
+  readOAuthStateTarget: () => ({ projectCuid: "p1" }),
+}));
+vi.mock("#server/utils/oauth-nonce", () => ({
+  createOAuthNonce: () => "nonce",
+  setOAuthNonceCookie: vi.fn(),
+  takeOAuthNonce: () => "nonce",
+  oauthStateMatchesNonce: () => true,
 }));
 vi.mock("#server/utils/ga-sync", () => ({ enqueueGaBackfill: vi.fn() }));
 

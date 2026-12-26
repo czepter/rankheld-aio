@@ -30,6 +30,7 @@ import {
   createPageStatusCheckCompleteEvent,
 } from "#server/services/events/project-events";
 import { isBrowserlessConfigured, renderContent } from "../lib/browserless";
+import { storedPageCheckError } from "~~/shared/utils/page-check-error";
 /**
  * The fetch/Browserless helpers below are module-level and see no job, so they
  * log through the component logger; the processor rebinds `log` to the
@@ -176,9 +177,16 @@ async function fetchPage(url: string): Promise<PageFetchResult> {
     headers: result.headers,
     robotsTags: result.robotsTags,
     robotsBlocked: answered ? await readRobotsBlocked(result.finalUrl) : null,
-    errorMessage:
-      result.error?.message ??
-      (statusCode === null ? "Fetch returned an invalid HTTP status" : null),
+    // A code, never the failure's text: that can name internal hosts and
+    // addresses.
+    errorMessage: result.error
+      ? storedPageCheckError(
+          result.error.code,
+          /^Redirect loop at (\S+)$/.exec(result.error.message)?.[1],
+        )
+      : statusCode === null
+        ? storedPageCheckError("INVALID_STATUS")
+        : null,
   };
 }
 
@@ -368,7 +376,6 @@ export async function processPageStatusCheck(job: {
       success: true,
     };
   } catch (error: unknown) {
-    const err = error as Error;
     log.error({ err: error }, "page status check failed");
 
     // Log error event
@@ -377,7 +384,7 @@ export async function processPageStatusCheck(job: {
         await recordPageStatusEvent({
           pageId,
           projectId: effectiveProjectId,
-          errorMessage: err.message,
+          errorMessage: storedPageCheckError("CHECK_FAILED"),
         });
       }
     } catch (eventError) {

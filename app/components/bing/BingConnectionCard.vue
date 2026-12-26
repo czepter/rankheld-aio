@@ -383,6 +383,13 @@ const connectLinkClass =
     >
       {{ $t("bing.settings.errors.missingRefreshToken") }}
     </p>
+    <p
+      v-else-if="problem === 'sign-in-expired'"
+      class="rounded-md bg-amber-bg px-4 py-3 text-sm text-amber"
+      role="alert"
+    >
+      {{ $t("bing.settings.errors.signInExpired") }}
+    </p>
 
     <div
       v-if="connected && reauth"

@@ -4,7 +4,7 @@ import {
   normalizeHttpStatusFilter,
   pageMatchesHttpStatus,
 } from "../project-page-status";
-import { germanT } from "../../test/locale-t";
+import { englishT, germanT } from "../../test/locale-t";
 
 describe("project page http status filters", () => {
   it("accepts only known http status query values", () => {
@@ -100,12 +100,12 @@ describe("project page status timeline", () => {
     expect(timeline).toEqual([
       expect.objectContaining({
         label: "Rendering-Fehler",
-        detail: "Browserless request timed out",
+        detail: "Die Seite hat nicht rechtzeitig geantwortet.",
         hiddenCount: 0,
       }),
       expect.objectContaining({
         label: "Rendering-Fehler",
-        detail: "Browserless error: 500 Internal Server Error",
+        detail: "Der Check ist fehlgeschlagen.",
         hiddenCount: 0,
       }),
     ]);
@@ -179,5 +179,61 @@ describe("project page status timeline", () => {
       visibleChanges: 1,
       hiddenLabel: null,
     });
+  });
+
+  it("words a stored code in the reader's language", () => {
+    const event = {
+      checkedAt: "2026-06-16T04:00:00.000Z",
+      statusCode: null,
+      finalUrl: null,
+      errorMessage: "PRIVATE_IP_DETECTED",
+    };
+    expect(buildPageStatusTimeline(germanT, [event])[0]!.detail).toBe(
+      "Der Host zeigt auf eine private oder reservierte Adresse und wird nicht abgerufen.",
+    );
+    expect(buildPageStatusTimeline(englishT, [event])[0]!.detail).toBe(
+      "The host points to a private or reserved address and is not fetched.",
+    );
+    expect(
+      buildPageStatusTimeline(englishT, [
+        { ...event, errorMessage: "REDIRECT_LOOP https://example.com/a" },
+      ])[0]!.detail,
+    ).toBe("The redirects go round in a circle.");
+  });
+
+  it("shows old stored text without the hosts and addresses in it", () => {
+    const old = [
+      "Resolved IP 10.0.0.5 is in a private or reserved range",
+      "Hostname not found: db.internal",
+      "DNS lookup failed for cache.svc.cluster.local: getaddrinfo EAI_AGAIN",
+      "connect ECONNREFUSED 172.18.0.4:443",
+      "something nobody expected at redis:6379",
+    ];
+    const timeline = buildPageStatusTimeline(
+      germanT,
+      old.map((errorMessage, index) => ({
+        checkedAt: `2026-06-1${index}T04:00:00.000Z`,
+        statusCode: null,
+        finalUrl: null,
+        errorMessage,
+      })),
+    );
+    expect(timeline.map((entry) => entry.detail)).toEqual([
+      "Der Host zeigt auf eine private oder reservierte Adresse und wird nicht abgerufen.",
+      "Der Host wurde im DNS nicht gefunden.",
+      "Die DNS-Abfrage ist fehlgeschlagen.",
+      "Die Verbindung zur Seite ist fehlgeschlagen.",
+      "Der Check ist fehlgeschlagen.",
+    ]);
+    const shown = JSON.stringify(timeline);
+    for (const secret of [
+      "10.0.0.5",
+      "db.internal",
+      "cluster.local",
+      "172.18",
+      "redis",
+    ]) {
+      expect(shown).not.toContain(secret);
+    }
   });
 });

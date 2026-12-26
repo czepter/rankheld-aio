@@ -83,7 +83,9 @@ const googleConnectionId = computed(() =>
   query("ga") === "select" ? Number(query("connectionId")) || null : null,
 );
 const googleProblem = computed(() =>
-  ["missing-refresh-token", "missing-scope"].includes(query("ga") ?? "")
+  ["missing-refresh-token", "missing-scope", "sign-in-expired"].includes(
+    query("ga") ?? "",
+  )
     ? query("ga")
     : null,
 );

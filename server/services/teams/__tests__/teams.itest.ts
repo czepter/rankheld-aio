@@ -347,6 +347,29 @@ describeIntegration("teams: access ends", () => {
     });
   }
 
+  it("lets the owner remove and a member leave while teams are off, and nothing else", async () => {
+    await withCleanDb(async () => {
+      const w = await filled();
+      await updateInstanceSettings(w.owner, { "teams.enabled": false });
+      // Access granted while the switch was on still holds.
+      await expectAccess(w.only.id, 200, 200);
+
+      await removeTeamMember(w.owner, w.cuid, w.only.cuid, w.deps);
+      await leaveTeam(w.both.id, w.cuid, w.deps);
+      await expectAccess(w.only.id, 404, 404);
+      await expectAccess(w.both.id, 200, 404);
+
+      for (const call of [
+        listTeams(w.owner),
+        listTeamMembers(w.owner, w.cuid),
+        renameTeam(w.owner, w.cuid, "New"),
+        createTeam(w.owner, "Another"),
+      ]) {
+        expect((await rejection(call))?.statusCode).toBe(404);
+      }
+    });
+  });
+
   it("keeps access for a person who is in the team the property moves to", async () => {
     await withCleanDb(async () => {
       const w = await filled();

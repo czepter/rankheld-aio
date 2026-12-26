@@ -86,7 +86,6 @@ export type ShareResultRow = {
   position: number;
   title: string;
   url: string;
-  domain: string;
   isOwn: boolean;
 };
 
@@ -135,8 +134,6 @@ export type ShareKeywordData = {
   features: ShareFeature[];
   /** Rows of the latest result page. */
   results: ShareResultRow[];
-  /** Tracked competitors that stand on that result page, by domain only. */
-  competitors: { domain: string; position: number }[];
 };
 
 export type ShareGroupRow = {
@@ -232,7 +229,6 @@ export type ShareOverviewData = {
    */
   counts: {
     keywordCount: number;
-    rankingCount: number | null;
     top3: number | null;
     top10: number | null;
   };

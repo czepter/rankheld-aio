@@ -196,7 +196,6 @@ export async function buildOverviewView(
       },
       counts: {
         keywordCount: basis?.trackedCount ?? tracking,
-        rankingCount: basis?.rankingCount ?? null,
         top3: basis?.top3 ?? null,
         top10: basis?.top10 ?? null,
       },

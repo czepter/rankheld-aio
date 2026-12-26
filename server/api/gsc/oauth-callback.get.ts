@@ -3,25 +3,29 @@ import { getQuery, sendRedirect } from "h3";
 import { completeGscOauth } from "#server/services/gsc/oauth-callback";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
-import { verifyOAuthState } from "#server/utils/gsc-oauth";
-import { readOAuthStateLocale } from "#server/utils/google-oauth";
+import {
+  readOAuthStateLocale,
+  readOAuthStateTarget,
+} from "#server/utils/google-oauth";
+import {
+  oauthStateMatchesNonce,
+  takeOAuthNonce,
+} from "#server/utils/oauth-nonce";
 import { oauthReturnUrl } from "#server/utils/oauth-return";
 
 /**
- * Where a cancelled or failed Google sign-in lands. A state that verifies
- * names the project the user was connecting, so the dashboard can offer to
- * try again for it; any other state is ignored.
+ * Where a cancelled or failed Google sign-in lands. A state with a valid
+ * signature names the project the user was connecting, also once it expired,
+ * so the dashboard can offer to try again for it; a forged state is ignored.
  */
 function errorPath(error: string, state: unknown) {
   const params = new URLSearchParams({ gsc: error });
-  if (typeof state === "string" && state) {
-    try {
-      const verified = verifyOAuthState(state);
-      params.set("project", verified.projectCuid);
-      if (verified.onboarding) params.set("onboarding", "1");
-      if (verified.returnTo) params.set("returnTo", verified.returnTo);
-    } catch {
-      // A forged or expired state carries no project.
+  const target = readOAuthStateTarget(state, "gsc");
+  if (target) {
+    params.set("project", target.projectCuid);
+    if (target.onboarding) params.set("onboarding", "1");
+    if (target.returnTo === "settings-syncs") {
+      params.set("returnTo", target.returnTo);
     }
   }
   return `/dashboard?${params.toString()}`;
@@ -32,6 +36,8 @@ export default defineEventHandler(async (event) => {
   // The language comes from the signed state only; without one it is German.
   const locale = readOAuthStateLocale(state, "gsc");
   const appRedirect = (path: string) => oauthReturnUrl(path, locale);
+  // Taken on every return, so the cookie never outlives the sign-in.
+  const nonce = takeOAuthNonce(event, "gsc");
 
   const session = await auth.api.getSession({ headers: event.headers });
   if (!session?.user?.id) {
@@ -46,6 +52,13 @@ export default defineEventHandler(async (event) => {
       statusCode: 400,
       message: "Missing OAuth code or state",
     });
+  }
+  // Expired, or started in another browser or tab: nothing is connected.
+  if (!oauthStateMatchesNonce(state, "gsc", nonce)) {
+    return sendRedirect(
+      event,
+      appRedirect(errorPath("sign_in_expired", state)),
+    );
   }
 
   try {

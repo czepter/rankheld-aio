@@ -70,15 +70,13 @@ async function addressesOf(url: URL, resolve: Resolve): Promise<string[]> {
   try {
     return await resolve(hostname);
   } catch (error) {
-    const { code, message } = error as NodeJS.ErrnoException;
+    const { code } = error as NodeJS.ErrnoException;
     if (code === "ENOTFOUND") {
-      throw new UrlValidationError(
-        `Hostname not found: ${hostname}`,
-        "HOSTNAME_NOT_FOUND",
-      );
+      throw new UrlValidationError("Hostname not found", "HOSTNAME_NOT_FOUND");
     }
+    // Neither the host nor the resolver's text: the message can be stored.
     throw new UrlValidationError(
-      `DNS lookup failed for ${hostname}: ${message}`,
+      `DNS lookup failed${code ? ` (${code})` : ""}`,
       "DNS_LOOKUP_ERROR",
     );
   }
@@ -98,7 +96,7 @@ export async function checkUrl(
   const refused = addresses.find((ip) => classifyAddress(ip) !== "public");
   if (refused !== undefined) {
     throw new UrlValidationError(
-      `Resolved IP ${refused} is in a private or reserved range`,
+      "Resolved address is in a private or reserved range",
       "PRIVATE_IP_DETECTED",
     );
   }

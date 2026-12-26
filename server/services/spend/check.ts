@@ -19,7 +19,16 @@ import { spendGuard } from "./guard";
 export async function checkSpend(
   ctx: SpendContext,
   estimate: Pick<CostEstimate, "maxUsd">,
-  options: { maxCostUsd?: number; class?: SpendClass } = {},
+  options: {
+    maxCostUsd?: number;
+    class?: SpendClass;
+    /**
+     * False for a preview that only asks whether something would fit: a
+     * refusal then sends no limit mail and leaves the 100 % warning free for
+     * the request that is really refused.
+     */
+    notify?: boolean;
+  } = {},
 ): Promise<void> {
   if (estimate.maxUsd <= 0) return;
   if (
@@ -28,5 +37,7 @@ export async function checkSpend(
   ) {
     throw new CostAboveMaxError(estimate.maxUsd, options.maxCostUsd);
   }
-  await spendGuard.check(ctx, estimate, options.class ?? "adhoc");
+  await spendGuard.check(ctx, estimate, options.class ?? "adhoc", {
+    notify: options.notify ?? true,
+  });
 }

@@ -2,7 +2,7 @@ import { removeMember } from "#server/services/teams/members";
 import { auth } from "#server/utils/auth";
 import { handleServiceError } from "#server/utils/service-error-http";
 
-/** Removes a member. Owner only; 404 while teams are off. */
+/** Removes a member. Owner only. Also while teams are off. */
 export default defineEventHandler(async (event) => {
   const session = await auth.api.getSession({ headers: event.headers });
   if (!session?.user?.id) throw createError({ statusCode: 401 });

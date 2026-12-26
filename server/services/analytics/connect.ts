@@ -94,7 +94,12 @@ function notConfigured(): ServiceError {
 export async function startGaOauth(
   userId: string,
   projectCuid: string,
-  options: { returnTo?: "settings-integrations"; locale?: OAuthLocale } = {},
+  options: {
+    returnTo?: "settings-integrations";
+    locale?: OAuthLocale;
+    /** The value of the browser's sign-in cookie, carried in the state. */
+    nonce?: string;
+  } = {},
 ): Promise<string> {
   await requireProjectAccess(userId, projectCuid, "google.connect");
   await assertMayConnectAnalytics(userId, { projectCuid });

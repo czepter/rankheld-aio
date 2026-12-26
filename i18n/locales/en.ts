@@ -1514,6 +1514,8 @@ export default {
         notConfigured: "Bing is not set up on this server",
         missingRefreshToken:
           "Bing did not grant lasting access. Connect the account again and allow access.",
+        signInExpired:
+          "The Bing sign-in expired or was started in another window. Bing was not connected.",
       },
     },
     select: {
@@ -2590,6 +2592,8 @@ export default {
         "Google did not grant lasting access. Please start the connection again.",
       missingScope:
         "Read access to Analytics was not granted. Please start the connection again and allow it.",
+      signInExpired:
+        "The Google sign-in expired or was started in another window. Please start the connection again.",
       noProperties: "This Google account has no property.",
       property: "Property",
       chooseProperty: "Choose a property",
@@ -7437,6 +7441,26 @@ export default {
         notAvailable: "Not available",
         renderingError: "Rendering error",
         checkError: "Check error",
+        errors: {
+          INVALID_URL: "The address is not valid.",
+          INVALID_SCHEME: "Only http and https addresses are checked.",
+          NO_HOSTNAME: "The address has no host.",
+          CREDENTIALS_IN_URL:
+            "Addresses with a user name or password are not fetched.",
+          PORT_NOT_ALLOWED: "Only ports 80 and 443 are fetched.",
+          HOSTNAME_NOT_FOUND: "The host was not found in DNS.",
+          DNS_LOOKUP_ERROR: "The DNS lookup failed.",
+          DNS_RESOLUTION_FAILED: "The host has no address.",
+          PRIVATE_IP_DETECTED:
+            "The host points to a private or reserved address and is not fetched.",
+          TIMEOUT: "The page did not answer in time.",
+          ABORTED: "The request was aborted.",
+          FETCH_FAILED: "The connection to the page failed.",
+          TOO_MANY_REDIRECTS: "Too many redirects.",
+          REDIRECT_LOOP: "The redirects go round in a circle.",
+          INVALID_STATUS: "The response had no valid HTTP status.",
+          CHECK_FAILED: "The check failed.",
+        },
         hiddenErrors:
           "{count} identical error hidden | {count} identical errors hidden",
         hiddenChecks:
@@ -8254,6 +8278,8 @@ export default {
   },
   gscOauth: {
     cancelled: "Google was not connected. You can try again at any time.",
+    expired:
+      "The Google sign-in expired or was started in another window. Google was not connected.",
     reconnect: "Connect again",
   },
   gscSelect: {
