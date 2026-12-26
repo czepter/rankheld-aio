@@ -22,6 +22,7 @@ import {
   summarizeAiOverview,
   summarizeLocalPack,
   isNewResult,
+  comparisonCutoff,
 } from "~/utils/serp-snapshot-insights";
 import { isOwnBlockItem } from "~~/shared/utils/serp-blocks";
 import {
@@ -207,9 +208,12 @@ const measuredHeading = computed(() => {
 
 const comparisonCaption = computed(() => {
   const date = formatSnapshotDate(props.snapshot.previousMeasuredAt);
-  const base = date
-    ? t("serp.detail.snapshot.comparedTo", { date })
-    : t("serp.detail.snapshot.noComparison");
+  const cutoff = comparisonCutoff(props.snapshot);
+  const base = !date
+    ? t("serp.detail.snapshot.noComparison")
+    : cutoff === null
+      ? t("serp.detail.snapshot.comparedTo", { date })
+      : t("serp.detail.snapshot.comparedToUntil", { date, depth: cutoff });
   const hits = props.snapshot.seResultsCount;
   return hits === null || hits === undefined
     ? base
@@ -527,7 +531,7 @@ function jumpToOwnResult() {
             >
             <small
               v-if="typeof row.item.rankAbsolute === 'number'"
-              class="block text-[11.5px] leading-tight whitespace-nowrap text-fg-3"
+              class="block text-[11.5px] leading-tight whitespace-nowrap text-fg-2"
               >{{
                 t("serp.detail.snapshot.pagePlace", {
                   rank: row.item.rankAbsolute,

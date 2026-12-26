@@ -69,7 +69,7 @@ const path = (measure: MeasureDto) =>
         class="flex items-baseline gap-2 border-b border-line-soft bg-raised/50 px-5 py-2.5 text-[13px] font-medium text-fg"
       >
         {{ $t(`measures.status.${group.status}`) }}
-        <span class="font-normal text-fg-3 tabular-nums">{{
+        <span class="font-normal text-fg-2 tabular-nums">{{
           countOf(group)
         }}</span>
       </h3>
@@ -118,7 +118,7 @@ const path = (measure: MeasureDto) =>
                   class="truncate font-mono text-fg-2"
                   >{{ path(measure) }}</span
                 >
-                <span v-if="measure.keywords[0]" class="truncate text-fg-3">{{
+                <span v-if="measure.keywords[0]" class="truncate text-fg-2">{{
                   measure.keywords[0].text
                 }}</span>
               </span>
@@ -133,7 +133,7 @@ const path = (measure: MeasureDto) =>
               >
                 {{ $t(`measures.priority.${measure.priority}`) }}
               </RhChip>
-              <span v-else class="text-fg-3">–</span>
+              <span v-else class="text-fg-2">–</span>
             </span>
             <span class="justify-self-end md:justify-self-start">
               <AppMeasureStatusChip :status="measure.status" />
@@ -150,6 +150,6 @@ const path = (measure: MeasureDto) =>
         </li>
       </ul>
     </section>
-    <p class="px-5 py-3.5 text-[13px] text-fg-3">{{ footer }}</p>
+    <p class="px-5 py-3.5 text-[13px] text-fg-2">{{ footer }}</p>
   </div>
 </template>

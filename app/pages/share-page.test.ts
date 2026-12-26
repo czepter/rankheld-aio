@@ -734,11 +734,27 @@ describe("/s/[token]", () => {
     },
   );
 
+  // RANKH-137 point 5: the ranked days before are no "±0" for today.
+  it.each(["de", "en"] as const)(
+    "writes no change for a keyword whose place is unknown (%s)",
+    async (locale) => {
+      const payload = absentKeyword(20, 10);
+      const data = { ...(payload.data as ShareKeywordData), change: 0 };
+      const page = await render({ ...payload, data } as SharePayload, {
+        locale,
+      });
+
+      const label = locale === "de" ? "Veränderung" : "Change";
+      expect(page.text).toContain(`${label} —`);
+      expect(page.text).not.toContain("±0");
+    },
+  );
+
   /** The change line of each tile: its text and its colour. */
   const changeLines = (html: string) =>
     [...html.matchAll(/<[^>]*data-kpi-change[^>]*>([^<]*)</g)].map((match) => [
       match[1]!.trim(),
-      /text-(green|red|fg-3)/.exec(match[0])?.[1],
+      /text-(green|red|fg-2)/.exec(match[0])?.[1],
     ]);
 
   it("shows the overview with changes against the period before", async () => {
@@ -788,7 +804,7 @@ describe("/s/[token]", () => {
 
     expect(changeLines(page.html)).toEqual([
       ["1,5 schlechter", "red"],
-      ["±0", "fg-3"],
+      ["±0", "fg-2"],
       ["−2", "red"],
     ]);
   });
