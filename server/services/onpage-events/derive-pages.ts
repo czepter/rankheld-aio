@@ -36,8 +36,9 @@ export function statusState(
   return errorMessage !== null ? NO_RESPONSE : null;
 }
 
-/** `safe-fetch` words a loop "Redirect loop at <url>". */
-const isLoop = (message: string | null) => /redirect loop/i.test(message ?? "");
+/** A loop is stored as "REDIRECT_LOOP <url>", before as "Redirect loop at <url>". */
+const isLoop = (message: string | null) =>
+  /redirect[ _]loop/i.test(message ?? "");
 
 const isDown = (state: string) => state === NO_RESPONSE || Number(state) >= 400;
 
@@ -191,7 +192,7 @@ export function deriveStatusEvents(
 
 /* ── Redirect loops ───────────────────────────────────────────────────── */
 
-const LOOP_AT = /redirect loop at (\S+)/i;
+const LOOP_AT = /redirect(?: loop at|_loop) (\S+)/i;
 
 /** Scheme and host in lower case, no default port, no trailing slash. */
 export function normaliseUrl(value: string): string {

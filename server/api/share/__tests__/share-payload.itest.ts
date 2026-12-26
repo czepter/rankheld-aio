@@ -275,7 +275,6 @@ const KEYS = {
     ...under("data", [
       "bestPosition",
       "change",
-      "competitors",
       "device",
       "features",
       "history",
@@ -292,8 +291,7 @@ const KEYS = {
     ]),
     ...under("data.history[]", ["checkedDepth", "date", "position", "unknown"]),
     ...under("data.features[]", ["flag", "owned", "rank"]),
-    ...under("data.results[]", ["domain", "isOwn", "position", "title", "url"]),
-    ...under("data.competitors[]", ["domain", "position"]),
+    ...under("data.results[]", ["isOwn", "position", "title", "url"]),
   ].sort(),
   group: [
     ...ENVELOPE,
@@ -342,7 +340,7 @@ const KEYS = {
     ]),
     ...under("data.distribution", ["current", "previous"]),
     ...under("data.distribution.current", BUCKETS),
-    ...under("data.counts", ["keywordCount", "rankingCount", "top10", "top3"]),
+    ...under("data.counts", ["keywordCount", "top10", "top3"]),
     ...under("data.winners[]", [
       "change",
       "crossed",
@@ -419,8 +417,9 @@ describeIntegration("shared view payloads", () => {
         ],
         /* The row carries no feature items: presence only. */
         features: [{ flag: "local_pack", owned: null, rank: null }],
-        competitors: [{ domain: a.rival, position: 1 }],
       });
+      /* A tracked competitor stands on the page, but the link does not name it. */
+      expect(JSON.stringify(body.data)).not.toContain('"competitors"');
       expect(body.data.results.map((row) => [row.position, row.isOwn])).toEqual(
         [
           [1, false],
@@ -504,7 +503,6 @@ describeIntegration("shared view payloads", () => {
       ]);
       expect(body.data.counts).toEqual({
         keywordCount: 3,
-        rankingCount: 3,
         top3: 1,
         top10: 2,
       });
@@ -875,7 +873,6 @@ describeIntegration("shared view payloads", () => {
       const body = await payload<ShareOverviewData>(a.tokens.overview);
       expect(body.data.counts).toEqual({
         keywordCount: 3,
-        rankingCount: 3,
         top3: 1,
         top10: 2,
       });
@@ -1134,7 +1131,6 @@ describeIntegration("shared view payloads", () => {
         distribution: { current: null, previous: null },
         counts: {
           keywordCount: 0,
-          rankingCount: null,
           top3: null,
           top10: null,
         },
@@ -1194,7 +1190,6 @@ describeIntegration("shared view payloads", () => {
         history: [],
         features: [],
         results: [],
-        competitors: [],
       });
       await getRedis().flushdb();
       const tracking = await payload<ShareOverviewData>(overview);

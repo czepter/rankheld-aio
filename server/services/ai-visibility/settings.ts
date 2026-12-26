@@ -140,7 +140,7 @@ type PreviewProject = { id: number; cuid: string; userId: string };
 
 /**
  * The limit that would refuse the monthly worst case now, as one request; null
- * when it fits every limit.
+ * when it fits every limit. Only a look: a refusal here mails nobody.
  */
 async function blockingLimit(
   actor: Actor,
@@ -151,7 +151,7 @@ async function blockingLimit(
     await checkSpend(
       spendContextOf(actor, project),
       { maxUsd },
-      { class: "scheduled" },
+      { class: "scheduled", notify: false },
     );
     return null;
   } catch (error) {

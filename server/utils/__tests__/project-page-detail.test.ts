@@ -557,7 +557,7 @@ describe("buildProjectPageStatus", () => {
     expect(detail.statusHistory).toHaveLength(1);
     expect(detail.statusHistory[0]).toMatchObject({
       statusCode: null,
-      errorMessage: "Request timed out",
+      errorMessage: "TIMEOUT",
     });
   });
 });

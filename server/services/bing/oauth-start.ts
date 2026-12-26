@@ -24,7 +24,12 @@ export const BING_OAUTH_SCOPE = "webmaster.manage";
 export async function startBingOauth(
   userId: string,
   projectCuid: string,
-  options: { returnTo?: BingReturnTo; locale?: OAuthLocale } = {},
+  options: {
+    returnTo?: BingReturnTo;
+    locale?: OAuthLocale;
+    /** The value of the browser's sign-in cookie, carried in the state. */
+    nonce?: string;
+  } = {},
 ): Promise<string> {
   const project = await requireProjectAccess(
     userId,
@@ -47,6 +52,7 @@ export async function startBingOauth(
     state: createBingOAuthState(projectCuid, {
       returnTo: options.returnTo,
       locale: options.locale,
+      nonce: options.nonce,
     }),
   });
   return `${BING_AUTHORIZE_URL}?${params.toString()}`;

@@ -26,6 +26,7 @@ import {
   getAccountDeletionState,
 } from "#server/services/admin/account-deletion";
 import { enqueueStaleAccountDeletions } from "#server/services/admin/account-deletion-queue";
+import { listReachableProjectIds } from "#server/repositories/account-data.repo";
 import { __setGaTransportFactoryForTests } from "#server/services/analytics/ga-transport";
 import { queues } from "#server/workers/queues";
 import {
@@ -43,6 +44,8 @@ import {
   makeProjectMember,
   makeSerpKeyword,
   makeSerpRanking,
+  makeTeam,
+  makeTeamMember,
   makeTrackedKeyword,
   makeUser,
   makeWorkerTaskEvent,
@@ -315,6 +318,22 @@ describeIntegration("account deletion", () => {
       await queues.accountDelete.getJob(`account-delete-${VICTIM}`),
     ).toBeTruthy();
     expect(revoke).not.toHaveBeenCalled();
+  });
+
+  it("counts and reaches the projects the account has through a team", async () => {
+    const { foreign } = await fixture();
+    const teamOnly = await makeProject({ userId: OTHER });
+    const team = await makeTeam({
+      userId: OTHER,
+      projectIds: [teamOnly.id, foreign.id],
+    });
+    await makeTeamMember({ teamId: team.id, userId: VICTIM, role: "viewer" });
+
+    // `foreign` is reached both ways and counts once.
+    expect((await getAccountDeletionState(VICTIM)).impact?.memberships).toBe(2);
+    expect(await listReachableProjectIds(VICTIM)).toEqual(
+      expect.arrayContaining([foreign.id, teamOnly.id]),
+    );
   });
 
   it("removes everything the account owns and nothing else", async () => {

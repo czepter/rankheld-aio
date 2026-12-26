@@ -15,11 +15,16 @@ export async function getGaOAuthClient() {
 
 export function createGaOAuthState(
   projectCuid: string,
-  options: { returnTo?: "settings-integrations"; locale?: OAuthLocale } = {},
+  options: {
+    returnTo?: "settings-integrations";
+    locale?: OAuthLocale;
+    nonce?: string;
+  } = {},
 ): string {
   return createSignedOAuthState(projectCuid, {
     returnTo: options.returnTo,
     locale: options.locale,
+    nonce: options.nonce,
     purpose: "analytics",
   });
 }

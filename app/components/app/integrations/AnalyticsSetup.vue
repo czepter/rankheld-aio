@@ -346,7 +346,9 @@ const fieldClass = "grid gap-1.5 text-sm text-fg";
           {{
             googleProblem === "missing-scope"
               ? t("analyticsUi.setup.missingScope")
-              : t("analyticsUi.setup.missingRefreshToken")
+              : googleProblem === "sign-in-expired"
+                ? t("analyticsUi.setup.signInExpired")
+                : t("analyticsUi.setup.missingRefreshToken")
           }}
         </p>
         <Button as="a" :href="oauthHref" class="mt-5">

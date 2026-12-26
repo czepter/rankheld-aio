@@ -7,6 +7,8 @@ import { withOAuthLocale } from "~~/shared/utils/oauth-locale";
  * them on as `?gsc=`. Only these are read; any other value is ignored, so
  * nothing from the URL is ever shown as text.
  */
+const SIGN_IN_EXPIRED = "sign_in_expired";
+
 const GOOGLE_OAUTH_ERRORS = new Set([
   "access_denied",
   "account_selection_required",
@@ -18,6 +20,9 @@ const GOOGLE_OAUTH_ERRORS = new Set([
   "server_error",
   "temporarily_unavailable",
   "unauthorized_client",
+  /* Not Google's: the app's own, for a sign-in that expired or was started in
+     another browser or tab. */
+  SIGN_IN_EXPIRED,
 ]);
 
 /** The keys the callback adds to `/dashboard` after a failed sign-in. */
@@ -32,6 +37,8 @@ export type GscOauthNotice = {
   /** "Erneut verbinden": the project and where it goes, or null when no
       project can take it. */
   reconnect: { projectId: string; href: string } | null;
+  /** The sign-in expired or ran in another tab, rather than being cancelled. */
+  expired?: true;
 };
 
 function single(value: LocationQuery[string] | undefined): string | null {
@@ -52,12 +59,13 @@ export function gscOauthNotice(
 ): GscOauthNotice | null {
   const error = single(query.gsc);
   if (!error || !GOOGLE_OAUTH_ERRORS.has(error)) return null;
+  const expired = error === SIGN_IN_EXPIRED ? { expired: true as const } : {};
 
   const named = single(query.project);
   const project =
     projects.find((candidate) => candidate.id === named) ??
     projects.find((candidate) => !candidate.synced);
-  if (!project) return { reconnect: null };
+  if (!project) return { reconnect: null, ...expired };
 
   /* The flags belong to the project the callback named, never to a fallback. */
   const own = project.id === named;
@@ -74,6 +82,7 @@ export function gscOauthNotice(
         locale,
       ),
     },
+    ...expired,
   };
 }
 

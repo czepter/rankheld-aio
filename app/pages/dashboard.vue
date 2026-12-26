@@ -208,7 +208,9 @@ const createProject = async () => {
       class="mt-[30px] flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-bg px-4 py-3"
       data-gsc-oauth-notice
     >
-      <p class="text-sm text-amber">{{ t("gscOauth.cancelled") }}</p>
+      <p class="text-sm text-amber">
+        {{ t(gscNotice.expired ? "gscOauth.expired" : "gscOauth.cancelled") }}
+      </p>
       <AppCapabilityGate
         v-if="gscNotice.reconnect"
         capability="google.connect"
