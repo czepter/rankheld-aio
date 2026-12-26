@@ -10,7 +10,12 @@ import {
   errorCode,
   useOneMoreQuestion,
 } from "~/composables/useAiVisibility";
-import { engineList, formatLongDay } from "~/utils/ai-visibility";
+import {
+  engineList,
+  focusable,
+  formatLongDay,
+  type FocusRef,
+} from "~/utils/ai-visibility";
 import type { AiVisibilityQuestionDto } from "~~/shared/types/ai-visibility";
 import {
   AI_VISIBILITY_MAX_QUESTION_LENGTH,
@@ -59,6 +64,7 @@ const { paid, rows, fits, blockedText, confirmText } = useOneMoreQuestion({
       { method: "POST", body: { ...body, ...consent } },
     ),
   onDone: (question) => {
+    handedOff = true;
     open.value = false;
     emit("added", question);
   },
@@ -74,8 +80,22 @@ function submit() {
   void paid.open();
 }
 
+/*
+ * Closed by a finished action, the page puts the keyboard on the question it
+ * changed (RANKH-133 3); the dialog must not send it back to its opener then.
+ */
+let handedOff = false;
+const keepFocus = (event: Event) => {
+  if (handedOff) event.preventDefault();
+};
+
+/* "Abbrechen" in the bar: back to "Hinzufügen", which the bar replaced. */
+const submitButton = ref<FocusRef>(null);
+const returnFocus = () => focusable(submitButton.value);
+
 watch(open, (isOpen) => {
   if (isOpen) {
+    handedOff = false;
     text.value = "";
     tried.value = false;
     return;
@@ -86,7 +106,10 @@ watch(open, (isOpen) => {
 
 <template>
   <Dialog v-model:open="open">
-    <DialogContent class="max-h-[90vh] max-w-lg overflow-y-auto">
+    <DialogContent
+      class="max-h-[90vh] max-w-lg overflow-y-auto"
+      @close-auto-focus="keepFocus"
+    >
       <DialogHeader>
         <DialogTitle class="font-serif text-[21px] font-normal">{{
           t("aiVisibility.add.title")
@@ -137,7 +160,11 @@ watch(open, (isOpen) => {
           <RhButton variant="secondary" @click="open = false">
             {{ t("aiVisibility.actions.cancel") }}
           </RhButton>
-          <RhButton :disabled="!!paid.blocked" @click="submit">
+          <RhButton
+            ref="submitButton"
+            :disabled="!!paid.blocked"
+            @click="submit"
+          >
             {{ t("aiVisibility.add.submit") }}
           </RhButton>
         </div>
@@ -155,6 +182,7 @@ watch(open, (isOpen) => {
             )
           "
           :confirm-disabled="!fits"
+          :return-focus="returnFocus"
         >
           <div
             v-if="!fits"

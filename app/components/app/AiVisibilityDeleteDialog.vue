@@ -17,6 +17,8 @@ const props = defineProps<{
   question: AiVisibilityQuestionDto | null;
   /** Stored answers, when the caller knows; else it is asked for. */
   answers?: number | null;
+  /** The page focuses the question after the action, not the opener. */
+  handsFocus?: boolean;
 }>();
 const emit = defineEmits<{ deleted: [cuid: string]; pause: [] }>();
 
@@ -25,10 +27,20 @@ const count = ref<number | null>(null);
 const busy = ref(false);
 const failed = ref(false);
 
+/*
+ * Closed by a finished action, the page puts the keyboard on the question it
+ * changed (RANKH-133 3); the dialog must not send it back to its opener then.
+ */
+let handedOff = false;
+const keepFocus = (event: Event) => {
+  if (handedOff && props.handsFocus) event.preventDefault();
+};
+
 watch(
   open,
   async (isOpen) => {
     if (!isOpen || !props.question) return;
+    handedOff = false;
     failed.value = false;
     count.value = props.answers ?? null;
     if (count.value !== null) return;
@@ -56,6 +68,7 @@ async function remove() {
       `${aiVisibilityApi(props.projectId)}/questions/${encodeURIComponent(question.cuid)}`,
       { method: "DELETE" },
     );
+    handedOff = true;
     open.value = false;
     emit("deleted", question.cuid);
   } catch {
@@ -66,6 +79,7 @@ async function remove() {
 }
 
 function pause() {
+  handedOff = true;
   open.value = false;
   emit("pause");
 }
@@ -73,7 +87,7 @@ function pause() {
 
 <template>
   <Dialog v-model:open="open">
-    <DialogContent class="max-w-lg">
+    <DialogContent class="max-w-lg" @close-auto-focus="keepFocus">
       <DialogHeader>
         <DialogTitle class="font-serif text-[21px] font-normal">{{
           t("aiVisibility.delete.title")

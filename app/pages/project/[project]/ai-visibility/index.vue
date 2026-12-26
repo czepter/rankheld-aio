@@ -11,10 +11,12 @@ import {
   hasEarlierResults,
   nextRunDay,
   engineList,
+  focusFirst,
   orderEngines,
   resultRows,
   runProgress,
   skipReason,
+  type FocusRef,
 } from "~/utils/ai-visibility";
 import { combineStates, sectionState } from "~/utils/section-state";
 import type {
@@ -173,10 +175,27 @@ const editOpen = ref(false);
 const deleteOpen = ref(false);
 const target = ref<AiVisibilityQuestionDto | null>(null);
 
-function onEnabled(next: AiVisibilitySettingsViewDto) {
+/*
+ * Where the keyboard goes after an action (RANKH-133 3, 10): the question it
+ * changed, after the table has its new rows; "Frage hinzufügen" once the
+ * question is gone, after switching on and after confirming the cost.
+ */
+const table = ref<{ focusQuestion: (cuid: string) => boolean } | null>(null);
+const addButton = ref<FocusRef>(null);
+async function focusAdd() {
+  await nextTick();
+  focusFirst(addButton.value);
+}
+async function focusQuestion(cuid: string) {
+  await nextTick();
+  if (!table.value?.focusQuestion(cuid)) focusFirst(addButton.value);
+}
+
+async function onEnabled(next: AiVisibilitySettingsViewDto) {
   settings.data.value = next;
   setupOpen.value = false;
-  void refreshAll();
+  await refreshAll();
+  await focusAdd();
 }
 
 async function pause(question: AiVisibilityQuestionDto) {
@@ -190,6 +209,7 @@ async function pause(question: AiVisibilityQuestionDto) {
   } catch {
     $toast.error(t("aiVisibility.actions.failed"));
   }
+  await focusQuestion(question.cuid);
 }
 
 function edit(question: AiVisibilityQuestionDto) {
@@ -200,9 +220,11 @@ function remove(question: AiVisibilityQuestionDto) {
   target.value = question;
   deleteOpen.value = true;
 }
-async function changed(message: string) {
+async function changed(message: string, cuid?: string) {
   $toast.success(message);
   await refreshAll();
+  if (cuid) await focusQuestion(cuid);
+  else await focusAdd();
 }
 </script>
 
@@ -230,7 +252,7 @@ async function changed(message: string) {
           capability="project.spend"
           :label="t('aiVisibility.actions.add')"
         >
-          <RhButton data-add @click="addOpen = true">
+          <RhButton ref="addButton" data-add @click="addOpen = true">
             <Icon name="lucide:plus" class="size-4" aria-hidden="true" />
             {{ t("aiVisibility.actions.add") }}
           </RhButton>
@@ -353,6 +375,7 @@ async function changed(message: string) {
             :active-now="activeNow"
             :can-spend="canSpend"
             @updated="settings.data.value = $event"
+            @confirmed="focusAdd()"
           />
 
           <AppAiVisibilityLimitNote
@@ -449,6 +472,7 @@ async function changed(message: string) {
 
         <div class="mt-5">
           <AppAiVisibilityTable
+            ref="table"
             :project-id="projectId"
             :rows="rows"
             :engines="engines"
@@ -461,7 +485,10 @@ async function changed(message: string) {
             @edit="edit"
             @pause="pause"
             @remove="remove"
-            @resumed="changed(t('aiVisibility.actions.resumed'))"
+            @resumed="
+              (question) =>
+                changed(t('aiVisibility.actions.resumed'), question.cuid)
+            "
           />
         </div>
       </template>
@@ -473,7 +500,9 @@ async function changed(message: string) {
         :max-active="maxActive"
         :next-run="nextRun"
         :engines="asked.length ? asked : engines"
-        @added="changed(t('aiVisibility.actions.saved'))"
+        @added="
+          (question) => changed(t('aiVisibility.actions.saved'), question.cuid)
+        "
       />
       <AppAiVisibilityBrandDialog
         v-model:open="brandOpen"
@@ -493,12 +522,20 @@ async function changed(message: string) {
         :project-id="projectId"
         :question="target"
         :next-run="nextRun"
-        @saved="changed(t('aiVisibility.actions.saved'))"
+        hands-focus
+        @saved="
+          (question) =>
+            changed(
+              t('aiVisibility.actions.saved'),
+              question?.cuid ?? target?.cuid,
+            )
+        "
       />
       <AppAiVisibilityDeleteDialog
         v-model:open="deleteOpen"
         :project-id="projectId"
         :question="target"
+        hands-focus
         @deleted="changed(t('aiVisibility.actions.deleted'))"
         @pause="target && pause(target)"
       />

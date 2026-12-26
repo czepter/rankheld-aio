@@ -3980,6 +3980,9 @@ export default {
     pending: {
       title:
         "{engines} is waiting for your confirmation | {engines} are waiting for your confirmation",
+      titleReader:
+        "{engines} is waiting for confirmation by an editor or owner | {engines} are waiting for confirmation by an editor or owner",
+      resumeFirst: "Resume a question first.",
       othersRun: "The confirmed AI searches keep running.",
       nothingRuns: "Until then nothing is checked and nothing is charged.",
       open: "Confirm AI searches",

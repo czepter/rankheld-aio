@@ -11,6 +11,7 @@ import { localeT } from "../../test/locale-t";
 import { loadSfc, vue } from "../../test/load-sfc";
 import { click, findAll, mount, settle, textOf } from "../../test/mount";
 import { uiKit } from "../../test/ui-kit";
+import { focusProbe } from "../../test/focus-probe";
 import { settingsView } from "../../test/ai-visibility-screen";
 import * as aiVisibility from "../../utils/ai-visibility";
 import * as money from "~~/shared/utils/money";
@@ -147,6 +148,8 @@ async function render({
   );
   const confirm = await load("app/components/app/PaidActionConfirm.vue");
   const updates: { pendingEngines: string[] }[] = [];
+  const probe = focusProbe();
+  let confirmed = 0;
   const root = mount(
     notice,
     () => ({
@@ -155,10 +158,14 @@ async function render({
       activeNow,
       canSpend,
       onUpdated: (next: { pendingEngines: string[] }) => updates.push(next),
+      onConfirmed: () => {
+        confirmed += 1;
+      },
     }),
     (app) => {
       uiKit(app);
       app.config.warnHandler = () => {};
+      app.component("RhButton", probe.Button);
       app.component("AppPaidActionConfirm", confirm as never);
       app.component("AppAiVisibilityLimitHelp", { render: () => null });
       app.component("AppQuotaOwnerNote", { render: () => null });
@@ -175,6 +182,8 @@ async function render({
     calls,
     queries,
     updates,
+    focused: probe.focused,
+    confirmed: () => confirmed,
     buttons,
     confirmButton,
     text: () => textOf(root),
@@ -194,6 +203,10 @@ afterEach(() => vi.unstubAllGlobals());
 const COPY = {
   de: {
     title: "Gemini wartet auf deine Bestätigung",
+    readerTitle:
+      "Gemini wartet auf Bestätigung durch einen Bearbeiter oder Besitzer",
+    resumeFirst: "Setze zuerst eine Frage fort.",
+    cancel: "Abbrechen",
     others: "Die bestätigten KI-Suchen laufen weiter.",
     open: "KI-Suchen bestätigen",
     confirm: "Für höchstens 0,05 $ im Monat bestätigen",
@@ -203,6 +216,9 @@ const COPY = {
   },
   en: {
     title: "Gemini is waiting for your confirmation",
+    readerTitle: "Gemini is waiting for confirmation by an editor or owner",
+    resumeFirst: "Resume a question first.",
+    cancel: "Cancel",
     others: "The confirmed AI searches keep running.",
     open: "Confirm AI searches",
     confirm: "Confirm for up to $0.05 a month",
@@ -254,8 +270,34 @@ describe("AI searches waiting for the cost confirmation", () => {
     it(`${locale}: has no button without the right to spend`, async () => {
       const page = await render({ locale, canSpend: false });
 
-      expect(page.text()).toContain(COPY[locale].title);
+      expect(page.text()).toContain(COPY[locale].readerTitle);
+      expect(page.text()).not.toContain(COPY[locale].title);
       expect(page.buttons()).toEqual([]);
+    });
+
+    it(`${locale}: says to resume a question first while every one is paused`, async () => {
+      const page = await render({ locale, activeNow: 0 });
+
+      expect(page.text()).toBe(
+        `${COPY[locale].title} ${COPY[locale].resumeFirst}`,
+      );
+      expect(page.buttons()).toEqual([]);
+    });
+
+    it(`${locale}: a reader is not asked to resume, there is nothing to do`, async () => {
+      const page = await render({ locale, activeNow: 0, canSpend: false });
+      expect(page.text()).toContain(COPY[locale].readerTitle);
+      expect(page.text()).not.toContain(COPY[locale].resumeFirst);
+    });
+
+    it(`${locale}: goes back to the button after cancelling the bar`, async () => {
+      const page = await render({ locale });
+      await page.press(COPY[locale].open);
+      page.focused.length = 0;
+      await page.press(COPY[locale].cancel);
+
+      expect(page.focused).toEqual([COPY[locale].open]);
+      expect(page.confirmed()).toBe(0);
     });
 
     it(`${locale}: shows the new amount when the selection changed`, async () => {
@@ -308,4 +350,11 @@ describe("AI searches waiting for the cost confirmation", () => {
     const page = await render({ activeNow: 0 });
     expect(page.buttons()).toEqual([]);
   });
+});
+
+it("tells the page once the month is confirmed, so it can take the focus", async () => {
+  const page = await render();
+  await page.press(COPY.de.open);
+  await page.confirm();
+  expect(page.confirmed()).toBe(1);
 });

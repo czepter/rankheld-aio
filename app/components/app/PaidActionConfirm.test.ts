@@ -211,6 +211,49 @@ describe("PaidActionConfirm with visible amounts", () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  /* RANKH-133 3/10: a trigger behind `v-if="paid.phase === 'closed'"` is gone
+     once the bar opens; the focus falls to <body>, which is no opener. */
+  it("returns the keyboard to `return-focus` when the opener is gone", async () => {
+    const trigger = { isConnected: false, focus: vi.fn() };
+    const body = { isConnected: true, focus: vi.fn() };
+    const fresh = { focus: vi.fn() };
+    const document = { body, activeElement: trigger as unknown };
+    vi.stubGlobal("document", document);
+    const { open, press } = await setup({}, { returnFocus: () => fresh });
+
+    await open();
+    await press("Abbrechen");
+
+    expect(fresh.focus).toHaveBeenCalledOnce();
+    expect(trigger.focus).not.toHaveBeenCalled();
+  });
+
+  it("never takes <body> for the opener", async () => {
+    const body = { isConnected: true, focus: vi.fn() };
+    const fresh = { focus: vi.fn() };
+    vi.stubGlobal("document", { body, activeElement: body });
+    const { open, press } = await setup({}, { returnFocus: () => fresh });
+
+    await open();
+    await press("Abbrechen");
+
+    expect(body.focus).not.toHaveBeenCalled();
+    expect(fresh.focus).toHaveBeenCalledOnce();
+  });
+
+  it("gives the keyboard back to an opener that is still there", async () => {
+    const opener = { isConnected: true, focus: vi.fn() };
+    const fresh = { focus: vi.fn() };
+    vi.stubGlobal("document", { body: {}, activeElement: opener });
+    const { open, press } = await setup({}, { returnFocus: () => fresh });
+
+    await open();
+    await press("Abbrechen");
+
+    expect(opener.focus).toHaveBeenCalledOnce();
+    expect(fresh.focus).not.toHaveBeenCalled();
+  });
+
   it("shows that the price is being calculated", async () => {
     const { open, text, button } = await setup({
       estimate: () => new Promise<PaidEstimate>(() => {}),
@@ -324,6 +367,38 @@ describe("PaidActionConfirm with visible amounts", () => {
 
     expect(button("Für höchstens 0,05 $ suchen")).toBeDefined();
     expect(run).not.toHaveBeenCalled();
+  });
+
+  /* RANKH-133 10: the focused confirm button gives way to the retry. */
+  it("puts the keyboard on „Erneut versuchen“ when the purchase fails", async () => {
+    const body = { isConnected: true, focus: vi.fn() };
+    const document = { body, activeElement: body as unknown };
+    vi.stubGlobal("document", document);
+    const { open, press, button } = await setup({
+      run: async () => {
+        throw refusal(500, { code: "provider_failed" });
+      },
+    });
+
+    await open();
+    await press("Für höchstens 0,05 $ suchen");
+
+    expect(button("Erneut versuchen")!.focused).toBe(1);
+  });
+
+  it("leaves the keyboard alone after a failure when it is elsewhere", async () => {
+    const elsewhere = { isConnected: true, focus: vi.fn() };
+    vi.stubGlobal("document", { body: {}, activeElement: elsewhere });
+    const { open, press, button } = await setup({
+      run: async () => {
+        throw refusal(500, { code: "provider_failed" });
+      },
+    });
+
+    await open();
+    await press("Für höchstens 0,05 $ suchen");
+
+    expect(button("Erneut versuchen")!.focused).toBe(0);
   });
 
   it.each([

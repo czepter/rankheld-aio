@@ -3,7 +3,11 @@
  * One row per question, one column per AI search. On a phone every row is a
  * card and every cell names its AI search, since the header is gone there.
  */
-import type { ResultRow } from "~/utils/ai-visibility";
+import {
+  focusFirst,
+  type FocusRef,
+  type ResultRow,
+} from "~/utils/ai-visibility";
 import type { AiVisibilityQuestionDto } from "~~/shared/types/ai-visibility";
 
 const props = defineProps<{
@@ -50,6 +54,22 @@ const asOf = (
 };
 
 const canWrite = computed(() => can("project.write"));
+
+/*
+ * The keyboard after an action on a question (RANKH-133 3): its menu, or its
+ * link where there is no menu. Moving a row, as pausing does, drops the focus
+ * the browser had in it, so the page sends it back here after the update.
+ */
+const menus = new Map<string, FocusRef>();
+const links = new Map<string, FocusRef>();
+const keep = (into: Map<string, FocusRef>, cuid: string, element: unknown) => {
+  if (element) into.set(cuid, element as FocusRef);
+  else into.delete(cuid);
+};
+function focusQuestion(cuid: string): boolean {
+  return focusFirst(menus.get(cuid), links.get(cuid));
+}
+defineExpose({ focusQuestion });
 </script>
 
 <template>
@@ -87,6 +107,7 @@ const canWrite = computed(() => can("project.write"));
             class="px-3.5 py-3.5 text-left text-[15px] font-normal max-sm:block max-sm:px-0 max-sm:pt-0 max-sm:pr-11 max-sm:pb-3"
           >
             <NuxtLink
+              :ref="(element) => keep(links, row.question.cuid, element)"
               :to="detailPath(row.question.cuid)"
               class="break-words text-fg underline decoration-muted underline-offset-[3px] hover:decoration-fg"
             >
@@ -125,6 +146,7 @@ const canWrite = computed(() => can("project.write"));
             <DropdownMenu v-if="canWrite">
               <DropdownMenuTrigger as-child>
                 <button
+                  :ref="(element) => keep(menus, row.question.cuid, element)"
                   type="button"
                   class="grid size-[34px] cursor-pointer place-items-center rounded-md text-fg-2 hover:bg-btn-hover hover:text-fg focus-visible:outline-2 focus-visible:outline-ring max-sm:size-11"
                   :aria-label="
