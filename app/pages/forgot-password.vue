@@ -2,7 +2,7 @@
 import { z } from "zod";
 
 import { authErrorKey, type AuthErrorLike } from "~/utils/auth-error";
-import { emailField } from "~/utils/auth-schemas";
+import { emailField, focusFirstInvalid } from "~/utils/auth-schemas";
 
 definePageMeta({
   title: "auth.forgotPassword.title",
@@ -21,6 +21,14 @@ const schema = toTypedSchema(z.object({ email: emailField(t) }));
 const { handleSubmit } = useForm({ validationSchema: schema });
 const loading = ref(false);
 const submitted = ref(false);
+
+/* With `novalidate` the form shows its own messages; the first wrong field
+   takes the keyboard (RANKH-128). */
+const form = ref<HTMLFormElement | null>(null);
+async function onInvalid() {
+  await nextTick();
+  focusFirstInvalid(form.value);
+}
 
 const onSubmit = handleSubmit(async (values) => {
   loading.value = true;
@@ -58,7 +66,7 @@ const onSubmit = handleSubmit(async (values) => {
   loading.value = false;
   submitted.value = true;
   $toast.success(t("auth.forgotPassword.sent"));
-});
+}, onInvalid);
 </script>
 
 <template>
@@ -113,6 +121,8 @@ const onSubmit = handleSubmit(async (values) => {
       <form
         v-else
         id="forgot-form"
+        ref="form"
+        novalidate
         class="flex flex-col gap-4"
         @submit="onSubmit"
       >

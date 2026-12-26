@@ -11,8 +11,10 @@ import {
 } from "~/composables/useAiVisibility";
 import {
   AI_VISIBILITY_LIMIT_NOTE_ID,
+  focusable,
   formatLongDay,
   nextRunDay,
+  type FocusRef,
 } from "~/utils/ai-visibility";
 import type { AiVisibilityQuestionDto } from "~~/shared/types/ai-visibility";
 
@@ -42,6 +44,10 @@ const { paid, rows, fits, blockedText, confirmText } = useOneMoreQuestion({
       ? t("aiVisibility.add.full", { max: props.maxActive })
       : undefined,
 });
+
+/* "Abbrechen": back to "Fortsetzen", which the bar replaced. */
+const resumeButton = ref<FocusRef>(null);
+const returnFocus = () => focusable(resumeButton.value);
 </script>
 
 <template>
@@ -52,6 +58,7 @@ const { paid, rows, fits, blockedText, confirmText } = useOneMoreQuestion({
     <div class="space-y-2.5">
       <RhButton
         v-if="paid.phase === 'closed'"
+        ref="resumeButton"
         variant="secondary"
         :disabled="!!paid.blocked || full"
         :aria-describedby="
@@ -79,6 +86,7 @@ const { paid, rows, fits, blockedText, confirmText } = useOneMoreQuestion({
           )
         "
         :confirm-disabled="!fits"
+        :return-focus="returnFocus"
       >
         <div
           v-if="!fits"

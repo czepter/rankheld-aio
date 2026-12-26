@@ -6,7 +6,7 @@
  * switched on with the consent to the month the reader saw. A failed step
  * keeps every entry, and a second try does not create a question twice.
  */
-import { computed, nextTick, ref } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 
 import {
   aiVisibilityApi,
@@ -18,11 +18,17 @@ import {
 } from "~/composables/useAiVisibility";
 import { usePaidAction } from "~/composables/usePaidAction";
 import {
+  brandDomain,
+  draftAfterRemoving,
   engineList,
+  firstSetupError,
+  focusFirst,
+  focusable,
   formatLongDay,
   nextRunDay,
   orderEngines,
   splitVariants,
+  type FocusRef,
 } from "~/utils/ai-visibility";
 import type {
   AiVisibilityCostPreviewDto,
@@ -89,21 +95,41 @@ const locationCode = ref<number | null>(props.view.settings.locationCode);
 const languageCode = ref<string | null>(props.view.settings.languageCode);
 
 const full = computed(() => drafts.value.length >= max.value);
-const list = ref<HTMLElement | null>(null);
+
+/* The fields the keyboard is sent to (RANKH-133 3, 4). */
+const questionFields = new Map<number, FocusRef>();
+const setQuestionField = (id: number, element: unknown) => {
+  if (element) questionFields.set(id, element as FocusRef);
+  else questionFields.delete(id);
+};
+const brandField = ref<FocusRef>(null);
+const submitButton = ref<FocusRef>(null);
+
+async function focusQuestion(id: number | undefined) {
+  await nextTick();
+  if (id !== undefined) focusFirst(questionFields.get(id));
+}
+
+/* Opened by "Fragen anlegen" or "Wieder einschalten", whose button is gone
+   now: the keyboard starts in the first question. */
+onMounted(() => focusQuestion(drafts.value[0]?.id));
 
 async function addDraft() {
   if (full.value) return;
-  drafts.value.push({ id: ++nextId, text: "" });
-  await nextTick();
-  const fields = list.value?.querySelectorAll<HTMLTextAreaElement>("textarea");
-  fields?.[fields.length - 1]?.focus();
+  const id = ++nextId;
+  drafts.value.push({ id, text: "" });
+  await focusQuestion(id);
 }
 
-function removeDraft(id: number) {
-  const draft = drafts.value.find((item) => item.id === id);
+/* The keyboard stays in the list: on the question that moved up, else the
+   last one, and on a new empty one when the last was taken out. */
+async function removeDraft(id: number) {
+  const index = drafts.value.findIndex((item) => item.id === id);
+  const draft = drafts.value[index];
   if (draft?.cuid) dropped.value.push(draft.cuid);
   drafts.value = drafts.value.filter((item) => item.id !== id);
   if (!drafts.value.length) drafts.value.push({ id: ++nextId, text: "" });
+  await focusQuestion(draftAfterRemoving(drafts.value, index)?.id);
 }
 
 /* ── Checks before anything is priced ─────────────────────────────── */
@@ -256,11 +282,47 @@ const paid = usePaidAction({
   },
 });
 
-function submit() {
+async function submit() {
   tried.value = true;
-  if (!valid.value) return;
+  if (!valid.value) {
+    /* The first field with an error takes the keyboard (RANKH-133 4). */
+    const field = firstSetupError(drafts.value, brandName.value, {
+      min: AI_VISIBILITY_MIN_QUESTION_LENGTH,
+      max: AI_VISIBILITY_MAX_QUESTION_LENGTH,
+    });
+    await nextTick();
+    if (field === "brand") focusFirst(brandField.value);
+    else if (field) focusFirst(questionFields.get(field.question));
+    return;
+  }
   void paid.open();
 }
+
+/* "Abbrechen" in the bar: back to the button it replaced (RANKH-133 3). */
+const returnFocus = () => focusable(submitButton.value);
+
+/*
+ * The month in the card before the bar opens (RANKH-133 7): the same preview
+ * the bar asks for, always in dollars. Only the newest answer is shown.
+ */
+const cardPreview = ref<AiVisibilityCostPreviewDto | null>(null);
+let cardTicket = 0;
+watch(
+  () => drafts.value.length,
+  async (count) => {
+    const ticket = ++cardTicket;
+    try {
+      const answer = await fetchAiVisibilityCost(props.projectId, count);
+      if (ticket === cardTicket) cardPreview.value = answer;
+    } catch {
+      if (ticket === cardTicket) cardPreview.value = null;
+    }
+  },
+  { immediate: true },
+);
+const cardMonth = computed(() =>
+  money.usdMax(cardPreview.value?.perMonth.maxUsd),
+);
 
 /* ── What the bar shows ───────────────────────────────────────────── */
 
@@ -342,11 +404,12 @@ const confirmText = computed(() => {
     : t("aiVisibility.setup.verbPaid");
 });
 
-const variantsHint = computed(() =>
-  props.domain
-    ? t("aiVisibility.setup.variantsHint", { domain: props.domain })
-    : t("aiVisibility.setup.variantsHintNoDomain"),
-);
+const variantsHint = computed(() => {
+  const domain = brandDomain(props.domain);
+  return domain
+    ? t("aiVisibility.setup.variantsHint", { domain })
+    : t("aiVisibility.setup.variantsHintNoDomain");
+});
 </script>
 
 <template>
@@ -360,10 +423,11 @@ const variantsHint = computed(() =>
         <p id="aiv-questions" class="mb-1.5 text-sm font-medium text-fg">
           {{ t("aiVisibility.setup.questions") }}
         </p>
-        <ol ref="list" class="space-y-2">
+        <ol class="space-y-2">
           <li v-for="(draft, index) in drafts" :key="draft.id">
             <div class="flex items-center gap-1.5">
               <textarea
+                :ref="(element) => setQuestionField(draft.id, element)"
                 v-model="draft.text"
                 rows="1"
                 :maxlength="AI_VISIBILITY_MAX_QUESTION_LENGTH"
@@ -414,6 +478,7 @@ const variantsHint = computed(() =>
         </label>
         <input
           id="aiv-brand"
+          ref="brandField"
           v-model="brandName"
           class="block h-10 w-full rounded-md border border-line bg-field px-3 text-sm text-fg focus-visible:outline-2 focus-visible:outline-ring/50 aria-invalid:border-red max-sm:h-11 max-sm:text-base"
           autocomplete="organization"
@@ -470,7 +535,7 @@ const variantsHint = computed(() =>
           </dt>
           <dd class="text-right text-fg">{{ engineNames.join(", ") }}</dd>
         </div>
-        <div class="flex justify-between gap-3 py-2">
+        <div class="flex justify-between gap-3 border-b border-line-soft py-2">
           <dt class="shrink-0 text-fg-2">
             {{ t("aiVisibility.setup.rhythm") }}
           </dt>
@@ -478,10 +543,19 @@ const variantsHint = computed(() =>
             {{ t("aiVisibility.setup.weekly") }}
           </dd>
         </div>
+        <div class="flex justify-between gap-3 py-2" data-card-month>
+          <dt class="shrink-0 text-fg-2">
+            {{ t("aiVisibility.setup.perMonth") }}
+          </dt>
+          <dd class="text-right font-medium text-fg">
+            {{ cardMonth ?? "–" }}
+          </dd>
+        </div>
       </dl>
       <div class="mt-4 space-y-3">
         <RhButton
           v-if="paid.phase === 'closed'"
+          ref="submitButton"
           class="w-full justify-center"
           :disabled="!!paid.blocked || !marketReady"
           @click="submit"
@@ -502,6 +576,7 @@ const variantsHint = computed(() =>
           :foot-rows="footRows"
           :confirm-text="confirmText"
           :confirm-disabled="!fits"
+          :return-focus="returnFocus"
         >
           <p class="mt-3 text-[13.5px] text-fg-2" data-privacy>
             {{

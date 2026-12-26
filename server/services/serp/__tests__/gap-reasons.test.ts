@@ -59,9 +59,9 @@ function fixture() {
   rows.push(listed(1, "2026-12-15", 7));
   measurements.push(measured(1, "2026-12-15", "ok"));
 
-  day("2026-12-16"); // short list without the page
-  rows.push(listed(1, "2026-12-16", null, 30));
-  measurements.push(measured(1, "2026-12-16", "partial", 30));
+  day("2026-12-16"); // short list without the page, ending before Platz 30
+  rows.push(listed(1, "2026-12-16", null, 20));
+  measurements.push(measured(1, "2026-12-16", "partial", 20));
 
   day("2026-12-17"); // never posted
   measurements.push(measured(1, "2026-12-17", "failed", null, null));
@@ -99,7 +99,7 @@ describe("the reasons of the project trend", () => {
 
   it("names a short list with the depth it was checked to", () => {
     expect(on("2026-12-16")).toEqual([
-      reason("shortList", { checkedDepth: 30 }),
+      reason("shortList", { checkedDepth: 20 }),
     ]);
   });
 
@@ -123,13 +123,13 @@ describe("the reasons of the project trend", () => {
   it("lists every reason of a day, each with its count", () => {
     const { gaps: mixed } = buildSerpTrendWithGaps({
       rows: [
-        listed(1, "2026-12-20", null, 30),
-        listed(2, "2026-12-20", null, 30),
+        listed(1, "2026-12-20", null, 10),
+        listed(2, "2026-12-20", null, 10),
         listed(3, "2026-12-20", null, 20),
       ],
       measurements: [
-        measured(1, "2026-12-20", "partial", 30),
-        measured(2, "2026-12-20", "partial", 30),
+        measured(1, "2026-12-20", "partial", 10),
+        measured(2, "2026-12-20", "partial", 10),
         measured(3, "2026-12-20", "partial", 20),
         measured(4, "2026-12-20", "failed", null, null),
         measured(5, "2026-12-20", "failed", null, "t"),
@@ -141,8 +141,8 @@ describe("the reasons of the project trend", () => {
       {
         date: "2026-12-20",
         reasons: [
+          reason("shortList", { checkedDepth: 10, count: 2 }),
           reason("shortList", { checkedDepth: 20 }),
-          reason("shortList", { checkedDepth: 30, count: 2 }),
           reason("missed"),
           reason("failed"),
         ],

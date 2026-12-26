@@ -715,7 +715,7 @@ describeIntegration("processPageStatusCheck", () => {
       expect(maxRows[0]).toEqual(
         expect.objectContaining({
           statusCode: 302,
-          errorMessage: "Too many redirects",
+          errorMessage: "TOO_MANY_REDIRECTS",
         }),
       );
     });
@@ -763,8 +763,8 @@ describeIntegration("processPageStatusCheck", () => {
       expect(eventRows[0]).toEqual(
         expect.objectContaining({
           statusCode: null,
-          errorMessage:
-            "Resolved IP 10.0.0.5 is in a private or reserved range",
+          // The code only: the text names the internal address.
+          errorMessage: "PRIVATE_IP_DETECTED",
         }),
       );
     });
@@ -804,7 +804,7 @@ describeIntegration("processPageStatusCheck", () => {
           statusCode: 302,
           finalStatusCode: null,
           finalUrl: "https://example.com/r-ssrf",
-          errorMessage: "Resolved IP is in a private or reserved range",
+          errorMessage: "PRIVATE_IP_DETECTED",
         }),
       );
     });
@@ -815,7 +815,7 @@ describeIntegration("processPageStatusCheck", () => {
   // -------------------------------------------------------------------
 
   describe("fetch failure classification", () => {
-    it("generic connection error: errorMessage is the thrown error's own message", async () => {
+    it("generic connection error: errorMessage is a code, not the thrown error's message", async () => {
       const page = await makePage({
         projectId,
         url: "https://example.com/econnrefused",
@@ -824,7 +824,7 @@ describeIntegration("processPageStatusCheck", () => {
       vi.stubGlobal(
         "fetch",
         vi.fn(async () => {
-          throw new Error("connect ECONNREFUSED");
+          throw new Error("connect ECONNREFUSED 10.1.2.3:443");
         }),
       );
 
@@ -837,7 +837,7 @@ describeIntegration("processPageStatusCheck", () => {
       expect(eventRows[0]).toEqual(
         expect.objectContaining({
           statusCode: null,
-          errorMessage: "connect ECONNREFUSED",
+          errorMessage: "FETCH_FAILED",
           title: null, // not read: unknown, not empty
           metaDescription: null,
           h1Texts: null,
@@ -916,9 +916,7 @@ describeIntegration("processPageStatusCheck", () => {
         .from(pageStateEvents)
         .where(eq(pageStateEvents.pageId, page199.id));
       expect(rows199[0]!.statusCode).toBeNull();
-      expect(rows199[0]!.errorMessage).toBe(
-        "Fetch returned an invalid HTTP status",
-      );
+      expect(rows199[0]!.errorMessage).toBe("INVALID_STATUS");
 
       const page200 = await makePage({
         projectId,
@@ -1252,7 +1250,7 @@ describeIntegration("processPageStatusCheck", () => {
       expect(rows[0]).toEqual(
         expect.objectContaining({
           statusCode: null,
-          errorMessage: "direct crawl unreachable",
+          errorMessage: "FETCH_FAILED",
           canonicalUrl: null,
           robotsBlocked: null,
         }),

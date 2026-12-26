@@ -77,6 +77,8 @@ export function tableBody(target: BacklinkTarget, view: BacklinkView) {
 export type ViewChange =
   | "first"
   | "refresh"
+  /** The page after the loaded ones, same sort and size (RANKH-170). */
+  | "more"
   | "page"
   | "pageSize"
   | "sort"
@@ -106,6 +108,7 @@ export function confirmCopy(change: ViewChange, view: BacklinkView) {
   const keys: Record<ViewChange, string> = {
     first: "first",
     refresh: "refresh",
+    more: "more",
     page: "page",
     pageSize: "pageSize",
     sort: "sort",

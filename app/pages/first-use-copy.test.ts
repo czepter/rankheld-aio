@@ -64,12 +64,14 @@ describe("first use", () => {
 
   it("shows the cancel notice on the dashboard in both languages", () => {
     const page = read("app/pages/dashboard.vue");
-    expect(page).toContain('t("gscOauth.cancelled")');
+    expect(page).toContain('"gscOauth.cancelled"');
+    expect(page).toContain('"gscOauth.expired"');
     expect(page).toContain("withoutGscOauthNotice(route.query)");
     expect(de.gscOauth).toEqual({
       cancelled:
         "Google wurde nicht verbunden. Du kannst es jederzeit erneut versuchen.",
       reconnect: "Erneut verbinden",
+      expired: expect.any(String),
     });
     expect(en.gscOauth.reconnect).toBe("Connect again");
   });

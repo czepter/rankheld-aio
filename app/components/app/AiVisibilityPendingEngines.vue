@@ -16,7 +16,13 @@ import {
   monthEstimate,
 } from "~/composables/useAiVisibility";
 import { usePaidAction } from "~/composables/usePaidAction";
-import { AI_VISIBILITY_LIMIT_NOTE_ID, engineList } from "~/utils/ai-visibility";
+import {
+  AI_VISIBILITY_LIMIT_NOTE_ID,
+  engineList,
+  focusable,
+  pendingNoticeKeys,
+  type FocusRef,
+} from "~/utils/ai-visibility";
 import type {
   AiVisibilityCostPreviewDto,
   AiVisibilitySettingsViewDto,
@@ -31,6 +37,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   /** New settings: confirmed, or the selection changed meanwhile. */
   updated: [view: AiVisibilitySettingsViewDto];
+  /** The month was confirmed; the notice goes, the page takes the focus. */
+  confirmed: [];
 }>();
 
 const { t, locale } = useI18n();
@@ -74,7 +82,10 @@ const paid = usePaidAction({
       throw error;
     }
   },
-  onDone: (view) => emit("updated", view),
+  onDone: (view) => {
+    emit("updated", view);
+    emit("confirmed");
+  },
   errorText: (error) => {
     if (error instanceof AiVisibilityPriceMissing) {
       return t("aiVisibility.priceMissing");
@@ -105,6 +116,19 @@ const blockedText = computed(() => {
   return key ? t(key) : null;
 });
 
+/* Who reads it, and whether there is anything to confirm (RANKH-133 8, 9). */
+const keys = computed(() =>
+  pendingNoticeKeys({
+    canSpend: props.canSpend,
+    activeNow: props.activeNow,
+    othersRun: props.view.activeEngines.length > 0,
+  }),
+);
+
+/* "Abbrechen": back to "KI-Suchen bestätigen", which the bar replaced. */
+const openButton = ref<FocusRef>(null);
+const returnFocus = () => focusable(openButton.value);
+
 const confirmText = computed(() => {
   const price = money.usdMax(preview.value?.perMonth.maxUsd);
   return price
@@ -125,22 +149,19 @@ const confirmText = computed(() => {
       aria-hidden="true"
     />
     <div class="min-w-0 flex-1">
-      <b class="block font-semibold text-fg">{{
+      <b class="block font-semibold text-fg" data-pending-title>{{
         t(
-          "aiVisibility.pending.title",
+          keys.title,
           { engines: names(view.pendingEngines) },
           view.pendingEngines.length,
         )
       }}</b>
-      <span class="text-fg-2">{{
-        view.activeEngines.length
-          ? t("aiVisibility.pending.othersRun")
-          : t("aiVisibility.pending.nothingRuns")
-      }}</span>
+      <span class="text-fg-2" data-pending-text>{{ t(keys.text) }}</span>
       <!-- Without an active question there is no amount to confirm. -->
       <div v-if="canSpend && activeNow > 0" class="mt-3 space-y-2.5">
         <RhButton
           v-if="paid.phase === 'closed'"
+          ref="openButton"
           variant="secondary"
           :disabled="!!paid.blocked"
           :aria-describedby="
@@ -159,6 +180,7 @@ const confirmText = computed(() => {
           :rows="rows"
           :confirm-text="confirmText"
           :confirm-disabled="!fits"
+          :return-focus="returnFocus"
         >
           <p v-if="preview" class="mt-3 text-[13.5px] text-fg-2" data-privacy>
             {{

@@ -1,4 +1,15 @@
-import { and, count, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import {
+  and,
+  count,
+  countDistinct,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
@@ -15,6 +26,7 @@ import {
   projects,
   serpKeywords,
   teamInvitations,
+  teamMembers,
   trackedKeywords,
   user,
   verification,
@@ -79,13 +91,30 @@ export async function countImpact(userId: string) {
         .from(analyticsTokenConnections)
         .where(eq(analyticsTokenConnections.userId, userId)),
     ),
+    // Other people's projects, reached as a project member or through a team.
     memberships: await one(
       db
-        .select({ c: count() })
-        .from(projectMembers)
-        .innerJoin(projects, eq(projects.id, projectMembers.projectId))
+        .select({ c: countDistinct(projects.id) })
+        .from(projects)
+        .leftJoin(
+          projectMembers,
+          and(
+            eq(projectMembers.projectId, projects.id),
+            eq(projectMembers.userId, userId),
+          ),
+        )
+        .leftJoin(
+          teamMembers,
+          and(
+            eq(teamMembers.teamId, projects.teamId),
+            eq(teamMembers.userId, userId),
+          ),
+        )
         .where(
-          and(eq(projectMembers.userId, userId), ne(projects.userId, userId)),
+          and(
+            ne(projects.userId, userId),
+            or(isNotNull(projectMembers.id), isNotNull(teamMembers.id)),
+          ),
         ),
     ),
     apiKeys: await one(
@@ -118,7 +147,7 @@ export async function listOwnedProjectIds(userId: string): Promise<number[]> {
   return rows.map((row) => row.id);
 }
 
-/** Projects the account owns or is a member of. */
+/** Projects the account owns, is a member of, or reaches through a team. */
 export async function listReachableProjectIds(
   userId: string,
 ): Promise<number[]> {
@@ -126,10 +155,16 @@ export async function listReachableProjectIds(
     .select({ id: projectMembers.projectId })
     .from(projectMembers)
     .where(eq(projectMembers.userId, userId));
+  const team = await db
+    .select({ id: projects.id })
+    .from(projects)
+    .innerJoin(teamMembers, eq(teamMembers.teamId, projects.teamId))
+    .where(eq(teamMembers.userId, userId));
   return [
     ...new Set([
       ...(await listOwnedProjectIds(userId)),
       ...member.map((row) => row.id),
+      ...team.map((row) => row.id),
     ]),
   ];
 }

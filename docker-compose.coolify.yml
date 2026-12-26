@@ -46,7 +46,7 @@ services:
       retries: 20
 
   app:
-    image: "ghcr.io/czepter/rankheld-aio:latest"
+    image: "ghcr.io/czepter/rankheld-aio:${VERSION:-latest}"
     restart: unless-stopped
     volumes:
       - "serp_raw_data:/app/.data/serp-raw"
@@ -99,7 +99,7 @@ services:
       - ADMIN_MCP_TOKEN=${ADMIN_MCP_TOKEN:-}
 
   worker:
-    image: "ghcr.io/czepter/rankheld-aio:latest"
+    image: "ghcr.io/czepter/rankheld-aio:${VERSION:-latest}"
     restart: unless-stopped
     command: "node .output/server/workers/index.mjs"
     volumes:

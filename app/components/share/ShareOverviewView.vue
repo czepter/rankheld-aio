@@ -239,7 +239,12 @@ const BAR_ROW =
       <ul v-else class="mt-1">
         <li v-for="row in distribution" :key="row.key" :class="BAR_ROW">
           <span class="text-fg">{{
-            t(`sharePage.range.${row.key}`, { depth: data.measurementDepth })
+            t(`sharePage.range.${row.key}`, {
+              depth:
+                row.key === "unranked"
+                  ? (data.distribution.checkedDepth ?? data.measurementDepth)
+                  : data.measurementDepth,
+            })
           }}</span>
           <span class="flex flex-col gap-1">
             <RhMeter :pct="row.nowPct" />
@@ -254,7 +259,7 @@ const BAR_ROW =
               {{ t("sharePage.now") }}
             </span>
             {{ row.now }}
-            <span v-if="row.before !== null" class="text-fg-3">
+            <span v-if="row.before !== null" class="text-fg-2">
               <span aria-hidden="true">/</span>
               <span class="sr-only">{{ t("sharePage.before") }}</span>
               {{ row.before }}

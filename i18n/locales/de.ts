@@ -656,6 +656,7 @@ export default {
     user: {
       title: "Benutzer",
       description: "Benutzer bearbeiten",
+      backToList: "Zurück zur Benutzerliste",
       saved: "Benutzer gespeichert",
       saveFailed: "Speichern fehlgeschlagen",
       banned: "Benutzer gesperrt",
@@ -1533,6 +1534,8 @@ export default {
         notConfigured: "Bing ist auf diesem Server nicht eingerichtet",
         missingRefreshToken:
           "Bing hat keinen dauerhaften Zugriff erteilt. Verbinde das Konto erneut und erlaube den Zugriff.",
+        signInExpired:
+          "Die Anmeldung bei Bing ist abgelaufen oder wurde in einem anderen Fenster gestartet. Bing wurde nicht verbunden.",
       },
     },
     select: {
@@ -2613,6 +2616,8 @@ export default {
         "Google hat keinen dauerhaften Zugriff erteilt. Bitte starte die Verbindung erneut.",
       missingScope:
         "Der Lesezugriff auf Analytics wurde nicht erteilt. Bitte starte die Verbindung erneut und bestätige ihn.",
+      signInExpired:
+        "Die Anmeldung bei Google ist abgelaufen oder wurde in einem anderen Fenster gestartet. Bitte starte die Verbindung erneut.",
       noProperties: "Dieses Google-Konto hat keine Property.",
       property: "Property",
       chooseProperty: "Property wählen",
@@ -3843,10 +3848,16 @@ export default {
         onlyDomain: "Nur Links von {domain}",
         showAll: "Alle anzeigen",
         times: "mehrfach ×{count}",
+        partial:
+          "{loaded} von {total} geladen, sortiert wird innerhalb der geladenen",
+        partialUnknown:
+          "Nicht alle geladen, sortiert wird innerhalb der geladenen",
+        loadMore: "Weitere {size} laden",
       },
       confirm: {
         first: "Erste {size} Zeilen laden",
         refresh: "Neu abrufen",
+        more: "Nächste {size} Zeilen laden",
         page: "Seite {page} laden",
         pageSize: "{size} Zeilen je Seite laden",
         sort: "Neu sortieren",
@@ -4017,6 +4028,9 @@ export default {
     pending: {
       title:
         "{engines} wartet auf deine Bestätigung | {engines} warten auf deine Bestätigung",
+      titleReader:
+        "{engines} wartet auf Bestätigung durch einen Bearbeiter oder Besitzer | {engines} warten auf Bestätigung durch einen Bearbeiter oder Besitzer",
+      resumeFirst: "Setze zuerst eine Frage fort.",
       othersRun: "Die bestätigten KI-Suchen laufen weiter.",
       nothingRuns: "Bis dahin wird nichts geprüft und nichts berechnet.",
       open: "KI-Suchen bestätigen",
@@ -6629,9 +6643,10 @@ export default {
         featuresOwned: "{count} deins",
       },
       snapshot: {
-        newBadge: "Neu",
         measuredHeading: "SERP am {date}",
         comparedTo: "Veränderung ggü. {date}",
+        comparedToUntil:
+          "Veränderung ggü. {date}, verglichen bis Platz {depth}",
         noComparison: "Keine frühere Messung zum Vergleich",
         jumpToOwn: "Dein Ergebnis → Pos. {rank}",
         ownNotRanking: "Deine Domain rankt hier nicht",
@@ -7503,6 +7518,26 @@ export default {
         notAvailable: "Nicht verfügbar",
         renderingError: "Rendering-Fehler",
         checkError: "Check-Fehler",
+        errors: {
+          INVALID_URL: "Die Adresse ist ungültig.",
+          INVALID_SCHEME: "Nur http- und https-Adressen werden geprüft.",
+          NO_HOSTNAME: "Die Adresse hat keinen Host.",
+          CREDENTIALS_IN_URL:
+            "Adressen mit Benutzername oder Passwort werden nicht abgerufen.",
+          PORT_NOT_ALLOWED: "Nur die Ports 80 und 443 werden abgerufen.",
+          HOSTNAME_NOT_FOUND: "Der Host wurde im DNS nicht gefunden.",
+          DNS_LOOKUP_ERROR: "Die DNS-Abfrage ist fehlgeschlagen.",
+          DNS_RESOLUTION_FAILED: "Der Host hat keine Adresse.",
+          PRIVATE_IP_DETECTED:
+            "Der Host zeigt auf eine private oder reservierte Adresse und wird nicht abgerufen.",
+          TIMEOUT: "Die Seite hat nicht rechtzeitig geantwortet.",
+          ABORTED: "Der Abruf wurde abgebrochen.",
+          FETCH_FAILED: "Die Verbindung zur Seite ist fehlgeschlagen.",
+          TOO_MANY_REDIRECTS: "Zu viele Weiterleitungen.",
+          REDIRECT_LOOP: "Die Weiterleitungen führen im Kreis.",
+          INVALID_STATUS: "Die Antwort hatte keinen gültigen HTTP-Status.",
+          CHECK_FAILED: "Der Check ist fehlgeschlagen.",
+        },
         hiddenErrors:
           "{count} gleicher Fehler ausgeblendet | {count} gleiche Fehler ausgeblendet",
         hiddenChecks:
@@ -8326,6 +8361,8 @@ export default {
   gscOauth: {
     cancelled:
       "Google wurde nicht verbunden. Du kannst es jederzeit erneut versuchen.",
+    expired:
+      "Die Anmeldung bei Google ist abgelaufen oder wurde in einem anderen Fenster gestartet. Google wurde nicht verbunden.",
     reconnect: "Erneut verbinden",
   },
   gscSelect: {

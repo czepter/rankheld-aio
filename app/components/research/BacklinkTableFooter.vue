@@ -1,5 +1,9 @@
 <script setup lang="ts">
-/* What is shown, what it cost, how old it is, and the pages. */
+/*
+ * What is shown, what it cost, how old it is, and the pages. The pages and
+ * their size cut the loaded rows and cost nothing (RANKH-170); more rows come
+ * only from "load more", priced first.
+ */
 import { computed } from "vue";
 
 import { ageOf, pagerItems } from "~/utils/backlinks-view";
@@ -9,15 +13,23 @@ import { BACKLINK_TABLE_PAGE_SIZES } from "~~/shared/utils/backlink-table-limits
 const props = defineProps<{
   page: number;
   pageSize: number;
-  maxPage: number;
+  /** Display pages of the loaded rows. */
+  pages: number;
   rows: number;
   total: number | null;
+  /** Rows loaded, each once. */
+  loaded: number;
+  /** Rows the next paid page brings at most; 0 when there is none to load. */
+  moreSize: number;
+  /** Not every row of the view is loaded. */
+  partial: boolean;
   /** "Domains" behind the total, where the total counts domains. */
   unit?: string;
   costUsd: number | null;
   cached: boolean;
   stale: boolean;
   fetchedAt: string;
+  /** No paid request is possible now. */
   disabled: boolean;
 }>();
 
@@ -25,6 +37,7 @@ const emit = defineEmits<{
   page: [page: number];
   pageSize: [size: number];
   refresh: [];
+  more: [];
 }>();
 
 const { t, locale } = useI18n();
@@ -65,13 +78,13 @@ const origin = computed(() => {
   return price ? `${price} · ${loaded}` : loaded;
 });
 
-const pages = computed(() =>
+const partialText = computed(() =>
   props.total === null
-    ? props.page
-    : Math.min(
-        Math.max(Math.ceil(props.total / props.pageSize), 1),
-        props.maxPage,
-      ),
+    ? t("research.backlinks.table.partialUnknown")
+    : t("research.backlinks.table.partial", {
+        loaded: count(props.loaded),
+        total: count(props.total),
+      }),
 );
 
 const size = computed({
@@ -100,6 +113,21 @@ const STEP =
         {{ t("research.backlinks.head.refetch") }}
       </button>
     </p>
+    <p
+      v-if="partial"
+      class="flex flex-wrap items-center gap-x-2 text-[13px] text-fg-2"
+    >
+      {{ partialText }}
+      <button
+        v-if="moreSize > 0"
+        type="button"
+        class="rh-link cursor-pointer"
+        :disabled="disabled"
+        @click="emit('more')"
+      >
+        {{ t("research.backlinks.table.loadMore", { size: count(moreSize) }) }}
+      </button>
+    </p>
     <nav
       class="ml-auto flex items-center gap-1"
       :aria-label="t('research.backlinks.table.pager')"
@@ -107,7 +135,7 @@ const STEP =
       <button
         type="button"
         :class="STEP"
-        :disabled="disabled || page <= 1"
+        :disabled="page <= 1"
         :aria-label="t('common.previous')"
         @click="emit('page', page - 1)"
       >
@@ -120,7 +148,6 @@ const STEP =
           type="button"
           :class="[STEP, item === page ? 'bg-raised font-medium text-fg' : '']"
           :aria-current="item === page ? 'page' : undefined"
-          :disabled="disabled"
           @click="item !== page && emit('page', item)"
         >
           {{ item }}
@@ -129,14 +156,14 @@ const STEP =
       <button
         type="button"
         :class="STEP"
-        :disabled="disabled || page >= pages"
+        :disabled="page >= pages"
         :aria-label="t('common.next')"
         @click="emit('page', page + 1)"
       >
         <Icon name="lucide:chevron-right" class="size-4" aria-hidden="true" />
       </button>
     </nav>
-    <Select v-model="size" :disabled="disabled">
+    <Select v-model="size">
       <SelectTrigger
         :aria-label="t('research.backlinks.table.perPage')"
         class="h-8 gap-2 rounded-md border-0 bg-raised px-3 text-[13px] text-fg shadow-none focus-visible:ring-0 dark:bg-raised dark:hover:bg-raised"

@@ -116,6 +116,11 @@ export type CompetitorBoardMatrix = {
   cells: (number | null)[][];
   /** Per cell: the list ended early without the domain (RANKH-115). */
   unknown: boolean[][];
+  /**
+   * Per keyword: how far its latest list was checked; a domain missing from
+   * it is not in the top that far (RANKH-169). Null when not recorded.
+   */
+  checkedDepth?: (number | null)[];
 };
 
 export type CompetitorBoard = {
@@ -165,7 +170,13 @@ function emptyBoard(
     },
     series: [],
     ranking: [],
-    matrix: { keywords: [], domains: [], cells: [], unknown: [] },
+    matrix: {
+      keywords: [],
+      domains: [],
+      cells: [],
+      unknown: [],
+      checkedDepth: [],
+    },
     ownOnDay: [],
   };
 }
@@ -337,6 +348,7 @@ export async function buildCompetitorBoard(
 
   // Matrix: the latest state of each keyword.
   const latest = new Map<number, ReadonlyMap<string, number | null>>();
+  const latestDepth = new Map<number, number | null>();
   let lastMeasuredAt: string | null = null;
   for (const row of carryForwardRankings({
     rows: rankRows(rows, domainList, coverage),
@@ -347,6 +359,7 @@ export async function buildCompetitorBoard(
     endDate: filters.endDate,
   }).rows) {
     latest.set(row.serpKeywordId, row.ranks);
+    latestDepth.set(row.serpKeywordId, row.checkedDepth ?? null);
     if (!lastMeasuredAt || row.date > lastMeasuredAt) lastMeasuredAt = row.date;
   }
 
@@ -487,6 +500,7 @@ export async function buildCompetitorBoard(
         : competitorGapScore(cells[0] ?? null, cells.slice(1), keyword.volume),
       cells,
       unknown,
+      checkedDepth: latestDepth.get(keyword.serpKeywordId) ?? null,
     };
   });
   scored.sort((left, right) => right.gapScore - left.gapScore);
@@ -517,6 +531,7 @@ export async function buildCompetitorBoard(
       })),
       cells: scored.map((entry) => entry.cells),
       unknown: scored.map((entry) => entry.unknown),
+      checkedDepth: scored.map((entry) => entry.checkedDepth),
     },
     ownOnDay: keywords.flatMap((keyword) => {
       const position = asOf?.day?.ranks.get(keyword.serpKeywordId);

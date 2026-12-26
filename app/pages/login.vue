@@ -3,7 +3,11 @@ import { z } from "zod";
 
 import { Switch } from "~/components/ui/switch";
 import { authErrorKey } from "~/utils/auth-error";
-import { emailField, passwordField } from "~/utils/auth-schemas";
+import {
+  emailField,
+  passwordField,
+  focusFirstInvalid,
+} from "~/utils/auth-schemas";
 
 definePageMeta({
   title: "auth.login.title",
@@ -52,6 +56,14 @@ const { handleSubmit } = useForm({
 
 const loading = ref(false);
 
+/* With `novalidate` the form shows its own messages; the first wrong field
+   takes the keyboard (RANKH-128). */
+const form = ref<HTMLFormElement | null>(null);
+async function onInvalid() {
+  await nextTick();
+  focusFirstInvalid(form.value);
+}
+
 const onSubmit = handleSubmit(async (values) => {
   loading.value = true;
   const result = await signIn.email({
@@ -98,7 +110,7 @@ const onSubmit = handleSubmit(async (values) => {
   }
 
   await router.push(redirect.value);
-});
+}, onInvalid);
 
 const isDevMode = import.meta.dev;
 const devAutoLoginLoading = ref(false);
@@ -161,7 +173,13 @@ async function devAutoLogin() {
         {{ $t("auth.login.heading") }}
       </h1>
 
-      <form id="login-form" class="flex flex-col gap-4" @submit="onSubmit">
+      <form
+        id="login-form"
+        ref="form"
+        novalidate
+        class="flex flex-col gap-4"
+        @submit="onSubmit"
+      >
         <VeeField v-slot="{ field, errors }" name="email">
           <Field :data-invalid="!!errors.length">
             <FieldLabel for="login-email">

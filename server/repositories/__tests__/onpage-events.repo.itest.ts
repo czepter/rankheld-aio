@@ -662,6 +662,43 @@ describeIntegration("onpage events repositories", () => {
     });
   });
 
+  it("listStatusTransitions reads a loop from its stored code too", async () => {
+    await withCleanDb(async () => {
+      const user = await makeUser();
+      const project = await makeProject({ userId: user.id });
+      const page = await makePage({
+        projectId: project.id,
+        url: "https://example.com/a",
+      });
+      await makePageStateEvent({
+        pageId: page.id,
+        projectId: project.id,
+        capturedAt: daysAgo(3),
+        statusCode: 301,
+      });
+      await makePageStateEvent({
+        pageId: page.id,
+        projectId: project.id,
+        capturedAt: daysAgo(2),
+        statusCode: 301,
+        errorMessage: "REDIRECT_LOOP https://example.com/a",
+      });
+      await makePageStateEvent({
+        pageId: page.id,
+        projectId: project.id,
+        capturedAt: daysAgo(1),
+        statusCode: 301,
+        errorMessage: "REDIRECT_LOOP https://example.com/a",
+      });
+      const rows = await pageRepo.listStatusTransitions(
+        project.id,
+        daysAgo(10),
+      );
+      // The second loop check repeats the first and is not a transition.
+      expect(rows.map((row) => row.capturedMs)).toEqual([daysAgo(2).getTime()]);
+    });
+  });
+
   it("listResponseTimeShifts gives one row per slow stretch, in both directions", async () => {
     await withCleanDb(async () => {
       const user = await makeUser();

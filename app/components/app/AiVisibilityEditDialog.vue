@@ -15,6 +15,8 @@ const props = defineProps<{
   projectId: string;
   question: AiVisibilityQuestionDto | null;
   nextRun: string;
+  /** The page focuses the question after the action, not the opener. */
+  handsFocus?: boolean;
 }>();
 const emit = defineEmits<{ saved: [question: AiVisibilityQuestionDto] }>();
 
@@ -23,10 +25,20 @@ const text = ref("");
 const saving = ref(false);
 const failed = ref(false);
 
+/*
+ * Closed by a finished action, the page puts the keyboard on the question it
+ * changed (RANKH-133 3); the dialog must not send it back to its opener then.
+ */
+let handedOff = false;
+const keepFocus = (event: Event) => {
+  if (handedOff && props.handsFocus) event.preventDefault();
+};
+
 watch(
   open,
   (isOpen) => {
     if (!isOpen) return;
+    handedOff = false;
     text.value = props.question?.text ?? "";
     failed.value = false;
   },
@@ -58,6 +70,7 @@ async function save() {
       `${aiVisibilityApi(props.projectId)}/questions/${encodeURIComponent(question.cuid)}`,
       { method: "PATCH", body: { text: text.value.trim() } },
     );
+    handedOff = true;
     open.value = false;
     emit("saved", saved);
   } catch {
@@ -70,7 +83,10 @@ async function save() {
 
 <template>
   <Dialog v-model:open="open">
-    <DialogContent class="max-h-[90vh] max-w-lg overflow-y-auto">
+    <DialogContent
+      class="max-h-[90vh] max-w-lg overflow-y-auto"
+      @close-auto-focus="keepFocus"
+    >
       <DialogHeader>
         <DialogTitle class="font-serif text-[21px] font-normal">{{
           t("aiVisibility.edit.title")

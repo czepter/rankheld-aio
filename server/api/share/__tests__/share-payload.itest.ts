@@ -275,7 +275,6 @@ const KEYS = {
     ...under("data", [
       "bestPosition",
       "change",
-      "competitors",
       "device",
       "features",
       "history",
@@ -292,8 +291,7 @@ const KEYS = {
     ]),
     ...under("data.history[]", ["checkedDepth", "date", "position", "unknown"]),
     ...under("data.features[]", ["flag", "owned", "rank"]),
-    ...under("data.results[]", ["domain", "isOwn", "position", "title", "url"]),
-    ...under("data.competitors[]", ["domain", "position"]),
+    ...under("data.results[]", ["isOwn", "position", "title", "url"]),
   ].sort(),
   group: [
     ...ENVELOPE,
@@ -340,9 +338,9 @@ const KEYS = {
       "top3",
       "visibility",
     ]),
-    ...under("data.distribution", ["current", "previous"]),
+    ...under("data.distribution", ["checkedDepth", "current", "previous"]),
     ...under("data.distribution.current", BUCKETS),
-    ...under("data.counts", ["keywordCount", "rankingCount", "top10", "top3"]),
+    ...under("data.counts", ["keywordCount", "top10", "top3"]),
     ...under("data.winners[]", [
       "change",
       "crossed",
@@ -419,8 +417,9 @@ describeIntegration("shared view payloads", () => {
         ],
         /* The row carries no feature items: presence only. */
         features: [{ flag: "local_pack", owned: null, rank: null }],
-        competitors: [{ domain: a.rival, position: 1 }],
       });
+      /* A tracked competitor stands on the page, but the link does not name it. */
+      expect(JSON.stringify(body.data)).not.toContain('"competitors"');
       expect(body.data.results.map((row) => [row.position, row.isOwn])).toEqual(
         [
           [1, false],
@@ -504,7 +503,6 @@ describeIntegration("shared view payloads", () => {
       ]);
       expect(body.data.counts).toEqual({
         keywordCount: 3,
-        rankingCount: 3,
         top3: 1,
         top10: 2,
       });
@@ -875,7 +873,6 @@ describeIntegration("shared view payloads", () => {
       const body = await payload<ShareOverviewData>(a.tokens.overview);
       expect(body.data.counts).toEqual({
         keywordCount: 3,
-        rankingCount: 3,
         top3: 1,
         top10: 2,
       });
@@ -895,13 +892,14 @@ describeIntegration("shared view payloads", () => {
   it("leaves a gap for an incomplete newest day and dates the one before", async () => {
     await withCleanDb(async () => {
       const a = await seedProject("a");
-      /* The list of 30 results ends before the 100 measured and lacks the
-         domain: the keyword's position is unknown on that day. */
+      /* The list of 20 results ends before the 100 measured and lacks the
+         domain: the keyword's position is unknown on that day. A list that
+         reaches 30 would count as measured (RANKH-169). */
       await makeSerpRanking({
         serpKeywordId: a.up.serpKeywordId,
         date: day(0),
         items: serp(
-          ...Array.from({ length: 30 }, (_, i): [string, number] => [
+          ...Array.from({ length: 20 }, (_, i): [string, number] => [
             `other-${i}.example`,
             i + 1,
           ]),
@@ -912,9 +910,9 @@ describeIntegration("shared view payloads", () => {
         date: day(0),
         status: "partial",
         depthRequested: 100,
-        depthFetched: 30,
+        depthFetched: 20,
         pagesRequested: 10,
-        pagesOk: 3,
+        pagesOk: 2,
         startedAt: new Date(),
         finishedAt: new Date(),
       });
@@ -942,7 +940,7 @@ describeIntegration("shared view payloads", () => {
         serpKeywordId: a.up.serpKeywordId,
         date: day(0),
         items: serp(
-          ...Array.from({ length: 30 }, (_, i): [string, number] => [
+          ...Array.from({ length: 20 }, (_, i): [string, number] => [
             `other-${i}.example`,
             i + 1,
           ]),
@@ -953,9 +951,9 @@ describeIntegration("shared view payloads", () => {
         date: day(0),
         status: "partial",
         depthRequested: 100,
-        depthFetched: 30,
+        depthFetched: 20,
         pagesRequested: 10,
-        pagesOk: 3,
+        pagesOk: 2,
         startedAt: new Date(),
         finishedAt: new Date(),
       });
@@ -964,7 +962,7 @@ describeIntegration("shared view payloads", () => {
       const shortList = {
         kind: "shortList",
         count: 1,
-        checkedDepth: 30,
+        checkedDepth: 20,
         measuredOn: null,
         of: "own",
       };
@@ -1131,10 +1129,13 @@ describeIntegration("shared view payloads", () => {
           top3: null,
           top10: null,
         },
-        distribution: { current: null, previous: null },
+        distribution: {
+          checkedDepth: expect.any(Number),
+          current: null,
+          previous: null,
+        },
         counts: {
           keywordCount: 0,
-          rankingCount: null,
           top3: null,
           top10: null,
         },
@@ -1194,7 +1195,6 @@ describeIntegration("shared view payloads", () => {
         history: [],
         features: [],
         results: [],
-        competitors: [],
       });
       await getRedis().flushdb();
       const tracking = await payload<ShareOverviewData>(overview);

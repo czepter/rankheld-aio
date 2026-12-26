@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /*
  * One backlink table: before the first load, the filters, the rows and the
- * footer. Every change of the view goes through the paid action of the table.
+ * footer. Every change of the view goes through the paid action of the table;
+ * sorting and paging the loaded rows happen in the browser (RANKH-170).
  */
 import { computed, ref, watch } from "vue";
 
@@ -74,7 +75,10 @@ const copy = computed(() => {
 const barPlace = computed(() => {
   const change = props.table.change;
   if (change === "spam") return "head";
-  return change === "page" || change === "pageSize" || change === "refresh"
+  return change === "page" ||
+    change === "pageSize" ||
+    change === "refresh" ||
+    change === "more"
     ? "footer"
     : "filters";
 });
@@ -123,7 +127,8 @@ const apply = () => {
   if (!changed.value || tooMany.value || props.blocked) return;
   void props.table.load({ filters: drafted.value, page: 1 });
 };
-const resort = (sort: BacklinkSort) => props.table.load({ sort, page: 1 });
+/* Orders the loaded rows; no request. */
+const resort = (sort: BacklinkSort) => props.table.resort(sort);
 
 const mode = computed({
   get: () => shown.value?.mode ?? "one_per_domain",
@@ -166,8 +171,8 @@ const sortOptions = computed(() =>
 );
 const sortValue = computed({
   get: () => {
-    const sort = shown.value?.sort;
-    return sort ? `${sort.key}:${sort.dir}` : "";
+    const sort = props.table.displaySort;
+    return `${sort.key}:${sort.dir}`;
   },
   set: (value: string) => {
     const [key, dir] = value.split(":") as [string, BacklinkSort["dir"]];
@@ -192,7 +197,7 @@ const followOptions = computed(() => [
 // Export
 
 const exportArgs = () => {
-  const target = props.table.request?.target;
+  const target = props.table.shownTarget;
   return target && shown.value ? ([target, shown.value] as const) : null;
 };
 const exportLoaded = () => {
@@ -225,13 +230,8 @@ const exportTitle = computed(() => {
         total: formatUnitCount(total, locale.value),
       });
 });
-/* The loaded pages, at most what the answer says exists. */
-const loadedRows = computed(() => {
-  const size = shown.value?.pageSize ?? 0;
-  const rows = props.table.loadedPages.length * size;
-  const total = result.value?.total;
-  return total === null || total === undefined ? rows : Math.min(rows, total);
-});
+/* The loaded rows, each once: what the free export holds. */
+const loadedRows = computed(() => props.table.rows.length);
 
 const FIELD =
   "flex h-[34px] w-[210px] items-center gap-2 rounded-md border border-line px-3 focus-within:border-ring max-sm:w-full";
@@ -306,7 +306,7 @@ const toggle = (on: boolean) =>
             :total="result.total"
             :all-max-usd="exporter.ceiling"
             :busy="exporter.busy"
-            :disabled="!result.rows.length"
+            :disabled="!table.rows.length"
             :fix-list="name === 'pages'"
             :own-domain="result.isOwnDomain"
             @open="quoteAll"
@@ -459,7 +459,7 @@ const toggle = (on: boolean) =>
       </p>
     </div>
 
-    <div v-if="!result.rows.length" class="px-5 py-10 text-center">
+    <div v-if="!table.rows.length" class="px-5 py-10 text-center">
       <h3 class="text-[15px] font-medium text-fg">
         {{ t(`research.backlinks.state.empty.${name}`) }}
       </h3>
@@ -485,8 +485,8 @@ const toggle = (on: boolean) =>
     >
       <ResearchBacklinkLinksRows
         v-if="name === 'links'"
-        :rows="result.rows as BacklinkLinkRow[]"
-        :sort="shown!.sort"
+        :rows="table.visibleRows as BacklinkLinkRow[]"
+        :sort="table.displaySort"
         :per-domain="perDomain"
         :selected="selected"
         @sort="resort"
@@ -494,27 +494,30 @@ const toggle = (on: boolean) =>
       />
       <ResearchBacklinkDomainsRows
         v-else-if="name === 'referring_domains'"
-        :rows="result.rows as BacklinkDomainRow[]"
-        :sort="shown!.sort"
+        :rows="table.visibleRows as BacklinkDomainRow[]"
+        :sort="table.displaySort"
         :selected="selected"
         @sort="resort"
         @domain="emit('domain', $event)"
       />
       <ResearchBacklinkPagesRows
         v-else
-        :rows="result.rows as BacklinkPageRow[]"
-        :sort="shown!.sort"
+        :rows="table.visibleRows as BacklinkPageRow[]"
+        :sort="table.displaySort"
         @sort="resort"
         @links="emit('links', $event)"
       />
     </div>
 
     <ResearchBacklinkTableFooter
-      :page="result.page"
-      :page-size="result.pageSize"
-      :max-page="result.maxPage"
-      :rows="result.rows.length"
+      :page="table.displayPage"
+      :page-size="table.displayPageSize"
+      :pages="table.displayPages"
+      :rows="table.visibleRows.length"
       :total="result.total"
+      :loaded="table.rows.length"
+      :more-size="table.canLoadMore ? shown!.pageSize : 0"
+      :partial="table.partial"
       :unit="
         name === 'links'
           ? perDomain
@@ -522,14 +525,15 @@ const toggle = (on: boolean) =>
             : t('research.backlinks.tabs.links')
           : undefined
       "
-      :cost-usd="result.costUsd"
-      :cached="result.cached"
-      :stale="result.stale"
-      :fetched-at="result.fetchedAt"
+      :cost-usd="table.loaded?.costUsd ?? result.costUsd"
+      :cached="table.loaded?.cached ?? result.cached"
+      :stale="table.loaded?.stale ?? result.stale"
+      :fetched-at="table.loaded?.fetchedAt ?? result.fetchedAt"
       :disabled="blocked || busy"
-      @page="table.load({ page: $event })"
-      @page-size="table.load({ pageSize: $event, page: 1 })"
-      @refresh="table.load()"
+      @page="table.setPage($event)"
+      @page-size="table.setPageSize($event)"
+      @refresh="table.refresh()"
+      @more="table.loadMore()"
     />
     <div class="px-4 empty:hidden">
       <AppPaidActionConfirm

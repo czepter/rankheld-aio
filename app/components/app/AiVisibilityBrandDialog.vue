@@ -3,7 +3,11 @@
 import { ref, watch } from "vue";
 
 import { aiVisibilityApi } from "~/composables/useAiVisibility";
-import { formatLongDay, splitVariants } from "~/utils/ai-visibility";
+import {
+  brandDomain,
+  formatLongDay,
+  splitVariants,
+} from "~/utils/ai-visibility";
 import type { AiVisibilitySettingsViewDto } from "~~/shared/types/ai-visibility";
 
 const open = defineModel<boolean>("open", { required: true });
@@ -121,8 +125,10 @@ async function save() {
             class="mt-1.5 text-[13.5px] text-fg-2"
           >
             {{
-              domain
-                ? t("aiVisibility.setup.variantsHint", { domain })
+              brandDomain(domain)
+                ? t("aiVisibility.setup.variantsHint", {
+                    domain: brandDomain(domain),
+                  })
                 : t("aiVisibility.setup.variantsHintNoDomain")
             }}
           </p>

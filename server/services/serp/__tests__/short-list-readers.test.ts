@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // RANKH-115: every reader treats a list that ends before the measurement depth
 // without the own page as unknown, never as a loss. Old rows of that kind are
-// stored as `ok` with depth 50 and 30 results; only the count gives them away.
+// stored as `ok` with depth 50 and fewer results; only the count gives them
+// away. Since RANKH-169 that holds for a list ending before Platz 30: one that
+// reached 30 counts as measured to 30 (see the block at the end).
 
 const data = vi.hoisted(() => ({
   depth: 50,
@@ -168,7 +170,8 @@ function day(date: string, own: number | null, length = 50) {
   };
 }
 
-const short = (date: string, own: number | null = null) => day(date, own, 30);
+/** A list that ended before Platz 30: it does not count as measured. */
+const short = (date: string, own: number | null = null) => day(date, own, 20);
 
 const trackedKeyword = async () =>
   (await listTrackedKeywordDtos(1, DOMAIN))[0]!;
@@ -185,7 +188,7 @@ describe("keyword list", () => {
     expect(await trackedKeyword()).toMatchObject({
       position: null,
       positionUnknown: true,
-      checkedDepth: 30,
+      checkedDepth: 20,
       change: null,
     });
   });
@@ -239,7 +242,7 @@ describe("alerts", () => {
   it("counts 30 results as complete at a measurement depth of 30", async () => {
     data.depth = 30;
     data.marker = "2026-11-09";
-    data.days = [day("2026-11-09", 11), short("2026-11-10")];
+    data.days = [day("2026-11-09", 11), day("2026-11-10", null, 30)];
     expect(await alerts()).toMatchObject([{ kind: "lost" }]);
   });
 });
@@ -248,10 +251,10 @@ describe("snapshot movement", () => {
   it("compares two lists only as far as both were checked", async () => {
     const snapshot = await getTrackedKeywordSnapshot(1, DOMAIN, "tk");
 
-    // The 20 URLs below Platz 30 were not looked at today: none of them left.
+    // The 30 URLs below Platz 20 were not looked at today: none of them left.
     expect(snapshot).toMatchObject({
       movement: { entered: 1, left: 1 },
-      comparedDepth: 30,
+      comparedDepth: 20,
     });
   });
 });
@@ -273,7 +276,7 @@ describe("snapshot competitors", () => {
     expect(missing).toMatchObject({
       rank: null,
       positionUnknown: true,
-      checkedDepth: 30,
+      checkedDepth: 20,
     });
   });
 
@@ -298,12 +301,13 @@ describe("history and detail", () => {
       "2026-11-09",
     );
     expect(points).toMatchObject([
-      { exactRank: 11, rankUnknown: false, checkedDepth: 50 },
+      { exactRank: 11, rankUnknown: false, listShort: false, checkedDepth: 50 },
       {
         exactRank: null,
         rankUnknown: true,
-        checkedDepth: 30,
-        // Top 30 against top 30: one URL in, one out. Not the 20 below.
+        listShort: true,
+        checkedDepth: 20,
+        // Top 20 against top 20: one URL in, one out. Not the 30 below.
         serpMovement: 2,
       },
     ]);
@@ -318,7 +322,7 @@ describe("history and detail", () => {
     expect(detail).toMatchObject({
       position: null,
       positionUnknown: true,
-      checkedDepth: 30,
+      checkedDepth: 20,
       measuredDays: 1,
       foundDays: 1,
       worstPosition: 11,
@@ -389,10 +393,167 @@ describe("weekly summary and share view", () => {
     expect((await load())[0]).toMatchObject({
       position: null,
       positionUnknown: true,
-      checkedDepth: 30,
+      checkedDepth: 20,
       change: null,
     });
     data.days.push(day("2026-11-10", 9));
     expect((await load())[0]).toMatchObject({ position: 9, change: 2 });
+  });
+});
+
+// RANKH-169: a list that ended without a hole at Platz 30 counts as measured
+// to 30, though the measurement depth is 50. A domain missing from it is not
+// found in the top 30; alerts still go by the depth the project measures at.
+describe("a list that ended at 30 of 50", () => {
+  /** Stored like the rows of 2026-12-16/17: ok, depth 50, 30 results. */
+  const thirty = (date: string, own: number | null = null) =>
+    day(date, own, 30);
+
+  beforeEach(() => {
+    data.days = [day("2026-11-08", 11), thirty("2026-11-09")];
+  });
+
+  it("shows the keyword as not found in the top 30", async () => {
+    expect(await trackedKeyword()).toMatchObject({
+      position: null,
+      positionUnknown: false,
+      checkedDepth: 30,
+    });
+  });
+
+  it("gives the day figures in the trend, at the depth checked", async () => {
+    const trend = await getProjectSerpTrend(
+      1,
+      DOMAIN,
+      "2026-11-08",
+      "2026-11-09",
+    );
+    expect(trend[1]).toMatchObject({
+      rankingCount: 0,
+      unknownCount: 0,
+      measuredDepth: 30,
+    });
+    expect(trend[1]!.visibilityScore).not.toBeNull();
+  });
+
+  it("counts the keyword as unranked on the latest day, named at 30", async () => {
+    const breakdown = await getProjectSerpLatestDayBreakdown(
+      1,
+      DOMAIN,
+      "2026-11-08",
+      "2026-11-09",
+    );
+    expect(breakdown).toMatchObject({
+      measuredOn: "2026-11-09",
+      measuredDepth: 30,
+    });
+    expect(breakdown.rankBuckets.unranked).toBe(1);
+  });
+
+  it("marks a competitor missing from it as not listed, not unknown", async () => {
+    data.competitors = [{ domain: "absent.com", label: null }];
+    const [missing] = (await getTrackedKeywordSnapshot(1, DOMAIN, "tk"))!
+      .competitors;
+    expect(missing).toMatchObject({ rank: null });
+    expect(missing!.positionUnknown).toBeUndefined();
+  });
+
+  it("closes the week of the weekly mail with not found at depth 30", async () => {
+    data.days = [day("2026-11-02", 11), thirty("2026-11-04")];
+    const [row] = await loadKeywordWeeks(
+      1,
+      DOMAIN,
+      { startDate: "2026-11-02", endDate: "2026-11-08" },
+      { startDate: "2026-10-26", endDate: "2026-11-01" },
+    );
+    expect(row).toMatchObject({
+      position: null,
+      measuredCurrent: true,
+      depth: 30,
+    });
+  });
+
+  it("shares the keyword as not found in the top 30", async () => {
+    const context = { projectId: 1, domain: DOMAIN, to: "2026-11-10" };
+    const [row] = await loadPositions(
+      context as Parameters<typeof loadPositions>[0],
+      [{ keyword: "kw", serpKeywordId: 1 }],
+    );
+    expect(row).toMatchObject({
+      position: null,
+      positionUnknown: false,
+      checkedDepth: 30,
+    });
+  });
+
+  describe("alerts", () => {
+    /* As runRankingAlertsForProject reads the candidates: only an
+       `evaluate` decision is looked at. */
+    const alertsOn = async (runDay: string) => {
+      const [candidate] = await loadAlertCandidates(
+        1,
+        DOMAIN,
+        new Date(`${runDay}T06:15:00.000Z`),
+      );
+      const { decision } = candidate!;
+      return decision.kind === "evaluate"
+        ? detectKeywordAlerts(
+            candidate!.dto,
+            decision.current.date,
+            candidate!.history,
+          )
+        : [];
+    };
+
+    it("raises no lost alert from it", async () => {
+      data.marker = "2026-11-08";
+      expect(await alertsOn("2026-11-10")).toEqual([]);
+    });
+
+    // The first alert run after the update reads the stored rows of
+    // 2026-12-16/17 like every other: no alert for those past days.
+    it("raises none from the short lists of 2026-12-16/17", async () => {
+      data.marker = "2026-12-15";
+      data.days = [
+        day("2026-12-15", 11),
+        thirty("2026-12-16"),
+        thirty("2026-12-17"),
+      ];
+      expect(await alertsOn("2026-12-18")).toEqual([]);
+    });
+
+    it("still reports lost once a list reaches the depth again", async () => {
+      data.marker = "2026-11-09";
+      data.days.push(day("2026-11-10", null));
+      expect(await alertsOn("2026-11-10")).toMatchObject([
+        { kind: "lost", previousPosition: 11 },
+      ]);
+    });
+
+    it("reports lost from a gapless list ending at 27 at a measurement depth of 30", async () => {
+      data.depth = 30;
+      data.marker = "2026-11-08";
+      data.days = [day("2026-11-08", 11), day("2026-11-09", null, 27)];
+      expect(await alertsOn("2026-11-10")).toMatchObject([
+        { kind: "lost", previousPosition: 11 },
+      ]);
+    });
+
+    it("raises no alert from a gapless list ending at 27 of 50 while Google reports more", async () => {
+      data.marker = "2026-11-08";
+      data.days = [
+        day("2026-11-08", 11),
+        { ...day("2026-11-09", null, 27), seResultsCount: 4200 },
+      ];
+      expect(await alertsOn("2026-11-10")).toEqual([]);
+    });
+
+    it("reports lost from a list of 30 at a measurement depth of 30", async () => {
+      data.depth = 30;
+      data.marker = "2026-11-08";
+      expect(await alertsOn("2026-11-10")).toMatchObject([
+        { kind: "lost", previousPosition: 11 },
+      ]);
+    });
   });
 });

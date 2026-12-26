@@ -98,6 +98,50 @@ const linkRow = (extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
+/** A link of its own linking domain: one per domain keys it by the domain. */
+const link = (name: string, extra: Record<string, unknown> = {}) =>
+  linkRow({
+    sourceUrl: `https://${name}/p`,
+    sourceDomain: name,
+    sourceDomainKey: name,
+    sourceTitle: null,
+    anchor: null,
+    ...extra,
+  });
+
+/** A full first page: the provider may have a next one. */
+const fullPage = (from = 0) =>
+  Array.from({ length: 50 }, (_, i) =>
+    link(`f${String(from + i).padStart(3, "0")}.example`, {
+      sourceDomainRank: 20 + ((from + i) % 50),
+    }),
+  );
+
+const domainRow = (extra: Record<string, unknown> = {}) => ({
+  domain: "x.example",
+  domainKey: "x.example",
+  backlinks: 1,
+  referringPages: 1,
+  rank: 1,
+  spamScore: 1,
+  firstSeen: "2026-06-12T00:00:00Z",
+  brokenBacklinks: 0,
+  brokenPages: 0,
+  ...extra,
+});
+
+const pageRow = (extra: Record<string, unknown> = {}) => ({
+  url: "https://example.org/x",
+  urlCut: false,
+  providerStatus: 200,
+  backlinks: 1,
+  referringDomains: 1,
+  rank: 1,
+  brokenBacklinks: 0,
+  firstSeen: null,
+  ...extra,
+});
+
 const tablePage = (rows: unknown[], extra: Record<string, unknown> = {}) => ({
   target: summary().target,
   rows,
@@ -699,13 +743,16 @@ describe("backlinks page", () => {
     expect(link.props.rel).toBe("noopener noreferrer nofollow");
   });
 
-  it("prices the next page and the spam switch before loading them", async () => {
-    const page = await setup({ query: { tab: "links" } });
+  it("prices the next rows and the spam switch before loading them", async () => {
+    const page = await setup({
+      query: { tab: "links" },
+      answers: { [`POST ${BASE}/links`]: () => tablePage(fullPage()) },
+    });
     await page.press("Laden");
     await page.press("Für 0,02 $ laden");
 
-    await page.press("2");
-    expect(page.text()).toContain("Seite 2 laden");
+    await page.press("Weitere 50 laden");
+    expect(page.text()).toContain("Nächste 50 Zeilen laden");
     expect(page.posts("links")).toHaveLength(1);
     await page.press("Für 0,02 $ laden");
     expect(page.posts("links")[1]!.body!.page).toBe(2);
@@ -777,9 +824,8 @@ describe("backlinks page", () => {
     await page.press("Laden");
     await page.press("Für 0,02 $ laden");
 
-    await page.press(
-      "Geladene Zeilen exportieren 50 von 288 Zeilen, kostenlos",
-    );
+    /* The rows that are loaded, not the page size. */
+    await page.press("Geladene Zeilen exportieren 1 von 288 Zeilen, kostenlos");
     expect(page.posts("tables/export")[0]!.body).toMatchObject({
       table: "links",
       load: "loaded",
@@ -989,5 +1035,322 @@ describe("backlinks page", () => {
       target: "https://example.org/alt",
       scope: "url",
     });
+  });
+});
+
+/* RANKH-170: sorting orders the loaded rows in the browser; only "load more"
+   and a new view ask the provider. */
+describe("backlinks page: the loaded rows", () => {
+  /** The names in the order they stand on the page. */
+  const orderOf = (text: string, names: string[]) =>
+    [...names].sort((a, b) => text.indexOf(a) - text.indexOf(b));
+
+  const confirmButtons = (root: TestNode) =>
+    findAll(root, (n) => n.props["data-paid-confirm-button"] !== undefined);
+
+  /** Clicks the head of a column; its text is the label and maybe an arrow. */
+  async function sortByColumn(root: TestNode, label: string) {
+    const head = findAll(root, (n) => n.tag === "th").find(
+      (n) => textOf(n).replace(/ [↑↓]$/, "") === label,
+    )!;
+    expect(head).toBeTruthy();
+    const button = findAll(head, (n) => n.tag === "button")[0]!;
+    (button.props.onClick as () => void)();
+    await settle();
+  }
+
+  const TABLES = [
+    {
+      name: "links",
+      tab: "links",
+      route: "links",
+      select: "Domain-Rang",
+      column: "Autorität",
+      names: ["alpha.example", "beta.example", "gamma.example"],
+      rows: [
+        link("alpha.example", { sourceDomainRank: 10, linkAuthority: 5 }),
+        link("beta.example", { sourceDomainRank: null, linkAuthority: 9 }),
+        link("gamma.example", { sourceDomainRank: 30, linkAuthority: 1 }),
+      ],
+    },
+    {
+      name: "referring domains",
+      tab: "referring_domains",
+      route: "referring-domains",
+      select: "Rang",
+      column: "Backlinks",
+      names: ["alpha.example", "beta.example", "gamma.example"],
+      rows: [
+        domainRow({ domain: "alpha.example", rank: 10, backlinks: 5 }),
+        domainRow({ domain: "beta.example", rank: null, backlinks: 9 }),
+        domainRow({ domain: "gamma.example", rank: 30, backlinks: 1 }),
+      ],
+    },
+    {
+      name: "pages",
+      tab: "pages",
+      route: "pages",
+      select: "Rang",
+      column: "Verweisende Domains",
+      names: ["/alpha", "/beta", "/gamma"],
+      rows: [
+        pageRow({
+          url: "https://example.org/alpha",
+          rank: 10,
+          referringDomains: 5,
+        }),
+        pageRow({
+          url: "https://example.org/beta",
+          rank: null,
+          referringDomains: 9,
+        }),
+        pageRow({
+          url: "https://example.org/gamma",
+          rank: 30,
+          referringDomains: 1,
+        }),
+      ],
+    },
+  ];
+
+  it.each(TABLES)(
+    "re-sorts the $name in the browser, by the select and by a column head",
+    async ({ tab, route, select, column, names, rows }) => {
+      const page = await setup({
+        query: { tab },
+        answers: { [`POST ${BASE}/${route}`]: () => tablePage(rows) },
+      });
+      await page.press("Laden");
+      await page.press("Für 0,02 $ laden");
+      const calls = page.calls.length;
+      const [a, b, c] = names as [string, string, string];
+
+      await page.press(`${select} ↑`);
+      expect(orderOf(page.text(), names)).toEqual([a, c, b]);
+      /* A missing value stays last the other way round too. */
+      await page.press(`${select} ↓`);
+      expect(orderOf(page.text(), names)).toEqual([c, a, b]);
+
+      await sortByColumn(page.root, column);
+      expect(orderOf(page.text(), names)).toEqual([b, a, c]);
+      await sortByColumn(page.root, column);
+      expect(orderOf(page.text(), names)).toEqual([c, a, b]);
+
+      expect(page.calls).toHaveLength(calls);
+      expect(confirmButtons(page.root)).toHaveLength(0);
+      expect(page.text()).not.toContain("Neu sortieren");
+    },
+  );
+
+  it("sorts every loaded page, loads the next one in the load sort and exports those rows", async () => {
+    vi.stubGlobal("URL", URL);
+    const page = await setup({
+      query: { tab: "links" },
+      answers: {
+        [`POST ${BASE}/links`]: ({ body }) =>
+          body!.page === 1
+            ? tablePage([
+                link("alpha.example", { sourceDomainRank: 10 }),
+                link("beta.example", { sourceDomainRank: null }),
+                ...fullPage().slice(2),
+              ])
+            : tablePage(
+                [
+                  /* The data moved between the pages: a row comes again. */
+                  link("alpha.example", { sourceDomainRank: 10 }),
+                  link("omega.example", { sourceDomainRank: 1 }),
+                  ...fullPage(100).slice(2),
+                ],
+                { page: 2 },
+              ),
+        [`POST ${BASE}/tables/export`]: () => new Blob(["a"]),
+      },
+    });
+    vi.stubGlobal("document", {
+      activeElement: null,
+      createElement: () => ({ click: () => {} }),
+    });
+    URL.createObjectURL = () => "blob:x";
+    URL.revokeObjectURL = () => {};
+    await page.press("Laden");
+    await page.press("Für 0,02 $ laden");
+    expect(page.text()).toContain(
+      "50 von 288 geladen, sortiert wird innerhalb der geladenen",
+    );
+
+    await page.press("Domain-Rang ↑");
+    expect(page.posts("links")).toHaveLength(1);
+
+    await page.press("Weitere 50 laden");
+    expect(page.text()).toContain("Nächste 50 Zeilen laden");
+    await page.press("Für 0,02 $ laden");
+    expect(page.posts("links")[1]!.body).toMatchObject({
+      sort: { key: "firstSeen", dir: "desc" },
+      page: 2,
+      pageSize: 50,
+    });
+
+    /* 50 and 50, one of them twice: 99 rows, sorted over both pages. */
+    expect(page.text()).toContain("99 von 288 geladen");
+    /* Both pages together: what they cost. */
+    expect(page.text()).toContain("0,06 $ · gerade geladen");
+    expect(orderOf(page.text(), ["omega.example", "alpha.example"])).toEqual([
+      "omega.example",
+      "alpha.example",
+    ]);
+    expect(page.text().split("alpha.example/p")).toHaveLength(2);
+    /* The row without a rank is the last of the 99, on the second page. */
+    expect(page.text()).not.toContain("beta.example");
+    const calls = page.calls.length;
+    await page.press("2");
+    expect(page.text()).toContain("beta.example");
+    expect(page.text()).toContain("51–99 von 288");
+    expect(page.calls).toHaveLength(calls);
+
+    await page.press(
+      "Geladene Zeilen exportieren 99 von 288 Zeilen, kostenlos",
+    );
+    expect(page.posts("tables/export")[0]!.body).toMatchObject({
+      load: "loaded",
+      pages: [1, 2],
+      sort: { key: "firstSeen", dir: "desc" },
+      pageSize: 50,
+    });
+    expect(page.posts("links")).toHaveLength(2);
+    expect(
+      page.posts("estimate").filter((call) => call.body!.kind === "load_all"),
+    ).toHaveLength(0);
+  });
+
+  it("keeps the chosen order through a filter change and loads the new view in it", async () => {
+    const page = await setup({ query: { tab: "links" } });
+    await page.press("Laden");
+    await page.press("Für 0,02 $ laden");
+
+    await page.press("Domain-Rang ↑");
+    await page.press("Verlorene ausblenden");
+    await page.press("Anwenden");
+    expect(page.text()).toContain("Filter anwenden");
+    await page.confirm();
+
+    expect(page.posts("links")[1]!.body).toMatchObject({
+      sort: { key: "sourceDomainRank", dir: "asc" },
+      filters: { hideLost: true },
+      page: 1,
+    });
+    const head = findAll(page.root, (n) => n.tag === "th").find((n) =>
+      textOf(n).startsWith("Domain-Rang"),
+    )!;
+    expect(textOf(head)).toBe("Domain-Rang ↑");
+  });
+
+  it("fetches the first page again and drops the pages after it", async () => {
+    const page = await setup({
+      query: { tab: "links" },
+      answers: {
+        [`POST ${BASE}/links`]: ({ body }) =>
+          tablePage(fullPage(body!.page === 1 ? 0 : 100), {
+            page: body!.page,
+            stale: true,
+          }),
+      },
+    });
+    await page.press("Laden");
+    await page.press("Für 0,02 $ laden");
+    await page.press("Weitere 50 laden");
+    await page.press("Für 0,02 $ laden");
+    expect(page.text()).toContain("100 von 288 geladen");
+
+    await page.press("Domain-Rang ↑");
+    await page.press("Neu abrufen");
+    expect(page.text()).toContain("Neu abrufen");
+    await page.confirm();
+
+    expect(page.posts("links")[2]!.body).toMatchObject({
+      sort: { key: "firstSeen", dir: "desc" },
+      page: 1,
+    });
+    expect(page.text()).toContain("50 von 288 geladen");
+    expect(page.text()).not.toContain("f100.example");
+  });
+
+  it("says only while rows are missing that the order covers the loaded ones", async () => {
+    const all = await setup({
+      query: { tab: "links" },
+      answers: {
+        [`POST ${BASE}/links`]: () =>
+          tablePage([link("alpha.example")], { total: 1 }),
+      },
+    });
+    await all.press("Laden");
+    await all.press("Für 0,02 $ laden");
+    expect(all.text()).not.toContain("sortiert wird innerhalb der geladenen");
+    expect(all.text()).not.toContain("Weitere");
+
+    const unknown = await setup({
+      query: { tab: "links" },
+      answers: {
+        [`POST ${BASE}/links`]: () => tablePage(fullPage(), { total: null }),
+      },
+    });
+    await unknown.press("Laden");
+    await unknown.press("Für 0,02 $ laden");
+    expect(unknown.text()).toContain(
+      "Nicht alle geladen, sortiert wird innerhalb der geladenen Weitere 50 laden",
+    );
+  });
+
+  it("reopens a table from the list for free and sorts it in the browser", async () => {
+    const page = await setup({
+      answers: {
+        "GET /api/projects/p/research/searches": () => ({
+          searches: [
+            {
+              cuid: "s1",
+              params: {
+                target: { host: "rival.example", path: "", scope: "domain" },
+                includeSpam: false,
+                view: {
+                  tab: "referring_domains",
+                  includeSpam: false,
+                  sort: { key: "backlinks", dir: "desc" },
+                },
+              },
+              lastRunAt: "2026-12-08T09:00:00Z",
+            },
+          ],
+        }),
+        [`POST ${BASE}/tables/reopen`]: () =>
+          tablePage(TABLES[1]!.rows, { cached: true, costUsd: 0 }),
+      },
+    });
+    const entry = findAll(page.root, (n) => n.tag === "button").find((n) =>
+      textOf(n).startsWith("rival.example"),
+    )!;
+    (entry.props.onClick as () => void)();
+    await settle();
+
+    expect(page.posts("tables/reopen")[0]!.body).toMatchObject({
+      table: "referring_domains",
+      sort: { key: "backlinks", dir: "desc" },
+    });
+    const names = TABLES[1]!.names;
+    /* Shown in the sort of the reopened view: backlinks, most first. */
+    expect(orderOf(page.text(), names)).toEqual([
+      "beta.example",
+      "alpha.example",
+      "gamma.example",
+    ]);
+    await page.press("Rang ↑");
+    expect(orderOf(page.text(), names)).toEqual([
+      "alpha.example",
+      "gamma.example",
+      "beta.example",
+    ]);
+    /* The page prices its archive on its own; the table asks nothing. */
+    expect(
+      page.posts("estimate").filter((call) => call.body!.kind !== "archive"),
+    ).toHaveLength(0);
+    expect(page.posts("referring-domains")).toHaveLength(0);
   });
 });

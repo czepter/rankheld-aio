@@ -1,4 +1,5 @@
 import type { PageStatusDistribution } from "~/composables/useProjectData";
+import { pageCheckErrorCode } from "~~/shared/utils/page-check-error";
 
 export type HttpStatusFilter = keyof PageStatusDistribution;
 
@@ -76,6 +77,15 @@ function normalizeTechnicalErrorSignature(message: string | null | undefined) {
   return (message ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 }
 
+/** The reader's sentence for a stored failure, new code or old free text. */
+export function pageCheckErrorText(
+  t: Translate,
+  stored: string | null | undefined,
+): string | null {
+  const code = pageCheckErrorCode(stored);
+  return code ? t(`detail.page.history.errors.${code}`) : null;
+}
+
 function classifyPageStatusEvent(
   t: Translate,
   event: PageStatusHistoryEvent,
@@ -92,7 +102,8 @@ function classifyPageStatusEvent(
       checkedAt: event.checkedAt,
       kind: "technical-error",
       label: t(`detail.page.history.${source}`),
-      detail: event.errorMessage,
+      // Text from the code: a stored message is never shown as it is.
+      detail: pageCheckErrorText(t, event.errorMessage),
       statusCode: null,
       signature: `technical-error:${source}:${normalizeTechnicalErrorSignature(event.errorMessage)}`,
     };

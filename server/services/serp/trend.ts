@@ -148,6 +148,7 @@ export async function getProjectSerpLatestDayBreakdown(
 
   return {
     measuredOn,
+    measuredDepth: day.measuredDepth,
     ...summarizeLatestDayRankings({
       rows: counted,
       serpKeywordIds:
@@ -394,6 +395,7 @@ type TrendMeasurement = {
   status: string;
   depthRequested?: number | null;
   depthFetched: number | null;
+  failedPages?: readonly number[] | null;
   providerTaskId?: string | null;
   measuredOn?: string;
 };
@@ -421,7 +423,8 @@ export function buildSerpTrend(input: TrendInput): SerpTrendPoint[] {
  * Each unit's day is classified by its measurement row (no row = measured
  * before diagnostics existed = `unknown_legacy`, still drawn) and by how far
  * its list reached (`listCoverage`):
- *   - valid: a complete list, a shorter one WITH a hit, or legacy — feeds every
+ *   - valid: a complete list (also one that ended without a hole at Platz 30
+ *     or later, RANKH-169), a shorter one WITH a hit, or legacy — feeds every
  *     metric;
  *   - unknown: a shorter list without a hit, failed, empty — the own position
  *     is not known, so it must not read as "not ranking".
@@ -501,8 +504,9 @@ export function buildSerpTrendWithGaps({
     }
 
     bucket.measured += 1;
-    // A short list's stored depth may overstate it (rows before RANKH-115).
-    const depth = covered.complete
+    // A short list's stored depth may overstate it (rows before RANKH-115),
+    // also when it counts as measured (RANKH-169): then its checked depth.
+    const depth = covered.fullDepth
       ? measurement?.depthFetched
       : covered.checkedDepth;
     if (depth != null) bucket.depths.push(depth);

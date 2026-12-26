@@ -362,6 +362,8 @@ export type RankHistoryDay = {
   featureCount: number;
   /** The list ended early without the own page; `rank` is null then. */
   unknown?: boolean;
+  /** The list ended early, with or without the own page. */
+  short?: boolean;
   checkedDepth?: number | null;
   /** Copied onto the point as is; the rolling windows never read it. */
   compareSites?: CompareSitesDay;
@@ -447,6 +449,7 @@ export function buildRankHistoryPoints(
       date: day.date,
       exactRank: day.rank,
       rankUnknown: day.unknown ?? false,
+      listShort: day.short ?? false,
       checkedDepth: day.checkedDepth ?? null,
       gscClicks: clicksByDate.has(day.date)
         ? clicksByDate.get(day.date)!

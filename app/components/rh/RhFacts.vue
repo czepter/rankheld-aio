@@ -24,7 +24,7 @@ defineProps<{ items: RhFact[] }>();
       </dt>
       <dd
         class="min-w-0 text-right [overflow-wrap:anywhere]"
-        :class="item.muted ? 'text-fg-3' : 'text-fg'"
+        :class="item.muted ? 'text-fg-2' : 'text-fg'"
         :title="item.title"
       >
         <NuxtLink
@@ -35,6 +35,9 @@ defineProps<{ items: RhFact[] }>();
           {{ item.value }}
         </NuxtLink>
         <template v-else>{{ item.value }}</template>
+        <span v-if="item.note" class="block text-[12.5px] text-fg-2">{{
+          item.note
+        }}</span>
       </dd>
     </div>
   </dl>
