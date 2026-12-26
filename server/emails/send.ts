@@ -47,6 +47,7 @@ import {
 } from "./templates/auditWorsened";
 import { domainAlert, type DomainAlertProps } from "./templates/domainAlert";
 import { spendLimit, type SpendLimitProps } from "./templates/spendLimit";
+import { serpCatchUp, type SerpCatchUpProps } from "./templates/serpCatchUp";
 import {
   projectInvitation,
   type ProjectInvitationProps,
@@ -107,6 +108,10 @@ type TemplateMap = {
     props: SpendLimitProps;
     subjectKey: "spendLimit";
   };
+  SerpCatchUp: {
+    props: SerpCatchUpProps;
+    subjectKey: "serpCatchUp";
+  };
   ProjectInvitation: {
     props: ProjectInvitationProps;
     subjectKey: "projectInvitation";
@@ -137,6 +142,7 @@ const renderers: {
   AuditWorsened: auditWorsened,
   DomainAlert: domainAlert,
   SpendLimit: spendLimit,
+  SerpCatchUp: serpCatchUp,
   ProjectInvitation: projectInvitation,
   TeamInvitation: teamInvitation,
 };
@@ -155,6 +161,7 @@ const subjectKeys: { [K in TemplateName]: TemplateMap[K]["subjectKey"] } = {
   AuditWorsened: "auditWorsened",
   DomainAlert: "domainAlert",
   SpendLimit: "spendLimit",
+  SerpCatchUp: "serpCatchUp",
   ProjectInvitation: "projectInvitation",
   TeamInvitation: "teamInvitation",
 };

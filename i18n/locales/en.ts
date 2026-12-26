@@ -458,6 +458,7 @@ export default {
           "monthly-cloud-cwv": "Monthly Cloud CWV",
           "monthly-t2-derivation": "Monthly T2 derivation",
           "daily-serp-tracking": "Daily SERP tracking",
+          "serp-catch-up": "SERP same-day catch-up",
           "monthly-dataforseo-locations-sync": "Monthly location/language sync",
           "daily-search-volume": "Daily search volume",
           "daily-ranking-alerts": "Daily ranking alerts",

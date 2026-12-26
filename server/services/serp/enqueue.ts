@@ -16,6 +16,7 @@ import {
   createSkipCollector,
   planRankCheckBatch,
   type RankCheckBatchPlan,
+  type SkipCollector,
 } from "./enqueue-spend";
 import { instanceSerpDepth } from "./depth";
 import { deferToFollowUp, type FollowUpOptions } from "./follow-up";
@@ -80,6 +81,44 @@ const NOTHING_DONE = {
   deferred: 0,
 } as const;
 
+export type EnqueueOptions = FollowUpOptions & {
+  /**
+   * Collects the units the spend limits held back. Passed by a caller that
+   * needs their ids even when the run fails (the same-day catch-up).
+   */
+  skips?: SkipCollector;
+  /**
+   * Hand the batches a failed one left untried to a delayed follow-up job.
+   * Default true. The catch-up turns it off: its own next run comes within the
+   * hour and takes those units, without a second chain of jobs.
+   */
+  followUps?: boolean;
+};
+
+/**
+ * Whether a scheduled run (the daily one or the same-day catch-up) posts this
+ * unit now: not paused by an admin, not posted yet in the current UTC day, and
+ * due by its cadence. One rule for both, so the catch-up looks for exactly the
+ * units the daily run should have posted.
+ */
+export function isDueForScheduledRun(
+  row: Pick<SerpKeywordRow, "active" | "lastEnqueuedAt" | "fetchFrequency">,
+  now: Date,
+): boolean {
+  return (
+    row.active &&
+    !wasEnqueuedToday(row.lastEnqueuedAt, now) &&
+    isSerpKeywordDue({
+      fetchFrequency:
+        row.fetchFrequency === "low" || row.fetchFrequency === "high"
+          ? row.fetchFrequency
+          : "medium",
+      lastEnqueuedAt: row.lastEnqueuedAt,
+      now,
+    })
+  );
+}
+
 /**
  * Dispatch DataForSEO standard tasks for the technical keyword units. Moved
  * verbatim (Sub-project 5, workers-onto-service-layer) from
@@ -90,9 +129,9 @@ const NOTHING_DONE = {
  * per their fetch_frequency (daily cron). The fetch unit is serp_keywords — one
  * task per unit, fanned to every project.
  *
- * The daily run and the follow-up of a run that stopped early never post a unit
- * twice in one UTC day: they skip units stamped today and claim the rest before
- * posting. A follow-up also honours the admin pause and, unless it continues a
+ * The daily run, the follow-up of a run that stopped early and the same-day
+ * catch-up (catch-up.ts) never post a unit twice in one UTC day: they skip
+ * units stamped today and claim the rest before posting. A follow-up also honours the admin pause and, unless it continues a
  * run asked for by id, the cadence.
  *
  * Both branches only take units that some project actively tracks (see
@@ -103,8 +142,9 @@ const NOTHING_DONE = {
  */
 export async function enqueueSerpTasks(
   serpKeywordIds?: number[],
-  followUpOptions: FollowUpOptions = {},
+  options: EnqueueOptions = {},
 ): Promise<SerpEnqueueResult> {
+  const { skips: callerSkips, followUps = true, ...followUpOptions } = options;
   const explicitIds =
     Array.isArray(serpKeywordIds) && serpKeywordIds.length > 0;
 
@@ -119,19 +159,10 @@ export async function enqueueSerpTasks(
   const requested = !scheduled || followUpOptions.requested === true;
   const rows = !scheduled
     ? allRows
-    : allRows.filter(
-        (row) =>
-          row.active &&
-          !wasEnqueuedToday(row.lastEnqueuedAt, now) &&
-          ((explicitIds && requested) ||
-            isSerpKeywordDue({
-              fetchFrequency:
-                row.fetchFrequency === "low" || row.fetchFrequency === "high"
-                  ? row.fetchFrequency
-                  : "medium",
-              lastEnqueuedAt: row.lastEnqueuedAt,
-              now,
-            })),
+    : allRows.filter((row) =>
+        explicitIds && requested
+          ? row.active && !wasEnqueuedToday(row.lastEnqueuedAt, now)
+          : isDueForScheduledRun(row, now),
       );
 
   if (rows.length === 0) return { ...NOTHING_DONE };
@@ -179,7 +210,7 @@ export async function enqueueSerpTasks(
   let answered = 0;
   const refusedCodes: number[] = [];
 
-  const skips = createSkipCollector();
+  const skips = callerSkips ?? createSkipCollector();
   const stampBefore = new Map(
     enqueueableRows.map((row) => [row.id, row.lastEnqueuedAt]),
   );
@@ -341,7 +372,7 @@ export async function enqueueSerpTasks(
     throw allTasksRefusedError(refusedCodes);
   }
 
-  if (untriedIds.length > 0) {
+  if (untriedIds.length > 0 && followUps) {
     deferred = await deferToFollowUp("serp-enqueue", untriedIds, {
       ...followUpOptions,
       // A first measurement that stopped early stays one in its follow-up.

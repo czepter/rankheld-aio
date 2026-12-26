@@ -19,6 +19,7 @@ import { enqueueBingSync } from "#server/utils/bing-sync";
 import { gscSiteHealthJobId } from "#server/services/gsc/site-health-job";
 import { recordWorkerTaskEvent } from "#server/services/observability/worker-task-audit";
 import { componentLogger } from "#server/infra/logger";
+import { SERP_CATCH_UP_CRON } from "#server/services/serp/catch-up";
 
 const ACCOUNT_DELETION_SWEEP_CRON = "*/15 * * * *";
 const DAILY_PAGE_DISCOVERY_CRON = "0 2 * * *";
@@ -369,6 +370,22 @@ export async function scheduleDailySerpTracking() {
 
   log.info("cron schedule activated");
   return cron;
+}
+
+/**
+ * Same-day catch-up of the daily SERP run (RANKH-161): hourly from 05:30 to
+ * 20:30 UTC, one job that posts the due units the daily run left without a
+ * task. The job does nothing when none are open. See
+ * server/services/serp/catch-up.ts for the window and the operator mail.
+ */
+export async function scheduleSerpCatchUp() {
+  return scheduleSingleFanoutJob({
+    taskName: "serp-catch-up",
+    cronExpression: SERP_CATCH_UP_CRON,
+    triggeredBy: "hourly-cron",
+    queue: queues.serpCatchUp,
+    jobPrefix: "serp-catch-up",
+  });
 }
 
 /**
