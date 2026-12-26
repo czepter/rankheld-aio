@@ -15,6 +15,8 @@ const NOT_PROJECT_MAIL: Record<string, string> = {
   "server/utils/auth.ts": "sign-in and verification mails of the account",
   "server/services/auth/resend-verification.ts": "verification mail",
   "server/services/spend/notify.ts": "budget warnings to instance admins",
+  "server/services/serp/catch-up.ts":
+    "missing rank checks of the whole instance, to its admins",
   "server/services/teams/invitations.ts":
     "an invitation goes to the person invited, not to the owner",
   "server/services/teams/team-invitations.ts":

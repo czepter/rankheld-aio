@@ -16,6 +16,7 @@ describe("worker task schedules", () => {
       "monthly-cloud-cwv",
       "monthly-t2-derivation",
       "daily-serp-tracking",
+      "serp-catch-up",
       "monthly-dataforseo-locations-sync",
       "daily-ranking-alerts",
       "daily-recommendations",
@@ -491,6 +492,36 @@ describe("worker task schedules", () => {
         summary: { queued: 1, skipped: 0 },
       }),
     );
+  });
+
+  it("queues a manual SERP catch-up run on its own queue", async () => {
+    const add = vi.fn(async () => undefined);
+    const serpEnqueueAdd = vi.fn(async () => undefined);
+    const recordAuditEvent = vi.fn(async () => true);
+
+    const { triggerWorkerTaskSchedule } =
+      await import("../worker-task-schedules");
+
+    const result = await triggerWorkerTaskSchedule("serp-catch-up", {
+      listProperties: vi.fn(),
+      listProjects: vi.fn(),
+      queues: {
+        serpEnqueue: { add: serpEnqueueAdd },
+        serpCatchUp: { add },
+      } as never,
+      recordAuditEvent,
+      now: () => 1780783200000,
+    });
+
+    expect(result).toEqual({
+      scheduleId: "serp-catch-up",
+      queued: 1,
+      skipped: 0,
+    });
+    expect(add).toHaveBeenCalledWith("serp-catch-up-manual-1780783200000", {
+      triggeredBy: "admin-manual",
+    });
+    expect(serpEnqueueAdd).not.toHaveBeenCalled();
   });
 
   it("queues a manual search opportunities run as a single fan-out job", async () => {
