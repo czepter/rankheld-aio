@@ -2,7 +2,11 @@
 import { z } from "zod";
 
 import { authErrorKey } from "~/utils/auth-error";
-import { emailField, passwordField } from "~/utils/auth-schemas";
+import {
+  emailField,
+  passwordField,
+  focusFirstInvalid,
+} from "~/utils/auth-schemas";
 import { deriveName } from "~/utils/derive-name";
 import { INVITATION_REQUIRED } from "~~/shared/utils/registration";
 
@@ -71,6 +75,14 @@ const { handleSubmit } = useForm({ validationSchema: schema });
 const loading = ref(false);
 const submitted = ref(false);
 
+/* With `novalidate` the form shows its own messages; the first wrong field
+   takes the keyboard (RANKH-128). */
+const form = ref<HTMLFormElement | null>(null);
+async function onInvalid() {
+  await nextTick();
+  focusFirstInvalid(form.value);
+}
+
 const onSubmit = handleSubmit(async (values) => {
   loading.value = true;
   refused.value = false;
@@ -99,7 +111,7 @@ const onSubmit = handleSubmit(async (values) => {
 
   submitted.value = true;
   $toast.success(t("auth.register.verifySent"));
-});
+}, onInvalid);
 </script>
 
 <template>
@@ -168,6 +180,8 @@ const onSubmit = handleSubmit(async (values) => {
       <form
         v-else
         id="register-form"
+        ref="form"
+        novalidate
         class="flex flex-col gap-4"
         @submit="onSubmit"
       >

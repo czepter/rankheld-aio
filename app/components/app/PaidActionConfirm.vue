@@ -41,6 +41,9 @@
  * - `full-width-buttons`: the buttons under each other in the full width, as on
  *   a phone, at every screen width. For a bar in a narrow side card, where a
  *   long price would not fit next to "Abbrechen".
+ * - `return-focus`: where the keyboard goes when the bar closes and the button
+ *   that opened it is gone, e.g. a trigger behind `v-if="paid.phase === 'closed'"`.
+ *   Called after the closed state has rendered, so that trigger exists again.
  */
 import { computed, nextTick, ref, watch } from "vue";
 
@@ -83,6 +86,8 @@ const props = withDefaults(
     quota?: MeasurementQuotaCheck | null;
     /** The buttons under each other in the full width, also above a phone. */
     fullWidthButtons?: boolean;
+    /** The element to focus on closing when the opener is no longer there. */
+    returnFocus?: () => { focus?: () => void } | null | undefined;
   }>(),
   {
     subtitle: undefined,
@@ -96,6 +101,7 @@ const props = withDefaults(
     cancelText: undefined,
     failedText: undefined,
     quota: null,
+    returnFocus: undefined,
   },
 );
 
@@ -361,17 +367,24 @@ const failed = computed(
 );
 const running = computed(() => phase.value === "running");
 
-/* The bar appears under the button: take the keyboard there, and back. */
+/* The bar appears under the button: take the keyboard there, and back. A
+   trigger the bar replaces is rendered anew on closing, so the element that
+   opened it is gone; then `returnFocus` names the new one. */
 const cancelButton = ref<HTMLButtonElement | null>(null);
 let opener: HTMLElement | null = null;
 watch(open, async (isOpen) => {
-  if (typeof document === "undefined") return;
   if (!isOpen) {
-    opener?.focus?.();
+    const before = opener;
     opener = null;
+    await nextTick();
+    if (before?.isConnected) before.focus?.();
+    else props.returnFocus?.()?.focus?.();
     return;
   }
-  opener = document.activeElement as HTMLElement | null;
+  opener =
+    typeof document === "undefined"
+      ? null
+      : (document.activeElement as HTMLElement | null);
   await nextTick();
   cancelButton.value?.focus?.();
 });
@@ -502,7 +515,10 @@ const SECONDARY = computed(
               {{ chip }}
             </li>
           </ul>
-          <p v-if="asOf" class="mt-2 text-[12.5px] text-fg-3">{{ asOf }}</p>
+          <!-- fg-2, not fg-3: at 12.5px it needs 4.5:1 on card-2, light and dark. -->
+          <p v-if="asOf" class="mt-2 text-[12.5px] text-fg-2" data-prices-as-of>
+            {{ asOf }}
+          </p>
           <dl v-if="footRows?.length" class="mt-3 border-t border-line pt-1.5">
             <div
               v-for="line in footRows"

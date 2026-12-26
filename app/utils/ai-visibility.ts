@@ -10,6 +10,7 @@ import type {
   AiVisibilityResultDto,
   AiVisibilityRunDto,
 } from "~~/shared/types/ai-visibility";
+import { displayDomain } from "~~/shared/utils/project-relative-url";
 
 /** The column order of the result table; unknown engines follow. */
 export const ENGINE_ORDER = ["chatgpt", "gemini", "google_ai_mode"] as const;
@@ -366,3 +367,91 @@ export function formatLongDay(day: string, locale: string): string {
  * it with `aria-describedby`. A page shows at most one.
  */
 export const AI_VISIBILITY_LIMIT_NOTE_ID = "ai-visibility-limit-note";
+
+/** "example.com" for the brand hint, without "https://" or a trailing slash. */
+export const brandDomain = (domain: string | null | undefined) =>
+  domain ? displayDomain(domain) || null : null;
+
+/*
+ * Keyboard focus after an action (RANKH-133 3, 4, 10). Template refs are an
+ * element or a component; a component is focused through its root element.
+ */
+export type FocusRef = { focus?: () => void; $el?: unknown } | null | undefined;
+
+/** The element of a template ref that can take focus, or null. */
+export function focusable(target: FocusRef): { focus: () => void } | null {
+  const element = (target && "$el" in target ? target.$el : target) as
+    { focus?: unknown } | null | undefined;
+  return typeof element?.focus === "function"
+    ? (element as { focus: () => void })
+    : null;
+}
+
+/** Focuses the first of the targets that can take focus; true if one did. */
+export function focusFirst(...targets: FocusRef[]): boolean {
+  for (const target of targets) {
+    const element = focusable(target);
+    if (element) {
+      element.focus();
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Where the setup jumps when "Prüfung einschalten" finds an error. */
+export type SetupErrorField = { question: number } | "brand" | null;
+
+/**
+ * The first field the setup refuses, in the order of the form: the questions
+ * from the top, then the brand.
+ */
+export function firstSetupError(
+  drafts: readonly { id: number; text: string }[],
+  brandName: string,
+  bounds: { min: number; max: number },
+): SetupErrorField {
+  const bad = drafts.find((draft) => {
+    const length = draft.text.trim().length;
+    return length < bounds.min || length > bounds.max;
+  });
+  if (bad) return { question: bad.id };
+  return brandName.trim() ? null : "brand";
+}
+
+/**
+ * The draft that takes the focus after the one at `index` was taken out of
+ * `remaining`: the one that moved into its place, else the new last one.
+ */
+export function draftAfterRemoving<T>(
+  remaining: readonly T[],
+  index: number,
+): T | null {
+  if (!remaining.length) return null;
+  return remaining[Math.min(index, remaining.length - 1)] ?? null;
+}
+
+/**
+ * The two sentences of the notice about AI searches waiting for the cost
+ * confirmation. Only who may spend can confirm; everyone else learns who can.
+ * With every question paused there is no amount to confirm: that is said
+ * instead of a button that is not there.
+ */
+export function pendingNoticeKeys(options: {
+  canSpend: boolean;
+  activeNow: number;
+  othersRun: boolean;
+}): { title: string; text: string } {
+  const title = options.canSpend
+    ? "aiVisibility.pending.title"
+    : "aiVisibility.pending.titleReader";
+  if (options.canSpend && options.activeNow === 0) {
+    return { title, text: "aiVisibility.pending.resumeFirst" };
+  }
+  return {
+    title,
+    text: options.othersRun
+      ? "aiVisibility.pending.othersRun"
+      : "aiVisibility.pending.nothingRuns",
+  };
+}

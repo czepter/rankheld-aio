@@ -392,6 +392,11 @@ describe("KI-Sichtbarkeit: AI searches waiting for a confirmation", () => {
     pendingEngines: ["gemini"],
   });
 
+  const SPENDER = "Gemini wartet auf deine Bestätigung";
+  /* A viewer cannot confirm: the notice says who can (RANKH-133 8). */
+  const READER =
+    "Gemini wartet auf Bestätigung durch einen Bearbeiter oder Besitzer";
+
   it.each([
     [null, true],
     ["owner", true],
@@ -400,9 +405,49 @@ describe("KI-Sichtbarkeit: AI searches waiting for a confirmation", () => {
   ] as const)("shows the notice to %s", async (role, button) => {
     const html = await renderScreen(INDEX, { settings: waiting(), role });
 
-    expect(visibleText(html)).toContain("Gemini wartet auf deine Bestätigung");
+    expect(visibleText(html)).toContain(button ? SPENDER : READER);
+    expect(visibleText(html)).not.toContain(button ? READER : SPENDER);
     expect(html.includes("data-confirm-engines")).toBe(button);
     expect(visibleText(html).includes("KI-Suchen bestätigen")).toBe(button);
+  });
+
+  it("says the same in English, per role", async () => {
+    const owner = visibleText(
+      await renderScreen(INDEX, {
+        settings: waiting(),
+        role: "owner",
+        locale: "en",
+      }),
+    );
+    const viewer = visibleText(
+      await renderScreen(INDEX, {
+        settings: waiting(),
+        role: "viewer",
+        locale: "en",
+      }),
+    );
+    expect(owner).toContain("Gemini is waiting for your confirmation");
+    expect(viewer).toContain(
+      "Gemini is waiting for confirmation by an editor or owner",
+    );
+  });
+
+  it("says to resume a question first while every question is paused", async () => {
+    const paused = QUESTIONS.map((item) => ({
+      ...item,
+      state: "paused" as const,
+    }));
+    const text = visibleText(
+      await renderScreen(INDEX, {
+        settings: waiting(),
+        questions: paused,
+        role: "owner",
+      }),
+    );
+    expect(text).toContain(
+      "Gemini wartet auf deine Bestätigung Setze zuerst eine Frage fort.",
+    );
+    expect(text).not.toContain("KI-Suchen bestätigen");
   });
 
   it("shows no next run for a waiting AI search", async () => {

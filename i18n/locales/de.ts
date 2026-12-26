@@ -4017,6 +4017,9 @@ export default {
     pending: {
       title:
         "{engines} wartet auf deine Bestätigung | {engines} warten auf deine Bestätigung",
+      titleReader:
+        "{engines} wartet auf Bestätigung durch einen Bearbeiter oder Besitzer | {engines} warten auf Bestätigung durch einen Bearbeiter oder Besitzer",
+      resumeFirst: "Setze zuerst eine Frage fort.",
       othersRun: "Die bestätigten KI-Suchen laufen weiter.",
       nothingRuns: "Bis dahin wird nichts geprüft und nichts berechnet.",
       open: "KI-Suchen bestätigen",

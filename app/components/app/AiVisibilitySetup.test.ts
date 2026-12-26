@@ -20,6 +20,7 @@ import {
   vModelText,
 } from "../../test/mount";
 import { uiKit } from "../../test/ui-kit";
+import { focusProbe } from "../../test/focus-probe";
 import { settingsView } from "../../test/ai-visibility-screen";
 import * as aiVisibility from "../../utils/ai-visibility";
 import * as money from "~~/shared/utils/money";
@@ -88,6 +89,7 @@ async function render({
   locale = "de",
   switchOnRunsNow = true,
   limits,
+  domain = "beispiel-studio.de",
 }: {
   fits?: boolean;
   failSwitchOn?: number;
@@ -101,7 +103,10 @@ async function render({
   /** False: this week had its run already (RANKH-141). */
   switchOnRunsNow?: boolean;
   limits?: Partial<AiVisibilityCostPreviewDto["projectMonth"]>;
+  /** The project's domain as it is stored. */
+  domain?: string;
 } = {}) {
+  const probe = focusProbe();
   const calls: Call[] = [];
   let failuresLeft = failSwitchOn;
   let removeFailuresLeft = failRemove;
@@ -197,12 +202,13 @@ async function render({
         createdAt: "",
         updatedAt: "",
       })),
-      domain: "beispiel-studio.de",
+      domain,
       onEnabled: (view: unknown) => enabled.push(view),
     }),
     (app) => {
       uiKit(app);
       app.config.warnHandler = () => {};
+      app.component("RhButton", probe.Button);
       app.component("AppPaidActionConfirm", confirm as never);
       app.component("AppAiVisibilityLimitHelp", help as never);
       app.component("AppMarketSelect", { render: () => null });
@@ -224,6 +230,8 @@ async function render({
     calls,
     enabled,
     root,
+    focused: probe.focused,
+    watchNode: probe.watchNode,
     text: () => textOf(root),
     field,
     confirmButton,
@@ -839,4 +847,86 @@ describe("which limit the month has to fit", () => {
       },
     );
   }
+});
+
+describe("RANKH-133: the setup card and the keyboard", () => {
+  it.each([
+    ["de", "Im Monat höchstens", "0,03 $"],
+    ["en", "Per month, at most", "$0.03"],
+  ] as const)(
+    "%s: shows the month in the card before the bar opens",
+    async (locale, label, price) => {
+      const page = await render({ locale });
+      const [card] = findAll(
+        page.root,
+        (node) => "data-card-month" in node.props,
+      );
+
+      expect(textOf(card!)).toBe(`${label} ${price}`);
+      expect(page.confirmButton()).toBeUndefined();
+    },
+  );
+
+  it("follows the number of questions in the card", async () => {
+    const page = await render();
+    await page.press("Weitere Frage");
+    const [card] = findAll(
+      page.root,
+      (node) => "data-card-month" in node.props,
+    );
+    expect(textOf(card!)).toBe("Im Monat höchstens 0,05 $");
+  });
+
+  it.each([
+    [
+      "de",
+      "https://beispiel-studio.de/",
+      "beispiel-studio.de zählt immer mit.",
+    ],
+    ["en", "http://beispiel-studio.de", "beispiel-studio.de always counts."],
+  ] as const)(
+    "%s: names the domain without its protocol",
+    async (locale, domain, sentence) => {
+      const page = await render({ locale, domain });
+      expect(page.text()).toContain(sentence);
+      expect(page.text()).not.toContain("http");
+    },
+  );
+
+  it("jumps to the first question with an error, before the brand", async () => {
+    const page = await render();
+    page.watchNode(page.field("textarea")[0]!);
+    page.watchNode(page.field("input", "aiv-brand")[0]!);
+    await page.press("Prüfung einschalten");
+
+    expect(page.focused).toEqual(["textarea"]);
+  });
+
+  it("jumps to the brand when every question is fine", async () => {
+    const page = await render();
+    await page.type(page.field("textarea")[0]!, QUESTION);
+    page.watchNode(page.field("input", "aiv-brand")[0]!);
+    await page.press("Prüfung einschalten");
+
+    expect(page.focused).toEqual(["aiv-brand"]);
+  });
+
+  it("keeps the keyboard in the list when a question is taken out", async () => {
+    const page = await render({ questions: OLD });
+    const [, second] = page.field("textarea");
+    page.watchNode(second!);
+    await page.remove(1);
+
+    expect(page.focused).toEqual(["textarea"]);
+    expect(page.field("textarea")).toEqual([second]);
+  });
+
+  it("goes back to „Prüfung einschalten“ after „Abbrechen“ in the bar", async () => {
+    const page = await filled();
+    await page.press("Prüfung einschalten");
+    page.focused.length = 0;
+    await page.press("Abbrechen");
+
+    expect(page.focused).toEqual(["Prüfung einschalten"]);
+  });
 });
