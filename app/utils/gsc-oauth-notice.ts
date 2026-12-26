@@ -93,3 +93,25 @@ export function withoutGscOauthNotice(query: LocationQuery): LocationQuery {
     Object.entries(query).filter(([key]) => !keys.includes(key)),
   );
 }
+
+/**
+ * Analytics and Bing send an expired sign-in without a readable project to
+ * the dashboard as `?ga=` or `?bing=`. Only this one value is read there.
+ */
+export type ExpiredSignIn = "analytics" | "bing";
+
+const EXPIRED_SIGN_IN_KEYS = { ga: "analytics", bing: "bing" } as const;
+
+export function expiredSignIn(query: LocationQuery): ExpiredSignIn | null {
+  for (const [key, kind] of Object.entries(EXPIRED_SIGN_IN_KEYS)) {
+    if (single(query[key]) === "sign-in-expired") return kind;
+  }
+  return null;
+}
+
+/** The query without `ga` and `bing`, for replacing the URL once read. */
+export function withoutExpiredSignIn(query: LocationQuery): LocationQuery {
+  return Object.fromEntries(
+    Object.entries(query).filter(([key]) => !(key in EXPIRED_SIGN_IN_KEYS)),
+  );
+}

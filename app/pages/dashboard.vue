@@ -16,8 +16,11 @@ import {
 import { localeNumber } from "~~/shared/utils/locale-tag";
 import { sectionState, stateText } from "~/utils/section-state";
 import {
+  expiredSignIn,
   gscOauthNotice,
+  withoutExpiredSignIn,
   withoutGscOauthNotice,
+  type ExpiredSignIn,
   type GscOauthNotice,
 } from "~/utils/gsc-oauth-notice";
 
@@ -102,7 +105,13 @@ const showCreateDialog = ref(route.query.add === "1");
 /* Google sent the user back without a connection. Read once, then taken out
    of the URL so a reload or a shared link does not repeat it. */
 const gscNotice = ref<GscOauthNotice | null>(null);
+/* Analytics or Bing came back expired without a project to return to. */
+const expiredNotice = ref<ExpiredSignIn | null>(null);
 onMounted(() => {
+  expiredNotice.value = expiredSignIn(route.query);
+  if (expiredNotice.value) {
+    void router.replace({ query: withoutExpiredSignIn(route.query) });
+  }
   gscNotice.value = gscOauthNotice(
     route.query,
     projects.value.map((project) => ({
@@ -223,6 +232,23 @@ const createProject = async () => {
           {{ t("gscOauth.reconnect") }}
         </a>
       </AppCapabilityGate>
+    </div>
+
+    <div
+      v-if="expiredNotice"
+      role="alert"
+      class="mt-[30px] rounded-xl bg-amber-bg px-4 py-3"
+      data-expired-sign-in-notice
+    >
+      <p class="text-sm text-amber">
+        {{
+          t(
+            expiredNotice === "bing"
+              ? "bing.settings.errors.signInExpired"
+              : "analyticsUi.setup.signInExpired",
+          )
+        }}
+      </p>
     </div>
 
     <RhCard v-if="notice !== null" class="mt-[30px]">
