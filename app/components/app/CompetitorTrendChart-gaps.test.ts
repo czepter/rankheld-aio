@@ -104,6 +104,33 @@ describe("CompetitorTrendChart across a gap", () => {
     ).toHaveLength(2);
   });
 
+  it("gives no competitor a short dotted pattern that reads as a bridge", () => {
+    /* "1 3" for the fourth competitor looked like the bridge's "2 3" in
+       greyscale: measured days passed for a gap. Every dashed line needs a
+       dash clearly longer than the bridge's and than its own spaces. */
+    const numbers = (pattern: string) =>
+      pattern.split(/\s+/).filter(Boolean).map(Number);
+    const dashesOf = (pattern: string) =>
+      numbers(pattern).filter((_, index) => index % 2 === 0);
+    const spacesOf = (pattern: string) =>
+      numbers(pattern).filter((_, index) => index % 2 === 1);
+    const bridge = /const BRIDGE = \{[^}]*dash: "([^"]+)"/.exec(source)![1]!;
+    const patterns = /const COMPETITOR_DASHES = \[([^\]]*)\]/
+      .exec(source)![1]!
+      .split(",")
+      .map((entry) => entry.trim().replaceAll('"', ""))
+      .filter(Boolean);
+
+    expect(patterns.length).toBeGreaterThan(0);
+    for (const pattern of patterns) {
+      const longest = Math.max(...dashesOf(pattern));
+      expect(longest, pattern).toBeGreaterThanOrEqual(
+        2 * Math.max(...dashesOf(bridge)),
+      );
+      expect(longest, pattern).toBeGreaterThan(Math.max(...spacesOf(pattern)));
+    }
+  });
+
   it("takes value, change and scale from the measured days only", async () => {
     const html = await render();
     const ownRow = html
