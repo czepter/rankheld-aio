@@ -298,10 +298,11 @@ describe("history and detail", () => {
       "2026-11-09",
     );
     expect(points).toMatchObject([
-      { exactRank: 11, rankUnknown: false, checkedDepth: 50 },
+      { exactRank: 11, rankUnknown: false, listShort: false, checkedDepth: 50 },
       {
         exactRank: null,
         rankUnknown: true,
+        listShort: true,
         checkedDepth: 30,
         // Top 30 against top 30: one URL in, one out. Not the 20 below.
         serpMovement: 2,
