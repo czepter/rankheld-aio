@@ -151,7 +151,7 @@ const COMPETITOR_STROKES = [
   "var(--chart-guide)",
 ] as const;
 
-const COMPETITOR_DASHES = ["", "", "5 3", "1 3", "6 3 1 3"] as const;
+const COMPETITOR_DASHES = ["", "", "5 3", "8 5", "6 3 1 3"] as const;
 
 const lines = computed(() => {
   let competitorIndex = -1;
