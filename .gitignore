@@ -75,6 +75,9 @@ design/emails/rankheld-ranking-emails.html
 design/pages/*.dc.html
 design/pages/rankheld-seiten-anker.html
 
+# Test coverage reports
+coverage/
+
 # Local scratch and per-machine overrides. These have held session-signing
 # helpers and credentials before; keep them out of commits.
 .tmp-*
