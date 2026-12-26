@@ -135,9 +135,9 @@ export async function startWorkers() {
 
   log.info({ profile }, "starting BullMQ queue runners");
 
-  const register = (
+  const register = <TJob>(
     queueName: string,
-    processor: Parameters<typeof createWorker>[1],
+    processor: (job: TJob) => Promise<unknown>,
     concurrency: number,
     options?: Parameters<typeof createWorker>[3],
   ) => {
