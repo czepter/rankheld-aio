@@ -139,6 +139,19 @@ export async function failPendingPostedBefore(
   return rows.length;
 }
 
+/**
+ * Whether any result is still pending, including rows whose `provider_task_id`
+ * is null (so the sweep still times out unposted rows after 24h).
+ */
+export async function hasPending(): Promise<boolean> {
+  const [row] = await db
+    .select({ id: aiVisibilityResults.id })
+    .from(aiVisibilityResults)
+    .where(eq(aiVisibilityResults.state, "pending"))
+    .limit(1);
+  return row !== undefined;
+}
+
 export async function listAwaiting(postedBefore: Date, limit: number) {
   return db
     .select()

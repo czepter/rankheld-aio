@@ -302,7 +302,7 @@ export async function processGscFreshnessProbe(
       .at(-1) ?? null;
 
   if (!change) {
-    log.info(
+    log.debug(
       { projectGscPropertyId },
       "no new or changed daily data; nothing queued",
     );

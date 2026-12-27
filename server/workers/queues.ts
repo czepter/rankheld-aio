@@ -585,7 +585,7 @@ function createMetricsWrapper(
     try {
       // Record job start
       await recordWorkerStart(queueName);
-      log.info("job started");
+      log.debug("job started");
       await recordWorkerTaskEvent({
         ...auditContext,
         eventType: "started",

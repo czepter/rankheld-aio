@@ -1,4 +1,6 @@
 import { getAiVisibilityAccess } from "#server/services/ai-visibility/gate";
+import { hasActiveAiVisibilitySweepWork } from "#server/services/ai-visibility/sweep";
+import { isDataForSeoConfigured } from "#server/infra/provider/dataforseo-http";
 import { gateOfSource } from "#server/services/analytics/gate";
 import {
   requeueGaBackfill,
@@ -222,14 +224,16 @@ export async function scheduleWeeklyAiVisibility() {
 }
 
 /**
- * Queues nothing while the access tier is off. No audit events of its own:
- * the queue's job events already record what runs every few minutes.
+ * Queues nothing while the access tier is off or when no result is pending and
+ * no run is open. No audit events of its own: the queue's job events already
+ * record what runs every few minutes.
  */
 export async function scheduleAiVisibilitySweep() {
   const log = scheduleLogger("ai-visibility-sweep", AI_VISIBILITY_SWEEP_CRON);
   const cron = new Cron(AI_VISIBILITY_SWEEP_CRON, async () => {
     try {
       if ((await getAiVisibilityAccess()) === "off") return;
+      if (!(await hasActiveAiVisibilitySweepWork())) return;
       const jobId = `ai-visibility-sweep-cron-${Date.now()}`;
       await queues.aiVisibilitySweep.add(jobId, {
         triggeredBy: "five-minute-cron",
@@ -396,6 +400,11 @@ export async function scheduleSerpReconcile() {
   const log = scheduleLogger("serp-reconcile", SERP_RECONCILE_CRON);
 
   const cron = new Cron(SERP_RECONCILE_CRON, async () => {
+    if (!isDataForSeoConfigured()) {
+      log.debug("DataForSEO not configured; skipping serp-reconcile");
+      return;
+    }
+
     log.info("cron trigger fired");
     await recordWorkerTaskEvent({
       source: "cron",

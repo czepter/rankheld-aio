@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { captureLogs, type LogCapture } from "#server/test/log-capture";
 import {
   detectDailyFreshnessChange,
   processGscFreshnessProbe,
@@ -84,6 +85,13 @@ describe("detectDailyFreshnessChange", () => {
 });
 
 describe("processGscFreshnessProbe", () => {
+  let logs: LogCapture | null = null;
+
+  afterEach(() => {
+    logs?.restore();
+    logs = null;
+  });
+
   it("queues incremental sync when the date-only probe finds changed data", async () => {
     const incrementalAdd = vi.fn(async () => undefined);
 
@@ -147,8 +155,9 @@ describe("processGscFreshnessProbe", () => {
     );
   });
 
-  it("skips incremental sync when the date-only probe matches stored data", async () => {
+  it("skips incremental sync when the date-only probe matches stored data and logs at debug level", async () => {
     const incrementalAdd = vi.fn(async () => undefined);
+    logs = captureLogs();
 
     const result = await processGscFreshnessProbe(
       {
@@ -197,6 +206,14 @@ describe("processGscFreshnessProbe", () => {
       latestRemoteDate: "2026-06-24",
     });
     expect(incrementalAdd).not.toHaveBeenCalled();
+    expect(logs.at("info")).toHaveLength(0);
+    expect(logs.at("debug")).toContainEqual(
+      expect.objectContaining({
+        level: "debug",
+        projectGscPropertyId: 92,
+        msg: "no new or changed daily data; nothing queued",
+      }),
+    );
   });
 
   it("notifies the project owner when Google authorization expired", async () => {

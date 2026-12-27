@@ -383,6 +383,18 @@ const FILL_LOOKBACK_DAYS = 3;
 const STALENESS_DAYS = { medium: 7, low: 30 } as const;
 
 /**
+ * The UTC date (`YYYY-MM-DD`) of the closed-day boundary for `now`.
+ * `fillMissingMeasurements` checks the `FILL_LOOKBACK_DAYS` days strictly
+ * before this date, so the set of closed days only advances once every 24h
+ * (at `WINDOW_GRACE_HOURS` UTC).
+ */
+export function closedMeasurementDay(now = new Date()): string {
+  return new Date(now.getTime() - WINDOW_GRACE_HOURS * 3_600_000)
+    .toISOString()
+    .slice(0, 10);
+}
+
+/**
  * Was a unit due for a measurement on `date`? High-frequency units are due
  * every day; medium/low only once their staleness window since the last stored
  * row passed (a unit without any earlier row is due).
