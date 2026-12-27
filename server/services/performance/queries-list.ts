@@ -85,14 +85,6 @@ export async function getProjectQueries(
     return { queries: [] };
   }
 
-  const keywordQueryRows = await keywordQueryRepo.listByProjectId(project.id);
-  const keywordQueryByNormalizedQuery = new Map(
-    keywordQueryRows.map((row) => [row.normalizedQuery, row]),
-  );
-  const targetPageIds = keywordQueryRows
-    .map((row) => row.targetPageId)
-    .filter((id): id is number => typeof id === "number");
-
   const now = new Date();
 
   const sevenDaysAgo = new Date(now);
@@ -123,12 +115,28 @@ export async function getProjectQueries(
   const visibleQueryTexts = Array.from(
     new Set(queryRows.map((row) => row.query)),
   );
-  const queryPageRows = (await gscDailyQueryRepo.aggregatedQueryPagesByQueries(
-    propertyIds,
-    filters.startDate,
-    filters.endDate,
-    visibleQueryTexts,
-  )) as AggregatedQueryPageRow[];
+  const visibleNormalizedQueries = Array.from(
+    new Set(queryRows.map((row) => normalizeProjectKeywordQuery(row.query))),
+  );
+  const [queryPageRows, historyStart, keywordQueryRows] = await Promise.all([
+    gscDailyQueryRepo.aggregatedQueryPagesByQueries(
+      propertyIds,
+      filters.startDate,
+      filters.endDate,
+      visibleQueryTexts,
+    ) as Promise<AggregatedQueryPageRow[]>,
+    keywordQueryRepo.earliestFirstSeenDate(project.id),
+    keywordQueryRepo.listByNormalizedQueries(project.id, [
+      ...visibleNormalizedQueries,
+      UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
+    ]),
+  ]);
+  const keywordQueryByNormalizedQuery = new Map(
+    keywordQueryRows.map((row) => [row.normalizedQuery, row]),
+  );
+  const targetPageIds = keywordQueryRows
+    .map((row) => row.targetPageId)
+    .filter((id): id is number => typeof id === "number");
 
   const rankingPageIds = queryPageRows
     .map((row) => row.pageId)
@@ -186,11 +194,8 @@ export async function getProjectQueries(
 
   /* Without data from before the period, "first seen in it" says nothing:
      every query would count as new. */
-  const historyStart = keywordQueryRows
-    .flatMap((row) => row.firstSeenDate ?? [])
-    .sort()[0];
   const hasEarlierData =
-    historyStart !== undefined && historyStart < filters.startDate;
+    historyStart !== null && historyStart < filters.startDate;
 
   const queries = queryRows.map((row) => {
     const clicks = toNumber(row.clicks);

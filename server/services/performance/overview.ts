@@ -116,11 +116,6 @@ export async function getProjectOverview(
     };
   }
 
-  const keywordQueryRows = await keywordQueryRepo.listByProjectId(project.id);
-  const keywordQueryByNormalizedQuery = new Map(
-    keywordQueryRows.map((row) => [row.normalizedQuery, row]),
-  );
-
   const since = filters.startDate;
   const endDate = filters.endDate;
   const comparisonRange = getProjectPerformanceComparisonDateRange(filters);
@@ -246,6 +241,17 @@ export async function getProjectOverview(
     recentSince,
     previousSince,
   )) as TopQuery[];
+
+  const keywordQueryRows = await keywordQueryRepo.listByNormalizedQueries(
+    project.id,
+    [
+      ...topQueries.map((q) => normalizeProjectKeywordQuery(q.query)),
+      UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
+    ],
+  );
+  const keywordQueryByNormalizedQuery = new Map(
+    keywordQueryRows.map((row) => [row.normalizedQuery, row]),
+  );
 
   const topPages = (await gscDailyPageRepo.aggregatedPagesByDateRange(
     propertyIds,

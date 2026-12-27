@@ -910,9 +910,20 @@ export async function getSearchPerformanceOverview(
   let googleQueryLookup = new Map<string, KeyStat>();
   let googlePageLookup = new Map<string, KeyStat>();
 
+  const topQueryNormalizedKeys = Array.from(
+    new Set([
+      ...(google?.topQueries ?? [])
+        .filter((row) => !row.isSynthetic)
+        .map((row) => normalizeProjectKeywordQuery(row.query)),
+      ...topKeys(bingNow.queries, TOP_LIST_SIZE),
+    ]),
+  );
   const [pageIdentityRows, keywordRows] = await Promise.all([
     pageRepo.listByProjectId(project.id),
-    keywordQueryRepo.listByProjectId(project.id),
+    keywordQueryRepo.listByNormalizedQueries(
+      project.id,
+      topQueryNormalizedKeys,
+    ),
   ]);
   const identityByKey = new Map<string, PageIdentity>(
     pageIdentityRows.flatMap((page) => {
