@@ -9,6 +9,7 @@ import type { Actor } from "#server/services/context";
 import { fetchBacklinkSummary } from "#server/services/provider/calls/backlinks";
 import { fetchBacklinkLinks } from "#server/services/provider/calls/backlink-tables";
 import { fetchDomainRankOverview } from "#server/services/provider/calls/domain-research";
+import type { ProviderEstimateOptions } from "#server/services/provider/types";
 import type { ProviderFeatureKey } from "~~/shared/utils/provider-features";
 import { BACKLINK_SPAM_THRESHOLD } from "~~/shared/utils/backlink-figures";
 import {
@@ -74,24 +75,31 @@ function contexts(args: DomainReadArgs) {
   };
 }
 
-/** What a reading costs: the sum of its calls, free where the cache answers. */
-export async function estimateDomain(args: DomainReadArgs) {
+/** What a reading costs: the sum of its calls, free where the cache answers unless `options.cache === "refresh"`. */
+export async function estimateDomain(
+  args: DomainReadArgs,
+  options?: ProviderEstimateOptions,
+) {
   const ctx = contexts(args);
   const links = linkParams(args.host);
   const estimates = await Promise.all([
-    fetchDomainRankOverview.estimate(ctx.labs, overviewParams(args)),
+    fetchDomainRankOverview.estimate(ctx.labs, overviewParams(args), options),
     ...(args.withBacklinks
       ? [
-          fetchBacklinkSummary.estimate(ctx.links, {
-            target: target(args.host),
-            includeSpam: true,
-          }),
+          fetchBacklinkSummary.estimate(
+            ctx.links,
+            {
+              target: target(args.host),
+              includeSpam: true,
+            },
+            options,
+          ),
         ]
       : []),
     ...(args.withBacklinks && args.withLinks
       ? [
-          fetchBacklinkLinks.estimate(ctx.links, links.lost),
-          fetchBacklinkLinks.estimate(ctx.links, links.spam),
+          fetchBacklinkLinks.estimate(ctx.links, links.lost, options),
+          fetchBacklinkLinks.estimate(ctx.links, links.spam, options),
         ]
       : []),
   ]);

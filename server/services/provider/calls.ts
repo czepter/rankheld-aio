@@ -12,6 +12,7 @@ import type {
   ProviderCallEstimate,
   ProviderCallOptions,
   ProviderCallResult,
+  ProviderEstimateOptions,
   ProviderPeekOptions,
   ProviderStoredResult,
 } from "./types";
@@ -51,8 +52,12 @@ export type ProviderCallFunction<P, D> = {
     params: P,
     options?: ProviderCallOptions,
   ): Promise<ProviderCallResult<D>>;
-  /** What the call would cost now; 0 when the cache would answer. */
-  estimate(ctx: ProviderCallContext, params: P): Promise<ProviderCallEstimate>;
+  /** What the call would cost now; 0 when the cache would answer (unless `cache: "refresh"`). */
+  estimate(
+    ctx: ProviderCallContext,
+    params: P,
+    options?: ProviderEstimateOptions,
+  ): Promise<ProviderCallEstimate>;
   /** See `PeekFunction`. */
   peek: PeekFunction<P, D>;
   /**
@@ -84,7 +89,8 @@ export function defineProviderCall<P, N, D>(
   };
   const run = ((ctx, params, options) =>
     callProvider(ctx, call, params, options)) as ProviderCallFunction<P, D>;
-  run.estimate = (ctx, params) => estimateProviderCall(ctx, call, params);
+  run.estimate = (ctx, params, options) =>
+    estimateProviderCall(ctx, call, params, options);
   run.peek = ((ctx, params, options?: ProviderPeekOptions) =>
     options
       ? peekProviderCall(ctx, call, params, options)
