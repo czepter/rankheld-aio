@@ -82,6 +82,27 @@ type BuildTrackedKeywordDtosOptions = {
   pick: (
     serpKeywordIds: number[],
   ) => PickRankingPair | Promise<PickRankingPair>;
+  /**
+   * Whether to load tracked competitors and top-100 SERP JSONB items to
+   * populate `dto.competitors`. Defaults to `true`. Pass `false` when the
+   * caller never reads `dto.competitors`.
+   */
+  includeCompetitors?: boolean;
+  /**
+   * Restrict DTO construction to tracked keywords resolving to this group
+   * cuid. All project tracked keywords and groups are still loaded first so
+   * `addedOn` (`firstTrackedDay`) and cross-group rule priority match an
+   * unfiltered call; downstream SERP, coverage, competitor, volume, location,
+   * and page reads are then scoped to this group's units.
+   */
+  groupCuid?: string;
+};
+
+export type ListTrackedKeywordBasicPositionsOptions = {
+  /** Exclude paused tracked keywords (`active === false`). Defaults to `false`. */
+  activeOnly?: boolean;
+  /** Reuse already-loaded `tracked_keywords` rows instead of re-querying. */
+  trackedRows?: readonly TrackedRow[];
 };
 
 /**
@@ -152,9 +173,14 @@ async function loadRankingRowsByKeyword(
 export async function listTrackedKeywordBasicPositions(
   projectId: number,
   domain: string,
+  options: ListTrackedKeywordBasicPositionsOptions = {},
 ): Promise<TrackedKeywordBasicPosition[]> {
-  const tracked =
-    await trackedKeywordRepo.listByProjectOrderedByCreatedAtDesc(projectId);
+  const loaded =
+    options.trackedRows ??
+    (await trackedKeywordRepo.listByProjectOrderedByCreatedAtDesc(projectId));
+  const tracked = options.activeOnly
+    ? loaded.filter((row) => row.active)
+    : loaded;
   if (tracked.length === 0) return [];
 
   const serpKeywordIds = [...new Set(tracked.map((t) => t.serpKeywordId))];
@@ -216,38 +242,123 @@ export async function buildTrackedKeywordDtos(
   domain: string,
   options: BuildTrackedKeywordDtosOptions,
 ): Promise<{ tracked: TrackedRow; dto: TrackedKeywordDto }[]> {
-  const [tracked, groups, trackedCompetitors, pageRows] = await Promise.all([
-    trackedKeywordRepo.listByProjectOrderedByCreatedAtDesc(projectId),
-    loadTrackedKeywordGroupsWithRules(projectId),
-    trackedCompetitorRepo.listByProject(projectId),
-    pageRepo.listByProjectId(projectId),
-  ]);
+  const includeCompetitors = options.includeCompetitors ?? true;
+  const { groupCuid } = options;
+
+  let tracked: TrackedRow[];
+  let groups: Awaited<ReturnType<typeof loadTrackedKeywordGroupsWithRules>>;
+  let trackedCompetitors: Awaited<
+    ReturnType<typeof trackedCompetitorRepo.listByProject>
+  >;
+  let pageRows: Awaited<ReturnType<typeof pageRepo.listByProjectId>>;
+
+  if (groupCuid !== undefined) {
+    // Load all tracked keywords and groups first so `firstTrackedDay` (for
+    // `addedOn`) and cross-group rule priority remain identical to an
+    // unfiltered call, while avoiding competitor/page queries for empty groups.
+    [tracked, groups] = await Promise.all([
+      trackedKeywordRepo.listByProjectOrderedByCreatedAtDesc(projectId),
+      loadTrackedKeywordGroupsWithRules(projectId),
+    ]);
+    trackedCompetitors = [];
+    pageRows = [];
+  } else {
+    [tracked, groups, trackedCompetitors, pageRows] = await Promise.all([
+      trackedKeywordRepo.listByProjectOrderedByCreatedAtDesc(projectId),
+      loadTrackedKeywordGroupsWithRules(projectId),
+      includeCompetitors
+        ? trackedCompetitorRepo.listByProject(projectId)
+        : Promise.resolve([]),
+      pageRepo.listByProjectId(projectId),
+    ]);
+  }
 
   if (tracked.length === 0) return [];
 
+  /* The first day's set is the start of the tracking, not an addition. */
+  const isoDay = (date: Date) => date.toISOString().slice(0, 10);
+  const firstTrackedDay = tracked
+    .map((row) => isoDay(row.createdAt))
+    .sort()[0]!;
+
+  const resolvedGroupByTrackedId = new Map(
+    tracked.map((row) => [
+      row.id,
+      resolveTrackedKeywordGroup(row.normalizedKeyword, row.groupId, groups),
+    ]),
+  );
+
+  const scopedTracked =
+    groupCuid !== undefined
+      ? tracked.filter(
+          (row) => resolvedGroupByTrackedId.get(row.id)?.cuid === groupCuid,
+        )
+      : tracked;
+
+  if (scopedTracked.length === 0) return [];
+
+  const serpKeywordIds = [
+    ...new Set(scopedTracked.map((t) => t.serpKeywordId)),
+  ];
+
+  // Once the technical units are loaded, search volumes and location names run
+  // in parallel with `loadRankingRowsByKeyword` and `options.pick` instead of
+  // waiting behind rankings in two extra sequential waves.
+  const keywordMetadataPromise = serpKeywordRepo
+    .findByIds(serpKeywordIds)
+    .then(async (keywordRows) => {
+      const normalizedKeywords = [
+        ...new Set(keywordRows.map((k) => k.normalizedKeyword)),
+      ];
+      const locationCodes = [
+        ...new Set(keywordRows.map((k) => k.locationCode)),
+      ];
+      const [volumeRows, locationRows] = await Promise.all([
+        serpKeywordRepo.findVolumesByNormalizedKeywords(normalizedKeywords),
+        dataforseoLocationRepo.listByCodes(locationCodes),
+      ]);
+      return { keywordRows, volumeRows, locationRows };
+    });
+
+  const [
+    { keywordRows, volumeRows, locationRows },
+    rowsByKeyword,
+    pick,
+    scopedCompetitors,
+    scopedPageRows,
+  ] = await Promise.all([
+    keywordMetadataPromise,
+    loadRankingRowsByKeyword(
+      projectId,
+      domain,
+      serpKeywordIds,
+      options.sinceDate,
+    ),
+    options.pick(serpKeywordIds),
+    groupCuid !== undefined && includeCompetitors
+      ? trackedCompetitorRepo.listByProject(projectId)
+      : Promise.resolve(trackedCompetitors),
+    groupCuid !== undefined
+      ? pageRepo.listByProjectId(projectId)
+      : Promise.resolve(pageRows),
+  ]);
+
+  trackedCompetitors = scopedCompetitors;
+  pageRows = scopedPageRows;
+
   const resolvePage = createProjectPageResolver(pageRows);
-
-  const serpKeywordIds = [...new Set(tracked.map((t) => t.serpKeywordId))];
-
-  const keywordRows = await serpKeywordRepo.findByIds(serpKeywordIds);
   const keywordById = new Map(keywordRows.map((k) => [k.id, k]));
 
-  const rowsByKeyword = await loadRankingRowsByKeyword(
-    projectId,
-    domain,
-    serpKeywordIds,
-    options.sinceDate,
-  );
-  const pick = await options.pick(serpKeywordIds);
-  const pairs = tracked.map(
+  const pairs = scopedTracked.map(
     (row) =>
       [row, pick(rowsByKeyword.get(row.serpKeywordId) ?? [], row)] as const,
   );
 
   // The competitors on a SERP need its items, and only the two days a DTO is
-  // built from. Without tracked competitors nothing of the top 100 is read.
+  // built from. Without tracked competitors (or when `includeCompetitors` is
+  // false) nothing of the top 100 is read.
   const itemsByDay = new Map<string, ReturnType<typeof toItems>>();
-  if (trackedCompetitors.length > 0) {
+  if (includeCompetitors && trackedCompetitors.length > 0) {
     const days = new Map<string, { serpKeywordId: number; date: string }>();
     for (const [, ranking] of pairs) {
       for (const day of [ranking.current, ranking.previous]) {
@@ -259,21 +370,18 @@ export async function buildTrackedKeywordDtos(
         }
       }
     }
-    for (const row of await serpRankingRepo.listItemsByUnitDates(
-      [...days.values()],
-      projectId,
-    )) {
-      itemsByDay.set(`${row.serpKeywordId}|${row.date}`, toItems(row.items));
+    if (days.size > 0) {
+      for (const row of await serpRankingRepo.listItemsByUnitDates(
+        [...days.values()],
+        projectId,
+      )) {
+        itemsByDay.set(`${row.serpKeywordId}|${row.date}`, toItems(row.items));
+      }
     }
   }
   const itemsOf = (day: RankingRow | null) =>
     day ? (itemsByDay.get(`${day.serpKeywordId}|${day.date}`) ?? []) : null;
 
-  const normalizedKeywords = [
-    ...new Set(keywordRows.map((k) => k.normalizedKeyword)),
-  ];
-  const volumeRows =
-    await serpKeywordRepo.findVolumesByNormalizedKeywords(normalizedKeywords);
   const volumeByKey = new Map(
     volumeRows.map((v) => [
       `${v.normalizedKeyword}:${v.locationCode}:${v.languageCode}`,
@@ -281,9 +389,6 @@ export async function buildTrackedKeywordDtos(
     ]),
   );
 
-  const locationRows = await dataforseoLocationRepo.listByCodes([
-    ...new Set(keywordRows.map((k) => k.locationCode)),
-  ]);
   const locationNameByCode = new Map(
     locationRows.map((l) => [l.locationCode, l.locationName]),
   );
@@ -293,12 +398,6 @@ export async function buildTrackedKeywordDtos(
   // passed rather than paying for listCompetitorsWithSummary, which walks
   // every tracked keyword's latest SERP.
   const noAvgPositions = new Map<string, number | null>();
-
-  /* The first day's set is the start of the tracking, not an addition. */
-  const isoDay = (date: Date) => date.toISOString().slice(0, 10);
-  const firstTrackedDay = tracked
-    .map((row) => isoDay(row.createdAt))
-    .sort()[0]!;
 
   return pairs.map(([row, ranking]) => {
     const unit = keywordById.get(row.serpKeywordId);
@@ -311,7 +410,7 @@ export async function buildTrackedKeywordDtos(
       ranking.current !== null &&
       !isPositionKnown(currentRank, ranking.current.coverage);
     const competitors =
-      trackedCompetitors.length === 0
+      !includeCompetitors || trackedCompetitors.length === 0
         ? { top: null, ahead: 0, onSerp: 0, tracked: 0 }
         : summarizeKeywordCompetitors(
             matchKeywordCompetitors(
@@ -335,11 +434,7 @@ export async function buildTrackedKeywordDtos(
     const rankingPage = currentOwn?.url
       ? resolvePage(currentOwn.url)
       : undefined;
-    const resolvedGroup = resolveTrackedKeywordGroup(
-      row.normalizedKeyword,
-      row.groupId,
-      groups,
-    );
+    const resolvedGroup = resolvedGroupByTrackedId.get(row.id) ?? null;
 
     const locationCode = unit?.locationCode ?? DEFAULT_SERP_LOCATION_CODE;
 
