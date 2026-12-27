@@ -15,11 +15,9 @@ import {
 import type { SystemContext } from "#server/services/context";
 
 /**
- * Service layer for server/workers/processors/t2-derive.ts (sub-project 5,
- * workers-onto-service-layer). Every helper below is a verbatim move of that
- * processor's module-level functions — only the DB calls were rerouted
- * through repositories; no query shape, ordering, branch, or bug (fixed or
- * still-pinned) changed.
+ * Service layer for server/workers/processors/t2-derive.ts.
+ * Aggregates T1 raw data into project/query/page snapshots and query
+ * volatilities with batched repository reads/writes and bounded concurrency.
  */
 
 function toDateOnlyString(date: Date) {
@@ -84,25 +82,18 @@ async function calculateProjectCwvAverages(
 }
 
 /**
- * Calculate deltas by comparing current period to 30 days ago.
+ * Fetch the prior-window aggregates used for 30-day delta calculations.
  */
-async function calculateVs30dAgoDeltas(
+async function fetchPriorWindowAggregates(
   projectId: number,
-  currentAggregates: Awaited<ReturnType<typeof calculateProjectAggregates>>,
   beforeDate: Date,
-  currentAvgPerformanceScore?: number,
-): Promise<{
-  deltaClicks: number;
-  deltaCtr: number;
-  deltaPerformance?: number;
-  changePercent: number;
-}> {
+): Promise<gscDailyRepo.PriorWindowAggregateRow> {
   const sixtyDaysAgo = daysBefore(beforeDate, 60);
   const thirtyDaysAgo = daysBefore(beforeDate, 30);
   const sixtyDaysAgoDateOnly = toDateOnlyString(sixtyDaysAgo);
   const thirtyDaysAgoDateOnly = toDateOnlyString(thirtyDaysAgo);
 
-  const priorRow = await gscDailyRepo.priorWindowClicksAndCtrWithCwvPerformance(
+  return gscDailyRepo.priorWindowClicksAndCtrWithCwvPerformance(
     projectId,
     sixtyDaysAgoDateOnly,
     thirtyDaysAgoDateOnly,
@@ -114,7 +105,21 @@ async function calculateVs30dAgoDeltas(
     // change.
     thirtyDaysAgo,
   );
+}
 
+/**
+ * Calculate deltas by comparing current period to 30 days ago.
+ */
+function calculateVs30dAgoDeltas(
+  currentAggregates: Awaited<ReturnType<typeof calculateProjectAggregates>>,
+  priorRow: gscDailyRepo.PriorWindowAggregateRow,
+  currentAvgPerformanceScore?: number,
+): {
+  deltaClicks: number;
+  deltaCtr: number;
+  deltaPerformance?: number;
+  changePercent: number;
+} {
   const deltaClicks = currentAggregates.clicks - (priorRow.totalClicks || 0);
   const deltaCtr = currentAggregates.ctr - (priorRow.avgCtr || 0);
   const changePercent =
@@ -145,7 +150,7 @@ async function calculateVs30dAgoDeltas(
  * Get top N queries by clicks over past 30 days.
  */
 async function getTopQueries(
-  projectId: number,
+  propertyIds: number[],
   beforeDate: Date,
   limit: number = 10,
 ): Promise<
@@ -158,15 +163,12 @@ async function getTopQueries(
     isSynthetic?: boolean;
   }>
 > {
-  const thirtyDaysAgo = toDateOnlyString(daysBefore(beforeDate, 30));
-  const beforeDateOnly = toDateOnlyString(beforeDate);
-
-  const propertyIds =
-    await gscPropertyRepo.idsByProjectAndOptionalPropertyId(projectId);
-
   if (propertyIds.length === 0) {
     return [];
   }
+
+  const thirtyDaysAgo = toDateOnlyString(daysBefore(beforeDate, 30));
+  const beforeDateOnly = toDateOnlyString(beforeDate);
 
   const result = await gscDailyQueryRepo.topQueriesByClicksInWindow(
     propertyIds,
@@ -209,7 +211,7 @@ async function getTopQueries(
  * Get top N pages by clicks over past 30 days.
  */
 async function getTopPages(
-  projectId: number,
+  propertyIds: number[],
   beforeDate: Date,
   limit: number = 10,
 ): Promise<
@@ -221,21 +223,31 @@ async function getTopPages(
     position: number;
   }>
 > {
-  const thirtyDaysAgo = toDateOnlyString(daysBefore(beforeDate, 30));
-  const beforeDateOnly = toDateOnlyString(beforeDate);
-
-  const propertyIds =
-    await gscPropertyRepo.idsByProjectAndOptionalPropertyId(projectId);
-
   if (propertyIds.length === 0) {
     return [];
   }
+
+  const thirtyDaysAgo = toDateOnlyString(daysBefore(beforeDate, 30));
+  const beforeDateOnly = toDateOnlyString(beforeDate);
 
   return gscDailyPageRepo.topPagesByClicksInWindow(
     propertyIds,
     thirtyDaysAgo,
     beforeDateOnly,
     limit,
+  );
+}
+
+/**
+ * Calculate population variance for a numeric series.
+ */
+function calculateVariance(values: number[]): number {
+  if (values.length < 2) return 0;
+
+  const mean = values.reduce((a, b) => a + b, 0) / values.length;
+  return (
+    values.reduce((sum, val) => sum + Math.pow(val - mean, 2), 0) /
+    values.length
   );
 }
 
@@ -256,33 +268,6 @@ function calculateVolatilityScore(values: number[]): number {
   const coeffVariation = (stdDev / mean) * 100;
 
   return Math.min(coeffVariation, 100);
-}
-
-/**
- * Get daily values for a query over past 30 days for volatility calculation.
- */
-async function getQueryDailyValues(
-  projectId: number,
-  query: string,
-  beforeDate: Date,
-  days: number = 30,
-): Promise<number[]> {
-  const startDate = toDateOnlyString(daysBefore(beforeDate, days));
-  const beforeDateOnly = toDateOnlyString(beforeDate);
-
-  const propertyIds =
-    await gscPropertyRepo.idsByProjectAndOptionalPropertyId(projectId);
-
-  if (propertyIds.length === 0) {
-    return [];
-  }
-
-  return gscDailyQueryRepo.clicksSeriesForQuery(
-    propertyIds,
-    query,
-    startDate,
-    beforeDateOnly,
-  );
 }
 
 async function getUnassignedQueryDailyValues(
@@ -311,35 +296,15 @@ async function getUnassignedQueryDailyValues(
 // shape.
 
 /**
- * Count position changes in a query over 30 days.
+ * Count position changes across consecutive days in a date-ordered series.
  */
-async function countPositionChanges(
-  projectId: number,
-  query: string,
-  beforeDate: Date,
-  days: number = 30,
-): Promise<number> {
-  const startDate = toDateOnlyString(daysBefore(beforeDate, days));
-  const beforeDateOnly = toDateOnlyString(beforeDate);
-
-  const propertyIds =
-    await gscPropertyRepo.idsByProjectAndOptionalPropertyId(projectId);
-
-  if (propertyIds.length === 0) {
-    return 0;
-  }
-
-  const result = await gscDailyQueryRepo.positionSeriesForQuery(
-    propertyIds,
-    query,
-    startDate,
-    beforeDateOnly,
-  );
-
+function countPositionChangesFromSeries(
+  series: ReadonlyArray<{ position: number | null }>,
+): number {
   let changeCount = 0;
-  for (let i = 1; i < result.length; i++) {
-    const current = result[i];
-    const previous = result[i - 1];
+  for (let i = 1; i < series.length; i++) {
+    const current = series[i];
+    const previous = series[i - 1];
     if (current && previous && current.position !== previous.position) {
       changeCount++;
     }
@@ -386,14 +351,18 @@ export async function runT2Derive(
   const beforeDate = new Date(now);
   beforeDate.setHours(0, 0, 0, 0);
   const validForDate = toDateOnlyString(beforeDate);
+  const thirtyDaysAgo = toDateOnlyString(daysBefore(beforeDate, 30));
 
-  // Step 1: project_snapshots
-  const projectAggs = await calculateProjectAggregates(projectId, beforeDate);
-  const cwvAvgs = await calculateProjectCwvAverages(projectId, beforeDate);
-  const deltas = await calculateVs30dAgoDeltas(
-    projectId,
+  // Step 1: project_snapshots (at most 2 concurrent GSC hypertable scans)
+  const [projectAggs, cwvAvgs, priorRow, propertyIds] = await Promise.all([
+    calculateProjectAggregates(projectId, beforeDate),
+    calculateProjectCwvAverages(projectId, beforeDate),
+    fetchPriorWindowAggregates(projectId, beforeDate),
+    gscPropertyRepo.idsByProjectAndOptionalPropertyId(projectId),
+  ]);
+  const deltas = calculateVs30dAgoDeltas(
     projectAggs,
-    beforeDate,
+    priorRow,
     cwvAvgs.avgPerformanceScore,
   );
 
@@ -420,14 +389,17 @@ export async function runT2Derive(
     },
   });
 
+  // Steps 2 & 3 reads in parallel (at most 2 concurrent GSC hypertable scans:
+  // `topQueriesByClicksInWindow` + `topPagesByClicksInWindow`, followed by
+  // `unassignedKeywordDailyRepo.sumByDateRange` inside `getTopQueries`).
+  const [topQueries, topPages] = await Promise.all([
+    getTopQueries(propertyIds, beforeDate, 10),
+    getTopPages(propertyIds, beforeDate, 10),
+  ]);
+
   // Step 2: query_snapshots
-  const topQueries = await getTopQueries(projectId, beforeDate, 10);
-  let querySnapshotsInserted = 0;
-
-  await snapshotRepo.deleteQuerySnapshots(projectId, validForDate);
-
-  for (const queryData of topQueries) {
-    await snapshotRepo.insertQuerySnapshot({
+  const querySnapshotRows: snapshotRepo.QuerySnapshotInsert[] = topQueries.map(
+    (queryData) => ({
       projectId,
       validForDate,
       query: queryData.query,
@@ -435,19 +407,17 @@ export async function runT2Derive(
       impressions: queryData.impressions,
       ctr: queryData.ctr,
       position: queryData.position,
-    });
+    }),
+  );
 
-    querySnapshotsInserted++;
+  await snapshotRepo.deleteQuerySnapshots(projectId, validForDate);
+  if (querySnapshotRows.length > 0) {
+    await snapshotRepo.insertQuerySnapshots(querySnapshotRows);
   }
 
   // Step 3: page_snapshots
-  const topPages = await getTopPages(projectId, beforeDate, 10);
-  let pageSnapshotsInserted = 0;
-
-  await snapshotRepo.deletePageSnapshots(projectId, validForDate);
-
-  for (const pageData of topPages) {
-    await snapshotRepo.insertPageSnapshot({
+  const pageSnapshotRows: snapshotRepo.PageSnapshotInsert[] = topPages.map(
+    (pageData) => ({
       projectId,
       pageId: null,
       validForDate,
@@ -455,54 +425,86 @@ export async function runT2Derive(
       impressions: pageData.impressions,
       ctr: pageData.ctr,
       position: pageData.position,
-    });
+    }),
+  );
 
-    pageSnapshotsInserted++;
+  await snapshotRepo.deletePageSnapshots(projectId, validForDate);
+  if (pageSnapshotRows.length > 0) {
+    await snapshotRepo.insertPageSnapshots(pageSnapshotRows);
   }
 
-  // Step 4: query_volatilities
-  let queryVolatilitiesInserted = 0;
+  // Step 4: query_volatilities — batch all non-synthetic queries into 1 scan
+  const nonSyntheticQueries = topQueries
+    .filter((queryData) => !queryData.isSynthetic)
+    .map((queryData) => queryData.query);
+  const hasSyntheticQuery = topQueries.some((queryData) =>
+    Boolean(queryData.isSynthetic),
+  );
 
-  await snapshotRepo.deleteQueryVolatilities(projectId, validForDate);
+  const [batchedSeriesRows, unassignedDailyValues] = await Promise.all([
+    nonSyntheticQueries.length > 0 && propertyIds.length > 0
+      ? gscDailyQueryRepo.dailyClicksAndPositionSeriesForQueries(
+          propertyIds,
+          nonSyntheticQueries,
+          thirtyDaysAgo,
+          validForDate,
+        )
+      : Promise.resolve([]),
+    hasSyntheticQuery
+      ? getUnassignedQueryDailyValues(projectId, beforeDate)
+      : Promise.resolve([]),
+  ]);
 
-  for (const queryData of topQueries) {
-    const positionChanges = queryData.isSynthetic
-      ? null
-      : await countPositionChanges(projectId, queryData.query, beforeDate);
-    const dailyValues = queryData.isSynthetic
-      ? await getUnassignedQueryDailyValues(projectId, beforeDate)
-      : await getQueryDailyValues(projectId, queryData.query, beforeDate);
-    const volatilityScore = calculateVolatilityScore(dailyValues);
+  const seriesByQuery = new Map<
+    string,
+    gscDailyQueryRepo.QueryDailyClicksAndPositionRow[]
+  >();
+  for (const row of batchedSeriesRows) {
+    const existing = seriesByQuery.get(row.query);
+    if (existing) {
+      existing.push(row);
+    } else {
+      seriesByQuery.set(row.query, [row]);
+    }
+  }
 
-    const clickVariance =
-      dailyValues.length > 1
-        ? dailyValues.reduce((sum, val) => {
-            const mean =
-              dailyValues.reduce((a, b) => a + b, 0) / dailyValues.length;
-            return sum + Math.pow(val - mean, 2);
-          }, 0) / dailyValues.length
-        : 0;
+  const queryVolatilityRows: snapshotRepo.QueryVolatilityInsert[] =
+    topQueries.map((queryData) => {
+      const querySeries = queryData.isSynthetic
+        ? undefined
+        : (seriesByQuery.get(queryData.query) ?? []);
+      const positionChanges = queryData.isSynthetic
+        ? null
+        : countPositionChangesFromSeries(querySeries ?? []);
+      const dailyValues = queryData.isSynthetic
+        ? unassignedDailyValues
+        : (querySeries ?? []).map((row) => row.clicks);
+      const volatilityScore = calculateVolatilityScore(dailyValues);
+      const clickVariance = calculateVariance(dailyValues);
 
-    await snapshotRepo.insertQueryVolatility({
-      projectId,
-      validForDate,
-      query: queryData.query,
-      windowDays: 30,
-      positionDelta: positionChanges,
-      clicksDelta: clickVariance,
-      impressionsDelta: 0,
-      volatilityScore,
+      return {
+        projectId,
+        validForDate,
+        query: queryData.query,
+        windowDays: 30,
+        positionDelta: positionChanges,
+        clicksDelta: clickVariance,
+        impressionsDelta: 0,
+        volatilityScore,
+      };
     });
 
-    queryVolatilitiesInserted++;
+  await snapshotRepo.deleteQueryVolatilities(projectId, validForDate);
+  if (queryVolatilityRows.length > 0) {
+    await snapshotRepo.insertQueryVolatilities(queryVolatilityRows);
   }
 
   return {
     status: "success",
     projectId,
     projectSnapshotProjectId: projectSnapshot[0]?.projectId,
-    querySnapshotsCount: querySnapshotsInserted,
-    pageSnapshotsCount: pageSnapshotsInserted,
-    queryVolatilitiesCount: queryVolatilitiesInserted,
+    querySnapshotsCount: querySnapshotRows.length,
+    pageSnapshotsCount: pageSnapshotRows.length,
+    queryVolatilitiesCount: queryVolatilityRows.length,
   };
 }

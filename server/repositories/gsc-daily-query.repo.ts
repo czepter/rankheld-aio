@@ -1352,6 +1352,47 @@ export async function positionSeriesForQuery(
     .orderBy(gscDailyQuery.date);
 }
 
+export type QueryDailyClicksAndPositionRow = {
+  query: string;
+  date: string;
+  clicks: number;
+  position: number | null;
+};
+
+/**
+ * Raw (ungrouped) `(query, date, clicks, position)` series for a batch of
+ * exact queries over `[startDate, endDate]`, ordered by `(query, date)`.
+ * Replaces per-query `clicksSeriesForQuery` + `positionSeriesForQuery` loops
+ * in `t2-derive` with a single bounded hypertable scan on
+ * `(project_gsc_property_id, query, date)`.
+ */
+export async function dailyClicksAndPositionSeriesForQueries(
+  propertyIds: number[],
+  queries: string[],
+  startDate: string,
+  endDate: string,
+): Promise<QueryDailyClicksAndPositionRow[]> {
+  if (propertyIds.length === 0 || queries.length === 0) return [];
+
+  return db
+    .select({
+      query: gscDailyQuery.query,
+      date: gscDailyQuery.date,
+      clicks: gscDailyQuery.clicks,
+      position: gscDailyQuery.position,
+    })
+    .from(gscDailyQuery)
+    .where(
+      and(
+        inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
+        inArray(gscDailyQuery.query, queries),
+        gte(gscDailyQuery.date, startDate),
+        lte(gscDailyQuery.date, endDate),
+      ),
+    )
+    .orderBy(asc(gscDailyQuery.query), asc(gscDailyQuery.date));
+}
+
 /**
  * ADDITIVE (sub-project 5, workers-onto-service-layer). The two functions
  * below back server/workers/processors/unassigned-keyword-derive.ts, moved
