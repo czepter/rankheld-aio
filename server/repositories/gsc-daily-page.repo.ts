@@ -334,10 +334,9 @@ export type DailyPageRow = typeof gscDailyPage.$inferSelect;
 
 /**
  * Every raw `gsc_daily_page` row (one per property/date/page) in the given
- * date range — the caller aggregates in JS. Consumed by the MCP
- * `rankheld_analyze_performance` tool (server/services/performance/mcp-analyze.ts),
- * which needs the row-level `ctr`/`position` values rather than a SQL-side
- * aggregate.
+ * date range. Bounded by mandatory `startDate`/`endDate`; callers that only
+ * need top winners/losers should use `topWinnersAndLosersByDateRange` instead
+ * of transferring raw daily rows into JS.
  */
 export async function listByDateRange(
   propertyIds: number[],
@@ -356,6 +355,99 @@ export async function listByDateRange(
         lte(gscDailyPage.date, endDate),
       ),
     );
+}
+
+export type PagePerformanceSummaryRow = {
+  pageUrl: string;
+  clicks: number;
+  impressions: number;
+  ctr: number;
+  position: number | null;
+};
+
+export type TopPageWinnersAndLosers = {
+  winners: PagePerformanceSummaryRow[];
+  losers: PagePerformanceSummaryRow[];
+};
+
+type RawPageWinnerLoserRow = {
+  kind: "winner" | "loser";
+  pageUrl: string;
+  clicks: string | number;
+  impressions: string | number;
+  ctr: string | number | null;
+  position: string | number | null;
+};
+
+/**
+ * Top `limit` winner pages (highest clicks, then impressions) and top `limit`
+ * loser pages (highest average position with `impressions > 0`, then
+ * impressions) over `[startDate, endDate]` in a single CTE + `UNION ALL` query.
+ *
+ * Uses unweighted `AVG(ctr::double precision)` and `AVG(position::double
+ * precision)` (casting `real` to `float8` to match JS float64 accumulation) and
+ * preserves the zero-impression behavior of `analyzeProjectPerformanceForMcp`
+ * (`winners` includes zero-impression rows; `losers` filters `impressions > 0`).
+ */
+export async function topWinnersAndLosersByDateRange(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  limit = 10,
+): Promise<TopPageWinnersAndLosers> {
+  if (propertyIds.length === 0 || limit <= 0) {
+    return { winners: [], losers: [] };
+  }
+
+  const rows = (await db.execute(sql`
+    WITH agg AS (
+      SELECT
+        ${gscDailyPage.pageUrl} AS page_url,
+        SUM(${gscDailyPage.clicks}) AS clicks,
+        SUM(${gscDailyPage.impressions}) AS impressions,
+        AVG(${gscDailyPage.ctr}::double precision) AS ctr,
+        AVG(${gscDailyPage.position}::double precision) AS position
+      FROM ${gscDailyPage}
+      WHERE ${inArray(gscDailyPage.projectGscPropertyId, propertyIds)}
+        AND ${gscDailyPage.date} >= ${startDate}
+        AND ${gscDailyPage.date} <= ${endDate}
+      GROUP BY ${gscDailyPage.pageUrl}
+    )
+    (
+      SELECT 'winner' AS kind, page_url AS "pageUrl", clicks, impressions, ctr, position
+      FROM agg
+      ORDER BY clicks DESC, impressions DESC, page_url ASC
+      LIMIT ${limit}
+    )
+    UNION ALL
+    (
+      SELECT 'loser' AS kind, page_url AS "pageUrl", clicks, impressions, ctr, position
+      FROM agg
+      WHERE impressions > 0
+      ORDER BY COALESCE(position, 0) DESC, impressions DESC, page_url ASC
+      LIMIT ${limit}
+    )
+  `)) as unknown as RawPageWinnerLoserRow[];
+
+  const winners: PagePerformanceSummaryRow[] = [];
+  const losers: PagePerformanceSummaryRow[] = [];
+
+  for (const row of rows) {
+    const mapped: PagePerformanceSummaryRow = {
+      pageUrl: row.pageUrl,
+      clicks: Number(row.clicks),
+      impressions: Number(row.impressions),
+      ctr: row.ctr == null ? 0 : Number(row.ctr),
+      position: row.position == null ? null : Number(row.position),
+    };
+    if (row.kind === "winner") {
+      winners.push(mapped);
+    } else if (row.kind === "loser") {
+      losers.push(mapped);
+    }
+  }
+
+  return { winners, losers };
 }
 
 export type AggregatedPageRow = {
