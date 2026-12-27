@@ -34,6 +34,27 @@ const log = componentLogger("serpMeasurement");
 const ERROR_MESSAGE_MAX = 500;
 const PROVIDER = "dataforseo";
 
+/**
+ * Deterministic DataForSEO task status codes where retrying the exact same
+ * request cannot succeed. `40102` ("No Search Results") is still billed by
+ * DataForSEO, so retrying it 2× turns every zero-result query into 3× daily
+ * spend. Transient / rate-limit / server codes (`40202`, `40209`, `42900`,
+ * `5xxxx`, unknown/null) remain retryable.
+ */
+const TERMINAL_PROVIDER_STATUS_CODES = new Set([
+  40102, // No Search Results
+  40400, // Not Found
+  40401, // Task Not Found
+  40402, // Task Expired
+  40501, // Invalid Field
+]);
+
+export function isTerminalProviderStatusCode(
+  statusCode: number | null,
+): boolean {
+  return statusCode !== null && TERMINAL_PROVIDER_STATUS_CODES.has(statusCode);
+}
+
 const truncate = (message: string | null | undefined): string | null =>
   message ? message.slice(0, ERROR_MESSAGE_MAX) : null;
 
@@ -294,10 +315,10 @@ export async function recordTaskFailure(input: {
     ...classification,
     status: "failed",
   };
-  const retryCount = await planRetry(
-    input.serpKeywordId,
-    existing?.retryCount ?? 0,
-  );
+  const previousRetries = existing?.retryCount ?? 0;
+  const retryCount = isTerminalProviderStatusCode(input.statusCode)
+    ? previousRetries
+    : await planRetry(input.serpKeywordId, previousRetries);
   const row = buildMeasurementRow(
     failed,
     {
