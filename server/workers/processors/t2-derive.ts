@@ -2,7 +2,6 @@ import { runT2Derive } from "#server/services/performance/t2-derive";
 import { asSystem } from "#server/services/context";
 import { publishProjectEvent } from "#server/services/events/project-events";
 import { toJobError } from "../lib/job-failures";
-import { queues } from "../queues";
 import { jobLogger } from "../lib/job-logger";
 
 interface T2DeriveJob {
@@ -100,10 +99,6 @@ export async function processT2Derive(job: T2DeriveJob) {
       },
       "T2 derivation completed",
     );
-    await queues.cacheWarm.add(`cache-warm-${projectId}`, {
-      projectId,
-      triggeredBy: "t2-derive",
-    });
 
     return result;
   } catch (error) {
