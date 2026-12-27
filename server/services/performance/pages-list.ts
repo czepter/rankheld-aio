@@ -440,9 +440,7 @@ export async function getProjectPagesTechnicalOverview(
     ),
   );
 
-  const cwvRuns = await cwvRunRepo.listByProjectIdOrderedByCapturedAtDesc(
-    project.id,
-  );
+  const cwvRuns = await cwvRunRepo.listLatestVitalsByProjectId(project.id);
   const latestCwvRunByPageId = new Map<number, (typeof cwvRuns)[number]>();
   for (const run of cwvRuns) {
     if (!latestCwvRunByPageId.has(run.pageId)) {

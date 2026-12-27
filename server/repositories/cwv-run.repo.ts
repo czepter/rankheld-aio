@@ -101,6 +101,94 @@ export async function listByProjectIdOrderedByCapturedAtDesc(
   return rows.map(hideLabInp);
 }
 
+export type LatestVitalsRow = {
+  pageId: number;
+  lcp: number | null;
+  inp: number | null;
+  cls: number | null;
+  capturedAt: Date;
+};
+
+/**
+ * The newest successful mobile run per page within the 90-day lookback window,
+ * reduced to the 5 vital columns callers need. Uses `DISTINCT ON (page_id)`
+ * ordered by `page_id, captured_at DESC` so Postgres can walk
+ * `cwv_runs_project_page_captured_idx (project_id, page_id, captured_at DESC)`
+ * instead of scanning and transferring full 22-column history.
+ */
+export async function listLatestVitalsByProjectId(
+  projectId: number,
+): Promise<LatestVitalsRow[]> {
+  const rows = await db
+    .selectDistinctOn([cwvRuns.pageId], {
+      pageId: cwvRuns.pageId,
+      lcp: cwvRuns.lcp,
+      inp: cwvRuns.inp,
+      cls: cwvRuns.cls,
+      capturedAt: cwvRuns.capturedAt,
+    })
+    .from(cwvRuns)
+    .where(
+      and(
+        eq(cwvRuns.projectId, projectId),
+        isMobile,
+        gte(cwvRuns.capturedAt, recentRunsLowerBound()),
+        isNull(cwvRuns.errorMessage),
+      ),
+    )
+    .orderBy(cwvRuns.pageId, desc(cwvRuns.capturedAt))
+    .execute();
+  return rows.map(hideLabInp);
+}
+
+export type LatestLcpRow = {
+  pageId: number;
+  lcp: number | null;
+  capturedAt: Date;
+};
+
+/**
+ * The two newest successful mobile runs per page within the 90-day lookback
+ * window, reduced to the 3 columns needed to compute `latest.lcp - previous.lcp`
+ * deltas in `movers.ts`. Uses `ROW_NUMBER() OVER (PARTITION BY page_id ORDER BY
+ * captured_at DESC) <= 2` backed by `cwv_runs_project_page_captured_idx`.
+ */
+export async function listLatestTwoLcpByProjectId(
+  projectId: number,
+): Promise<LatestLcpRow[]> {
+  const ranked = db
+    .select({
+      pageId: cwvRuns.pageId,
+      lcp: cwvRuns.lcp,
+      capturedAt: cwvRuns.capturedAt,
+      rn: sql<number>`ROW_NUMBER() OVER (
+        PARTITION BY ${cwvRuns.pageId}
+        ORDER BY ${cwvRuns.capturedAt} DESC
+      )`.as("rn"),
+    })
+    .from(cwvRuns)
+    .where(
+      and(
+        eq(cwvRuns.projectId, projectId),
+        isMobile,
+        gte(cwvRuns.capturedAt, recentRunsLowerBound()),
+        isNull(cwvRuns.errorMessage),
+      ),
+    )
+    .as("ranked");
+
+  return db
+    .select({
+      pageId: ranked.pageId,
+      lcp: ranked.lcp,
+      capturedAt: ranked.capturedAt,
+    })
+    .from(ranked)
+    .where(lte(ranked.rn, 2))
+    .orderBy(ranked.pageId, desc(ranked.capturedAt))
+    .execute();
+}
+
 /**
  * Successful runs of a project captured in `[from, to)`, reduced to the
  * three vitals — the OnPage Verlauf's p75 series. Bounded on both ends: the
