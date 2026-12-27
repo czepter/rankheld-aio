@@ -23,22 +23,13 @@ export type SitemapEntry = {
 export async function listLiveSitemapUrls(
   projectId: number,
 ): Promise<string[]> {
-  const fetches = await sitemapEventRepo.findFetchEventsByProjectId(projectId);
-  const sitemapIds = [
-    ...new Set(
-      fetches
-        .filter((event) => event.fetchStatus === "ok")
-        .map((event) => event.sitemapId),
-    ),
-  ];
-  const rows =
-    await sitemapEventRepo.findMembershipEventsByProjectAndSitemapIds(
-      projectId,
-      sitemapIds,
-    );
-  return [...sitemapEventRepo.reduceLiveMembership(rows).values()].map(
-    (entry) => entry.pageUrl,
+  const sitemapIds =
+    await sitemapEventRepo.findDistinctOkSitemapIdsByProjectId(projectId);
+  const rows = await sitemapEventRepo.findLiveMembershipByProjectAndSitemapIds(
+    projectId,
+    sitemapIds,
   );
+  return rows.map((entry) => entry.pageUrl);
 }
 
 /**

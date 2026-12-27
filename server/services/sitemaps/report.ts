@@ -105,7 +105,7 @@ async function readSitemaps(
   project: { id: number; rootUrl: string },
   projectCuid: string,
 ): Promise<SitemapRow[]> {
-  const fetchRows = await sitemapEventRepo.findFetchEventsByProjectId(
+  const fetchRows = await sitemapEventRepo.findLatestFetchEventsByProjectId(
     project.id,
   );
 
@@ -131,7 +131,7 @@ async function readStoredSitemaps(
   project: { id: number },
   projectCuid: string,
 ): Promise<SitemapRow[]> {
-  const fetchRows = await sitemapEventRepo.findFetchEventsByProjectId(
+  const fetchRows = await sitemapEventRepo.findLatestFetchEventsByProjectId(
     project.id,
   );
   return fetchRows.length > 0
@@ -143,7 +143,7 @@ async function storedRows(
   projectId: number,
   projectCuid: string,
   fetchRows: Awaited<
-    ReturnType<typeof sitemapEventRepo.findFetchEventsByProjectId>
+    ReturnType<typeof sitemapEventRepo.findLatestFetchEventsByProjectId>
   >,
 ): Promise<SitemapRow[]> {
   const latestBySitemap = new Map<string, (typeof fetchRows)[number]>();
@@ -155,31 +155,10 @@ async function storedRows(
 
   const sitemapIds = Array.from(latestBySitemap.keys());
 
-  const membershipRows =
-    await sitemapEventRepo.findMembershipEventsByProjectAndSitemapIds(
-      projectId,
-      sitemapIds,
-    );
-
-  const latestMembershipByKey = new Map<string, "add" | "remove">();
-
-  for (const row of membershipRows) {
-    const key = `${row.sitemapId}::${row.pageUrl}`;
-    if (!latestMembershipByKey.has(key)) {
-      latestMembershipByKey.set(
-        key,
-        row.event === "removed" ? "remove" : "add",
-      );
-    }
-  }
-
-  const indexedBySitemap = new Map<string, number>();
-  for (const [key, state] of latestMembershipByKey.entries()) {
-    if (state !== "add") continue;
-    const sitemapId = key.split("::")[0];
-    if (!sitemapId) continue;
-    indexedBySitemap.set(sitemapId, (indexedBySitemap.get(sitemapId) ?? 0) + 1);
-  }
+  const indexedBySitemap = await sitemapEventRepo.countLiveUrlsBySitemapIds(
+    projectId,
+    sitemapIds,
+  );
 
   return sitemapIds
     .map((sitemapId): SitemapRow => {
@@ -225,7 +204,7 @@ export async function findSitemapUrlByCuid(
 ): Promise<string | null> {
   const [decisions, fetchRows] = await Promise.all([
     projectSitemapRepo.findByProjectId(project.id),
-    sitemapEventRepo.findFetchEventsByProjectId(project.id),
+    sitemapEventRepo.findLatestFetchEventsByProjectId(project.id),
   ]);
 
   const known = new Set([
