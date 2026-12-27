@@ -3,6 +3,7 @@ import * as pageRepo from "#server/repositories/page.repo";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import {
   aggregateProjectPages,
+  resolveCanonicalProjectPageIdentity,
   resolveEquivalentProjectPageIdentities,
   type DailyProjectPagePerformanceRow,
   type ProjectPageIdentity,
@@ -137,10 +138,97 @@ export async function fetchCanonicalPageGroupMetricRows(args: {
     previousSince,
   );
 
+  const pageIdentityById = new Map(
+    pageIdentities.map((page) => [page.id, page]),
+  );
+  const pageIdentityByUrl = new Map(
+    pageIdentities.map((page) => [page.url, page]),
+  );
+  const trendBuckets = new Map<
+    string,
+    {
+      recentWeightedPositionTotal: number;
+      recentWeightTotal: number;
+      previousWeightedPositionTotal: number;
+      previousWeightTotal: number;
+    }
+  >();
+
+  for (const row of rows) {
+    const matchedIdentity =
+      typeof row.pageId === "number"
+        ? (pageIdentityById.get(row.pageId) ??
+          pageIdentityByUrl.get(row.pageUrl))
+        : pageIdentityByUrl.get(row.pageUrl);
+    const canonicalIdentity = matchedIdentity
+      ? resolveCanonicalProjectPageIdentity(matchedIdentity, pageIdentities)
+      : null;
+    const trendKey = canonicalIdentity?.url ?? row.pageUrl;
+
+    const existing = trendBuckets.get(trendKey) ?? {
+      recentWeightedPositionTotal: 0,
+      recentWeightTotal: 0,
+      previousWeightedPositionTotal: 0,
+      previousWeightTotal: 0,
+    };
+
+    existing.recentWeightedPositionTotal +=
+      toNullableNumber(row.recentWeightedPositionTotal) ?? 0;
+    existing.recentWeightTotal += toNullableNumber(row.recentWeightTotal) ?? 0;
+    existing.previousWeightedPositionTotal +=
+      toNullableNumber(row.previousWeightedPositionTotal) ?? 0;
+    existing.previousWeightTotal +=
+      toNullableNumber(row.previousWeightTotal) ?? 0;
+    trendBuckets.set(trendKey, existing);
+  }
+
   return aggregateProjectPages(
     rows as DailyProjectPagePerformanceRow[],
     pageIdentities,
-  ).map((page) => ({ ...page, change: 0 }));
+  ).map((page) => {
+    const bucket = trendBuckets.get(page.url);
+
+    return {
+      ...page,
+      change: calculatePositionChange(
+        bucket?.recentWeightedPositionTotal,
+        bucket?.recentWeightTotal,
+        bucket?.previousWeightedPositionTotal,
+        bucket?.previousWeightTotal,
+      ),
+    };
+  });
+}
+
+function calculatePosition(
+  weightedTotal: number | null,
+  weightTotal: number | null,
+): number | null {
+  if (weightedTotal === null) return null;
+  if (weightTotal === null || weightTotal === 0) return null;
+  return weightedTotal / weightTotal;
+}
+
+function calculatePositionChange(
+  recentWeightedPositionTotal: unknown,
+  recentWeightTotal: unknown,
+  previousWeightedPositionTotal: unknown,
+  previousWeightTotal: unknown,
+): number {
+  const recentPosition = calculatePosition(
+    toNullableNumber(recentWeightedPositionTotal) ?? null,
+    toNullableNumber(recentWeightTotal) ?? null,
+  );
+  const previousPosition = calculatePosition(
+    toNullableNumber(previousWeightedPositionTotal) ?? null,
+    toNullableNumber(previousWeightTotal) ?? null,
+  );
+
+  if (recentPosition === null || previousPosition === null) {
+    return 0;
+  }
+
+  return Math.round((previousPosition - recentPosition) * 10) / 10;
 }
 
 function toNumber(value: unknown): number {
