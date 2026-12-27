@@ -285,26 +285,36 @@ function metricsOf(
 async function compareQueryPositions(
   siteId: number,
   bounds: WeeklyBounds | null,
-): Promise<Map<string, number | null>> {
-  if (!bounds) return new Map();
-  const rows = await listQueriesIn(siteId, bounds);
-  return new Map(rows.map((row) => [row.query, row.impressionPosition]));
+  queries: readonly string[],
+): Promise<Map<string, number>> {
+  if (!bounds || queries.length === 0) return new Map();
+  return bingQueryWeeklyRepo.impressionPositionsByQueries(
+    siteId,
+    bounds.from,
+    bounds.to,
+    queries,
+  );
 }
 
 async function comparePagePositions(
   siteId: number,
   bounds: WeeklyBounds | null,
-): Promise<Map<string, number | null>> {
-  if (!bounds) return new Map();
-  const rows = await listPagesIn(siteId, bounds);
-  return new Map(rows.map((row) => [row.pageUrl, row.impressionPosition]));
+  urls: readonly string[],
+): Promise<Map<string, number>> {
+  if (!bounds || urls.length === 0) return new Map();
+  return bingPageWeeklyRepo.impressionPositionsByUrls(
+    siteId,
+    bounds.from,
+    bounds.to,
+    urls,
+  );
 }
 
 async function buildQueryRows(
   siteId: number,
   rows: readonly bingQueryWeeklyRepo.BingQueryAggregateRow[],
   bounds: WeeklyBounds,
-  previous: Map<string, number | null>,
+  previous: ReadonlyMap<string, number | null>,
 ): Promise<BingQueryRow[]> {
   if (rows.length === 0) return [];
   const [firstSeen, coverage] = await Promise.all([
@@ -377,7 +387,7 @@ async function buildPageRows(
   siteId: number,
   rows: readonly bingPageWeeklyRepo.BingPageAggregateRow[],
   bounds: WeeklyBounds,
-  previous: Map<string, number | null>,
+  previous: ReadonlyMap<string, number | null>,
   lookup: ProjectPageLookup,
 ): Promise<BingPageRow[]> {
   if (rows.length === 0) return [];
@@ -491,7 +501,15 @@ export async function getBingOverview(
     comparison.endDate,
   );
 
-  const [traffic, previousTraffic, weeks, crawl, linkDay] = await Promise.all([
+  const [
+    traffic,
+    previousTraffic,
+    weeks,
+    crawl,
+    linkDay,
+    weeklyNow,
+    weeklyBefore,
+  ] = await Promise.all([
     bingTrafficDailyRepo.range(siteId, filters.startDate, filters.endDate),
     bingTrafficDailyRepo.range(
       siteId,
@@ -501,21 +519,16 @@ export async function getBingOverview(
     loadWeeks(siteId, filters.startDate, filters.endDate),
     bingCrawlDailyRepo.latest(siteId),
     bingLinkCountRepo.latestCapturedOn(siteId),
+    bounds
+      ? bingQueryWeeklyRepo.totals(siteId, bounds.from, bounds.to)
+      : Promise.resolve(null),
+    compareBounds
+      ? bingQueryWeeklyRepo.totals(siteId, compareBounds.from, compareBounds.to)
+      : Promise.resolve(null),
   ]);
 
   const current = sumTraffic(traffic);
   const before = sumTraffic(previousTraffic);
-
-  const weeklyNow = bounds
-    ? await bingQueryWeeklyRepo.totals(siteId, bounds.from, bounds.to)
-    : null;
-  const weeklyBefore = compareBounds
-    ? await bingQueryWeeklyRepo.totals(
-        siteId,
-        compareBounds.from,
-        compareBounds.to,
-      )
-    : null;
   const position = weeklyNow?.impressionPosition ?? null;
   const previousPosition = weeklyBefore?.impressionPosition ?? null;
 
@@ -545,12 +558,16 @@ export async function getBingOverview(
   ]);
 
   const [previousQueries, previousPages] = await Promise.all([
-    topQueryRows.rows.length > 0
-      ? compareQueryPositions(siteId, compareBounds)
-      : new Map<string, number | null>(),
-    topPageRows.rows.length > 0
-      ? comparePagePositions(siteId, compareBounds)
-      : new Map<string, number | null>(),
+    compareQueryPositions(
+      siteId,
+      compareBounds,
+      topQueryRows.rows.map((row) => row.query),
+    ),
+    comparePagePositions(
+      siteId,
+      compareBounds,
+      topPageRows.rows.map((row) => row.pageUrl),
+    ),
   ]);
   const listBounds = bounds ?? { from: filters.startDate, to: filters.endDate };
   const [topQueries, topPages] = await Promise.all([
@@ -667,10 +684,11 @@ export async function listBingQueries(
     total = page.total;
   }
 
-  const previous =
-    rows.length > 0
-      ? await compareQueryPositions(siteId, compareBounds)
-      : new Map<string, number | null>();
+  const previous = await compareQueryPositions(
+    siteId,
+    compareBounds,
+    rows.map((row) => row.query),
+  );
   const queries = await buildQueryRows(siteId, rows, bounds, previous);
   return connected(context, {
     queries,
@@ -789,9 +807,11 @@ export async function listBingPages(
     offset,
   });
   const [previous, project] = await Promise.all([
-    page.rows.length > 0
-      ? comparePagePositions(siteId, compareBounds)
-      : new Map<string, number | null>(),
+    comparePagePositions(
+      siteId,
+      compareBounds,
+      page.rows.map((row) => row.pageUrl),
+    ),
     loadProjectPages(context.project.id),
   ]);
   const pages = await buildPageRows(
