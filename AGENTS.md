@@ -80,6 +80,18 @@ authoritative version; the rationale is in
 - **Adding a new directory under `server/`?** If it is an adapter, add it to the
   adapter block's `files` list in `eslint.config.mjs`. There is no catch-all
   glob, so a new root is unenforced until someone lists it.
+- **Vertical service tiers inside `server/services/` (ADR-017):** domains are
+  grouped into **Tier 0 (`foundation`)**, **Tier 1 (`sources`)**, and
+  **Tier 2 (`composites`)** in `eslint.config.mjs`. Dependencies point down or
+  within a tier, never up (Tier 0 may only import Tier 0; Tier 1 must not
+  import Tier 2). Every new directory or top-level `.ts` file under
+  `server/services/` must be classified in `SERVICE_TIERS` in
+  `eslint.config.mjs` — `server/services/__tests__/service-tier-coverage.test.ts`
+  fails otherwise. See `docs/architecture/decisions/ADR-017-vertical-service-domain-tiers.md`.
 
 Tests are exempt from all of the above (`**/__tests__/**`, `*.test.ts`,
 `*.itest.ts`) — integration tests assert against the database directly.
+
+## PRs, Commits und Release-Notes
+
+In PRs, Commits und Release-Notes steht nur, was sich am Code ändert und warum. Keine Schritte oder Fragen an Personen, keine Aufgaben, keine Backup-, Merge- oder Deploy-Anleitungen, keine offenen Tests. Das gehört in die Abschlussantwort des Threads.

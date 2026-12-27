@@ -78,11 +78,7 @@ export function readMeasureEvidence(value: unknown): MeasureEvidence | null {
 }
 
 /** Trimmed and without duplicates. Links are not split: a page url can hold a comma. */
-export function normalizeMeasureLinks(value: readonly string[]): string[] {
-  return Array.from(
-    new Set(value.map((item) => item.trim()).filter((item) => item !== "")),
-  ).slice(0, 50);
-}
+export { normalizeMeasureLinks } from "#server/services/annotations/presentation";
 
 /** What the stored row says about the day, all in UTC. */
 export const dayOf = (value: Date | string) => isoDate(value).slice(0, 10);

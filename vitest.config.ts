@@ -17,6 +17,20 @@ const alias = {
 
 export default defineConfig({
   test: {
+    coverage: {
+      provider: "v8",
+      reportOnFailure: true,
+      reporter: ["text-summary", "text", "html"],
+      include: ["server/**/*.ts", "shared/**/*.ts", "app/**/*.ts"],
+      exclude: [
+        "**/*.test.*",
+        "**/*.itest.*",
+        "**/__tests__/**",
+        "**/__helpers__/**",
+        "server/test/**",
+        "**/*.d.ts",
+      ],
+    },
     projects: [
       {
         resolve: {

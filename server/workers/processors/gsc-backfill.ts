@@ -17,7 +17,7 @@ import {
   markGscPropertySynced,
   persistGscLevelRows,
 } from "#server/services/gsc/incremental-sync";
-import { parametersPerRowForLevel } from "#server/services/gsc/level-upsert";
+import { chunkRowsForInsert } from "#server/services/gsc/level-upsert";
 import {
   GscClient,
   GscClientError,
@@ -38,7 +38,6 @@ import { jobLogger } from "../lib/job-logger";
 import { refreshProjectKeywordQueriesForProject } from "#server/services/gsc/keyword-queries-refresh";
 import { enqueueBrandRollup } from "#server/services/gsc/brand-rollup-enqueue";
 
-const POSTGRES_INSERT_PARAMETER_BUDGET = 60_000;
 const PAGE_SIZE = 25_000;
 /** Progress is estimated against this many rows per window. */
 const EXPECTED_WINDOW_ROWS = 250_000;
@@ -83,26 +82,7 @@ export function shouldQueueUnassignedKeywordDeriveForBackfill(args: {
   });
 }
 
-export function chunkRowsForInsert<T>(
-  rows: T[],
-  parametersPerRow: number,
-): T[][] {
-  if (parametersPerRow < 1) {
-    throw new Error("parametersPerRow must be greater than 0");
-  }
-
-  const maxRowsPerInsert = Math.max(
-    1,
-    Math.floor(POSTGRES_INSERT_PARAMETER_BUDGET / parametersPerRow),
-  );
-  const chunks: T[][] = [];
-
-  for (let index = 0; index < rows.length; index += maxRowsPerInsert) {
-    chunks.push(rows.slice(index, index + maxRowsPerInsert));
-  }
-
-  return chunks;
-}
+export { chunkRowsForInsert };
 
 type GscBackfillJob = {
   data: {
@@ -218,13 +198,8 @@ async function fetchRange(
     );
     if (rows.length === 0) break;
 
-    // Upsert into appropriate hypertable
-    for (const rowChunk of chunkRowsForInsert(
-      rows,
-      parametersPerRowForLevel(level),
-    )) {
-      await persistGscLevelRows(level, property.id, rowChunk);
-    }
+    // Upsert into appropriate hypertable (chunked centrally in upsertGscLevelRows)
+    await persistGscLevelRows(level, property.id, rows);
 
     allRows += rows.length;
     pageCount += 1;

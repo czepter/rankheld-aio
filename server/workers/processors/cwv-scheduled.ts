@@ -11,7 +11,12 @@ import { missingRow, toJobError } from "../lib/job-failures";
 import { componentLogger } from "#server/infra/logger";
 import { jobLogger } from "../lib/job-logger";
 
-import { durationOf, eventMetrics, measureUrl } from "../lib/cwv-measure";
+import {
+  durationOf,
+  eventMetrics,
+  measureUrl,
+  type CwvMeasurement,
+} from "../lib/cwv-measure";
 /** Module-level for the Browserless helper; rebound per job in the processor. */
 const log = componentLogger("cwvScheduled");
 
@@ -80,7 +85,20 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
     log.debug({ pages: sampledPages.length }, "sampled pages for CWV");
 
     // Process each sampled page
-    const cwvRunResults = [];
+    const cwvRunResults: Array<
+      | {
+          pageId: number;
+          pageUrl: string;
+          cwvRunId: string;
+          metrics: CwvMeasurement["metrics"];
+          scores: CwvMeasurement["scores"];
+        }
+      | {
+          pageId: number;
+          pageUrl: string;
+          error: string;
+        }
+    > = [];
 
     for (const page of sampledPages) {
       try {
@@ -186,11 +204,8 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
 
     // Calculate average performance score for summary event
     const successfulRuns = cwvRunResults.filter(
-      (
-        r,
-      ): r is (typeof cwvRunResults)[0] & {
-        scores: (typeof cwvRunResults)[0]["scores"];
-      } => !("error" in r) && "scores" in r,
+      (r): r is Extract<(typeof cwvRunResults)[number], { scores: unknown }> =>
+        !("error" in r) && "scores" in r,
     );
     const avgPerformanceScore =
       successfulRuns.length > 0

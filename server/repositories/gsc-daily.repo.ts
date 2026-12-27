@@ -228,14 +228,31 @@ export type DailyAggregateRow = {
 // trade-off in the original endpoint.
 const DAILY_METRIC_QUERY_CHUNK_DAYS = 31;
 
-function isPostgresOutOfMemoryError(error: unknown): boolean {
-  if (!error) return false;
-  const anyError = error as { code?: string; message?: string };
-  return (
-    anyError.code === "53200" ||
-    (typeof anyError.message === "string" &&
-      anyError.message.includes("Out of memory"))
-  );
+/**
+ * Detects Postgres `53200` (`out_of_memory`) errors even when Drizzle or
+ * postgres-js wraps the underlying driver error in one or more `.cause`
+ * layers. Walks the `.cause` chain with cycle protection.
+ */
+export function isPostgresOutOfMemoryError(error: unknown): boolean {
+  const seen = new Set<unknown>();
+  let current: unknown = error;
+  while (current && typeof current === "object" && !seen.has(current)) {
+    seen.add(current);
+    const candidate = current as {
+      code?: unknown;
+      message?: unknown;
+      cause?: unknown;
+    };
+    if (candidate.code === "53200") return true;
+    if (
+      typeof candidate.message === "string" &&
+      /\bout[_ ]of[_ ]memory\b/i.test(candidate.message)
+    ) {
+      return true;
+    }
+    current = candidate.cause;
+  }
+  return false;
 }
 
 function addIsoDays(dateIso: string, days: number): string {

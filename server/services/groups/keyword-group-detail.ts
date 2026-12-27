@@ -14,6 +14,7 @@ import {
   HISTORICAL_PAGE_LOOKBACK_DAYS,
   subtractDaysIso,
 } from "#server/utils/date-window";
+import { withDbRetry } from "#server/utils/db-retry";
 import { aggregateKeywordGroupMetrics } from "#server/utils/project-group-detail";
 import type {
   DailyProjectPageRow,
@@ -107,6 +108,10 @@ function normalizeHistoricalPageRows(
   }));
 }
 
+/** Every query of this page only reads, so a dropped connection is retried. */
+const retryRead = <T>(read: () => Promise<T>) =>
+  withDbRetry(read, { retryConnectionErrors: true });
+
 /** GET /api/projects/[cuid]/groups/[groupId]. */
 export async function getKeywordGroupDetail(
   userId: string,
@@ -115,19 +120,19 @@ export async function getKeywordGroupDetail(
   filters: ProjectPerformanceRequestFilters,
   now: Date = new Date(),
 ): Promise<KeywordGroupDetailResponse> {
-  const project = await requireProjectAccess(
-    userId,
-    projectCuid,
-    "project.read",
+  const project = await retryRead(() =>
+    requireProjectAccess(userId, projectCuid, "project.read"),
   );
   const comparison = getProjectPerformanceComparisonDateRange(filters);
 
-  const group = await loadKeywordGroupByCuid(project.id, groupCuid);
+  const group = await retryRead(() =>
+    loadKeywordGroupByCuid(project.id, groupCuid),
+  );
   if (!group) throw new ServiceError(404, "Keyword group not found");
 
   const [candidates, propertyIds] = await Promise.all([
-    loadKeywordQueryCandidates(project.id),
-    loadProjectPropertyIds(project.id),
+    retryRead(() => loadKeywordQueryCandidates(project.id)),
+    retryRead(() => loadProjectPropertyIds(project.id)),
   ]);
   const { matched, capped } = matchGroupQueries(group, candidates);
   const queries = matched.map((candidate) => candidate.query);
@@ -152,7 +157,9 @@ export async function getKeywordGroupDetail(
     };
   }
 
-  const pageIdentityRows = await pageRepo.listByProjectId(project.id);
+  const pageIdentityRows = await retryRead(() =>
+    pageRepo.listByProjectId(project.id),
+  );
   const pageIdentities: ProjectPageIdentity[] = pageIdentityRows.map(
     (page) => ({
       id: page.id,
@@ -171,49 +178,51 @@ export async function getKeywordGroupDetail(
     comparisonPageRows,
     metricsByQuery,
   ] = await Promise.all([
-    keywordGroupRepo
-      .trendRowsByQueries(
+    retryRead(() =>
+      keywordGroupRepo.trendRowsByQueries(
         propertyIds,
         filters.country,
         queries,
         filters.startDate,
         filters.endDate,
-      )
-      .then((rows) => normalizeTrendRows(rows)),
-    keywordGroupRepo
-      .pageRowsByQueries(
+      ),
+    ).then((rows) => normalizeTrendRows(rows)),
+    retryRead(() =>
+      keywordGroupRepo.pageRowsByQueries(
         propertyIds,
         queries,
         filters.startDate,
         filters.endDate,
-      )
-      .then((rows) => normalizePageRows(rows)),
-    keywordGroupRepo
-      .historicalPageRowsByQueries(
+      ),
+    ).then((rows) => normalizePageRows(rows)),
+    retryRead(() =>
+      keywordGroupRepo.historicalPageRowsByQueries(
         propertyIds,
         subtractDaysIso(filters.startDate, HISTORICAL_PAGE_LOOKBACK_DAYS),
         filters.startDate,
         queries,
-      )
-      .then((rows) => normalizeHistoricalPageRows(rows)),
-    keywordGroupRepo
-      .trendRowsByQueries(
+      ),
+    ).then((rows) => normalizeHistoricalPageRows(rows)),
+    retryRead(() =>
+      keywordGroupRepo.trendRowsByQueries(
         propertyIds,
         filters.country,
         queries,
         comparison.startDate,
         comparison.endDate,
-      )
-      .then((rows) => normalizeTrendRows(rows)),
-    keywordGroupRepo
-      .pageRowsByQueries(
+      ),
+    ).then((rows) => normalizeTrendRows(rows)),
+    retryRead(() =>
+      keywordGroupRepo.pageRowsByQueries(
         propertyIds,
         queries,
         comparison.startDate,
         comparison.endDate,
-      )
-      .then((rows) => normalizePageRows(rows)),
-    fetchKeywordGroupQueryMetrics({ propertyIds, filters, queries, now }),
+      ),
+    ).then((rows) => normalizePageRows(rows)),
+    retryRead(() =>
+      fetchKeywordGroupQueryMetrics({ propertyIds, filters, queries, now }),
+    ),
   ]);
 
   const detail = aggregateProjectQueryDetail(

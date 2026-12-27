@@ -2,6 +2,7 @@ import * as annotationRepo from "#server/repositories/annotation.repo";
 import {
   buildAnnotationResponse,
   normalizeAnnotationLinks,
+  normalizeMeasureLinks,
 } from "#server/services/annotations/presentation";
 import type {
   AnnotationResponse,
@@ -9,7 +10,6 @@ import type {
   UpdateAnnotationInput,
 } from "#server/services/annotations/types";
 import { ServiceError } from "#server/services/errors";
-import { normalizeMeasureLinks } from "#server/services/measures/presentation";
 import { requireProjectAccess } from "#server/services/projects/access";
 
 /**

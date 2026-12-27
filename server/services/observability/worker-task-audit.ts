@@ -23,8 +23,25 @@ export type WorkerTaskEventSource =
   "cron" | "queue" | "admin" | "api" | "worker";
 export type WorkerTaskEventType =
   "scheduled" | "queued" | "started" | "completed" | "failed";
+export const WORKER_TASK_EVENT_STATUSES = [
+  "pending",
+  "running",
+  "success",
+  "failure",
+] as const;
+
 export type WorkerTaskEventStatus =
-  "pending" | "running" | "success" | "failure";
+  (typeof WORKER_TASK_EVENT_STATUSES)[number];
+
+const VALID_STATUS_SET: ReadonlySet<string> = new Set(
+  WORKER_TASK_EVENT_STATUSES,
+);
+
+export function isValidWorkerTaskEventStatus(
+  status: string,
+): status is WorkerTaskEventStatus {
+  return VALID_STATUS_SET.has(status);
+}
 
 export type WorkerTaskAuditEvent = {
   source: WorkerTaskEventSource;
@@ -45,6 +62,13 @@ export type WorkerTaskAuditEvent = {
 };
 
 function normalizeAuditEvent(event: WorkerTaskAuditEvent) {
+  const status = event.status ?? "pending";
+  if (!isValidWorkerTaskEventStatus(status)) {
+    throw new RangeError(
+      `Invalid worker task event status "${String(status)}". Expected one of: ${WORKER_TASK_EVENT_STATUSES.join(", ")}`,
+    );
+  }
+
   return {
     source: event.source,
     eventType: event.eventType,
@@ -56,7 +80,7 @@ function normalizeAuditEvent(event: WorkerTaskAuditEvent) {
     projectId: event.projectId ?? null,
     projectGscPropertyId: event.projectGscPropertyId ?? null,
     pageId: event.pageId ?? null,
-    status: event.status ?? "pending",
+    status,
     durationMs: event.durationMs ?? null,
     attempts: event.attempts ?? null,
     summary: event.summary ?? null,

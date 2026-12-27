@@ -1,6 +1,6 @@
 import { createError, defineEventHandler, getQuery, getRouterParams } from "h3";
 
-import { getGoogleBusinessName } from "#server/services/projects/google-business-name";
+import { getGoogleBusinessName } from "#server/services/serp/google-business-name";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
 import type { GoogleBusinessNameResponse } from "~~/shared/types/serp-blocks";

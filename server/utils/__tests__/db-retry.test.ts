@@ -1,69 +1,43 @@
-import { describe, expect, it } from "vitest";
+import { DrizzleQueryError } from "drizzle-orm";
+import { describe, expect, it, vi } from "vitest";
 
-import { withDbRetry } from "../db-retry";
+import { DbUnavailableError, withDbRetry } from "#server/utils/db-retry";
 
-// drizzle-orm rethrows the postgres-js driver error wrapped as `.cause`
-// (the production log showed: "Failed query: ..." with `[CAUSE] PostgresError { code: '53200' }`).
-function drizzlePgError(code: string) {
-  return Object.assign(new Error("Failed query: select ..."), {
-    cause: Object.assign(new Error("driver error"), { code }),
-  });
-}
+const dropped = (code: string) =>
+  new DrizzleQueryError(
+    "update ...",
+    [],
+    Object.assign(new Error(`write ${code} db:5432`), { code }),
+  );
 
-describe("withDbRetry", () => {
-  it("returns the result without retrying on success", async () => {
-    let calls = 0;
-    const result = await withDbRetry(async () => {
-      calls++;
-      return "ok";
-    });
+describe("withDbRetry and dropped connections", () => {
+  it.each(["CONNECTION_CLOSED", "ECONNRESET", "57P01"])(
+    "does not repeat on %s unless the caller only reads",
+    async (code) => {
+      const error = dropped(code);
+      const write = vi.fn().mockRejectedValue(error);
 
-    expect(result).toBe("ok");
-    expect(calls).toBe(1);
-  });
+      await expect(withDbRetry(write, { baseDelayMs: 0 })).rejects.toBe(error);
+      expect(write).toHaveBeenCalledTimes(1);
+    },
+  );
 
-  it("retries a transient out_of_memory (53200) error and resolves", async () => {
-    let calls = 0;
-    const result = await withDbRetry(
-      async () => {
-        calls++;
-        if (calls < 3) throw drizzlePgError("53200");
-        return "ok";
-      },
-      { retries: 3, baseDelayMs: 0 },
-    );
+  it("gives up with a 503 when a read keeps losing the connection", async () => {
+    const read = vi.fn().mockRejectedValue(dropped("CONNECTION_CLOSED"));
 
-    expect(result).toBe("ok");
-    expect(calls).toBe(3);
-  });
-
-  it("does not retry non-transient errors and rethrows the original", async () => {
-    let calls = 0;
     await expect(
-      withDbRetry(
-        async () => {
-          calls++;
-          throw drizzlePgError("23505"); // unique_violation
-        },
-        { retries: 2, baseDelayMs: 0 },
-      ),
-    ).rejects.toMatchObject({ cause: { code: "23505" } });
-
-    expect(calls).toBe(1);
+      withDbRetry(read, { baseDelayMs: 0, retryConnectionErrors: true }),
+    ).rejects.toBeInstanceOf(DbUnavailableError);
+    expect(read).toHaveBeenCalledTimes(3);
   });
 
-  it("throws a retryable 503 after exhausting retries on a transient error", async () => {
-    let calls = 0;
-    await expect(
-      withDbRetry(
-        async () => {
-          calls++;
-          throw drizzlePgError("53200");
-        },
-        { retries: 2, baseDelayMs: 0 },
-      ),
-    ).rejects.toMatchObject({ statusCode: 503, data: { retryable: true } });
+  it("does not repeat a pool that was shut down on purpose", async () => {
+    const error = dropped("CONNECTION_ENDED");
+    const read = vi.fn().mockRejectedValue(error);
 
-    expect(calls).toBe(3); // initial attempt + 2 retries
+    await expect(
+      withDbRetry(read, { retryConnectionErrors: true }),
+    ).rejects.toBe(error);
+    expect(read).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,3 +1,4 @@
+import { componentLogger } from "#server/infra/logger";
 import type { ApiKeyGrant } from "#server/services/mcp/api-keys";
 import { MCP_API_KEY_PREFIX } from "~~/shared/utils/mcp-api-keys";
 
@@ -5,6 +6,8 @@ import { scopesForResourcePath, type McpScope } from "./metadata";
 import type { McpOAuthStore, McpTokenIssuerOptions } from "./oauth";
 import { parseScopes } from "./scope";
 import { verifyMcpAccessToken } from "./token";
+
+const log = componentLogger("mcp");
 
 export type McpRequestAuth = {
   userId: string;
@@ -62,30 +65,47 @@ export async function requireMcpBearerAuth(
     throw mcpAuthError(401, "Missing MCP bearer token", metadataUrl);
   }
 
-  try {
-    if (authenticateApiKey && token.startsWith(MCP_API_KEY_PREFIX)) {
-      const grant = await authenticateApiKey(token);
-      // Same answer as for any other bad token: unknown, revoked, expired
-      // and banned look alike.
-      if (!grant) {
-        throw mcpAuthError(
-          401,
-          "Invalid MCP bearer token",
-          metadataUrl,
-          "invalid_token",
-        );
-      }
-      return {
-        userId: grant.userId,
-        clientId: grant.clientId,
-        scopes: grant.scopes,
-        resource: tokenOptions.audience,
-        tokenId: grant.keyId,
-        projectCuids: grant.projectCuids,
-      };
+  if (authenticateApiKey && token.startsWith(MCP_API_KEY_PREFIX)) {
+    let grant: ApiKeyGrant | null;
+    try {
+      grant = await authenticateApiKey(token);
+    } catch (error) {
+      log.error({ err: error }, "Unexpected error authenticating MCP API key");
+      throw mcpAuthError(503, "Authentication service unavailable");
     }
+    // Same answer as for any other bad token: unknown, revoked, expired
+    // and banned look alike.
+    if (!grant) {
+      throw mcpAuthError(
+        401,
+        "Invalid MCP bearer token",
+        metadataUrl,
+        "invalid_token",
+      );
+    }
+    return {
+      userId: grant.userId,
+      clientId: grant.clientId,
+      scopes: grant.scopes,
+      resource: tokenOptions.audience,
+      tokenId: grant.keyId,
+      projectCuids: grant.projectCuids,
+    };
+  }
 
-    const claims = await verifyMcpAccessToken(token, tokenOptions);
+  let claims: Awaited<ReturnType<typeof verifyMcpAccessToken>>;
+  try {
+    claims = await verifyMcpAccessToken(token, tokenOptions);
+  } catch {
+    throw mcpAuthError(
+      401,
+      "Invalid MCP bearer token",
+      metadataUrl,
+      "invalid_token",
+    );
+  }
+
+  try {
     const client = await store.findClient(claims.client_id);
     if (!client || client.revokedAt) {
       throw mcpAuthError(
@@ -131,12 +151,8 @@ export async function requireMcpBearerAuth(
       tokenId: claims.jti,
     };
   } catch (error) {
-    if ((error as Partial<McpHttpError>).statusCode) throw error;
-    throw mcpAuthError(
-      401,
-      "Invalid MCP bearer token",
-      metadataUrl,
-      "invalid_token",
-    );
+    if ((error as Partial<McpHttpError>).statusCode === 401) throw error;
+    log.error({ err: error }, "Unexpected error verifying MCP bearer auth");
+    throw mcpAuthError(503, "Authentication service unavailable");
   }
 }

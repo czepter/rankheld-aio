@@ -22,17 +22,7 @@ export {
   DEFAULT_SERP_LOCATION_CODE,
 };
 
-export function projectDomain(rootUrl: string): string {
-  try {
-    return new URL(rootUrl).hostname.replace(/^www\./, "").toLowerCase();
-  } catch {
-    return rootUrl
-      .replace(/^https?:\/\//, "")
-      .replace(/^www\./, "")
-      .split("/")[0]!
-      .toLowerCase();
-  }
-}
+export { projectDomain } from "#server/services/projects/domain";
 
 export type SerpKeywordUnitInput = {
   locationCode: number;
@@ -68,10 +58,7 @@ export function resolveUnitInput(opts?: {
 export const DEFAULT_SERP_DEPTH = instanceSerpDepth();
 
 /** Task-level retries for a partial/failed/empty measurement (spec: 2). */
-export const SERP_MEASUREMENT_MAX_RETRIES = (() => {
-  const value = Number(process.env.SERP_MEASUREMENT_MAX_RETRIES);
-  return Number.isInteger(value) && value >= 0 ? value : 2;
-})();
+export { SERP_MEASUREMENT_MAX_RETRIES } from "#server/services/spend/serp-constants";
 
 /** Backoff before retry n (1-based): 5 min, 10 min, 20 min, ... */
 export function serpRetryDelayMs(retryNumber: number): number {

@@ -16,7 +16,7 @@ import {
   createErrorEvent,
 } from "#server/services/events/project-events";
 import { getRedis } from "#server/infra/redis";
-import type { GscLevel } from "~/shared/types/gsc";
+import type { GscLevel } from "~~/shared/types/gsc";
 import { enqueueBrandRollup } from "#server/services/gsc/brand-rollup-enqueue";
 import { enqueueProjectRecommendations } from "#server/services/recommendations/enqueue";
 import { queues } from "../queues";
@@ -26,6 +26,8 @@ import { updateLatestProjectSyncJobStatus } from "#server/services/gsc/sync-over
 import { notifyGscAuthExpired } from "../lib/gsc-auth-expired-notification";
 
 const GSC_INCREMENTAL_KIND = "gsc-incremental";
+export const DEFAULT_INCREMENTAL_WINDOW_DAYS = 5;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const GSC_LEVELS: GscLevel[] = [
   "daily",
@@ -37,13 +39,112 @@ const GSC_LEVELS: GscLevel[] = [
   "daily_page_country",
 ];
 
-interface GscIncrementalJob {
-  data: {
-    projectGscPropertyId: number;
-    projectId: number;
-  };
+export interface GscIncrementalJobData {
+  projectGscPropertyId: number;
+  projectId: number;
+  /** Optional inclusive start date (YYYY-MM-DD) for catch-up runs. */
+  startDate?: string;
+  /** Optional inclusive end date (YYYY-MM-DD) for catch-up runs; defaults to today. */
+  endDate?: string;
+  /** Optional lookback window in days (positive integer) when startDate is not set. Defaults to 5. */
+  windowDays?: number;
+  triggeredBy?: string;
+}
+
+export interface GscIncrementalJob {
+  data: GscIncrementalJobData;
   updateProgress(progress: number): Promise<void>;
   id: string;
+}
+
+function assertIsoDate(value: string, field: "startDate" | "endDate"): string {
+  if (!ISO_DATE_RE.test(value)) {
+    throw new Error(`Invalid ${field}: expected YYYY-MM-DD, got "${value}"`);
+  }
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
+    throw new Error(`Invalid ${field}: "${value}" is not a valid calendar date`);
+  }
+  return value;
+}
+
+/**
+ * Resolves the date window for an incremental or catch-up sync job.
+ * Default behavior (no overrides): `[today - 5 days, today]` with `windowDays = 5`.
+ * Catch-up overrides:
+ * - `startDate` (with optional `endDate`, defaulting to today)
+ * - `windowDays` (positive integer lookback from `endDate` or today)
+ */
+export function resolveIncrementalDateRange(
+  data: Pick<GscIncrementalJobData, "startDate" | "endDate" | "windowDays">,
+  now: Date = new Date(),
+): { startDate: string; endDate: string; windowDays: number } {
+  if (data.startDate !== undefined) {
+    const startDate = assertIsoDate(data.startDate, "startDate");
+    const endDate =
+      data.endDate !== undefined
+        ? assertIsoDate(data.endDate, "endDate")
+        : now.toISOString().slice(0, 10);
+
+    if (startDate > endDate) {
+      throw new Error(
+        `Invalid catch-up date range: startDate (${startDate}) is after endDate (${endDate})`,
+      );
+    }
+
+    const startMs = Date.parse(`${startDate}T00:00:00.000Z`);
+    const endMs = Date.parse(`${endDate}T00:00:00.000Z`);
+    const windowDays = Math.max(
+      1,
+      Math.round((endMs - startMs) / (24 * 60 * 60 * 1000)),
+    );
+
+    return { startDate, endDate, windowDays };
+  }
+
+  if (data.windowDays !== undefined) {
+    if (!Number.isInteger(data.windowDays) || data.windowDays < 1) {
+      throw new Error(
+        `Invalid windowDays: expected a positive integer, got ${String(data.windowDays)}`,
+      );
+    }
+    const endDateStr =
+      data.endDate !== undefined
+        ? assertIsoDate(data.endDate, "endDate")
+        : now.toISOString().slice(0, 10);
+    const startDateObj = new Date(`${endDateStr}T00:00:00.000Z`);
+    startDateObj.setUTCDate(startDateObj.getUTCDate() - data.windowDays);
+
+    return {
+      startDate: startDateObj.toISOString().slice(0, 10),
+      endDate: endDateStr,
+      windowDays: data.windowDays,
+    };
+  }
+
+  if (data.endDate !== undefined) {
+    const endDateStr = assertIsoDate(data.endDate, "endDate");
+    const startDateObj = new Date(`${endDateStr}T00:00:00.000Z`);
+    startDateObj.setUTCDate(
+      startDateObj.getUTCDate() - DEFAULT_INCREMENTAL_WINDOW_DAYS,
+    );
+    return {
+      startDate: startDateObj.toISOString().slice(0, 10),
+      endDate: endDateStr,
+      windowDays: DEFAULT_INCREMENTAL_WINDOW_DAYS,
+    };
+  }
+
+  // Default: last 5 days of data
+  const endDate = new Date(now.getTime());
+  const startDate = new Date(now.getTime());
+  startDate.setDate(startDate.getDate() - DEFAULT_INCREMENTAL_WINDOW_DAYS);
+
+  return {
+    startDate: startDate.toISOString().slice(0, 10),
+    endDate: endDate.toISOString().slice(0, 10),
+    windowDays: DEFAULT_INCREMENTAL_WINDOW_DAYS,
+  };
 }
 
 async function updateIncrementalJobStatus(
@@ -73,17 +174,28 @@ export async function processGscIncremental(job: GscIncrementalJob) {
 
   try {
     // Try to acquire lock with 15 minute expiration
-    const lockAcquired = await getRedis().set(lockKey, job.id, "NX", "EX", 900);
+    const lockAcquired = await getRedis().set(lockKey, job.id, "EX", 900, "NX");
     holdsLock = Boolean(lockAcquired);
     if (!lockAcquired) {
       log.info("another sync holds the lock; skipping");
       return { status: "skipped", reason: "lock_exists" };
     }
 
+    const {
+      startDate: startDateStr,
+      endDate: endDateStr,
+      windowDays,
+    } = resolveIncrementalDateRange(job.data);
+
     await updateIncrementalJobStatus(projectGscPropertyId, {
       status: "running",
       startedAt: new Date(),
-      payload: { windowDays: 5, percentComplete: 0 },
+      payload: {
+        windowDays,
+        startDate: startDateStr,
+        endDate: endDateStr,
+        percentComplete: 0,
+      },
     });
 
     // Load property and connection
@@ -104,16 +216,8 @@ export async function processGscIncremental(job: GscIncrementalJob) {
       connection.googleAccountEmail,
     );
 
-    // Last 5 days of data
-    const endDate = new Date();
-    const startDate = new Date();
-    startDate.setDate(startDate.getDate() - 5);
-
-    const startDateStr = startDate.toISOString().split("T")[0];
-    const endDateStr = endDate.toISOString().split("T")[0];
-
     log.debug(
-      { startDate: startDateStr, endDate: endDateStr },
+      { startDate: startDateStr, endDate: endDateStr, windowDays },
       "fetching window",
     );
 
@@ -153,7 +257,12 @@ export async function processGscIncremental(job: GscIncrementalJob) {
         await job.updateProgress(percentComplete);
         await updateIncrementalJobStatus(projectGscPropertyId, {
           status: "running",
-          payload: { windowDays: 5, percentComplete },
+          payload: {
+            windowDays,
+            startDate: startDateStr,
+            endDate: endDateStr,
+            percentComplete,
+          },
         });
 
         // Live stream only: the sync log records outcomes, not steps.
@@ -188,7 +297,9 @@ export async function processGscIncremental(job: GscIncrementalJob) {
       status: "completed",
       completedAt: syncCompletedAt,
       payload: {
-        windowDays: 5,
+        windowDays,
+        startDate: startDateStr,
+        endDate: endDateStr,
         percentComplete: 100,
         totalRowsWritten,
       },

@@ -2,7 +2,7 @@ import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import { upsertGscLevelRows } from "#server/services/gsc/level-upsert";
 
 import type { GscApiRow } from "#server/services/gsc/level-upsert";
-import type { GscLevel } from "~/shared/types/gsc";
+import type { GscLevel } from "~~/shared/types/gsc";
 
 /**
  * Thin service wrappers for server/workers/processors/gsc-incremental.ts.

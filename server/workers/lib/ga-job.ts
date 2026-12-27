@@ -63,7 +63,7 @@ export async function processGaJob(kind: GaJobKind, job: GaJob) {
 
   try {
     // Backfill and nightly run of one property must not overlap.
-    const acquired = await getRedis().set(lockKey, lockToken, "NX", "EX", 1800);
+    const acquired = await getRedis().set(lockKey, lockToken, "EX", 1800, "NX");
     holdsLock = Boolean(acquired);
     if (!acquired) {
       log.info("another analytics sync holds the lock; skipping");

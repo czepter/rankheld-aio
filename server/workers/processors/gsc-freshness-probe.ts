@@ -7,7 +7,7 @@ import {
   loadLocalDailyRows,
 } from "#server/services/gsc/freshness-probe";
 import { decryptToken } from "#server/utils/gsc-oauth";
-import type { GscQueryRow } from "~/shared/types/gsc";
+import type { GscQueryRow } from "~~/shared/types/gsc";
 import {
   GscClient,
   isGscReauthorizationRequiredError,
@@ -58,10 +58,10 @@ type GscIncrementalQueue = {
       projectId: number;
       triggeredBy: string;
     },
-    options: {
-      attempts: number;
-      backoff: { type: "exponential"; delay: number };
-      priority: number;
+    options?: {
+      attempts?: number;
+      backoff?: { type: "exponential"; delay: number };
+      priority?: number;
     },
   ) => Promise<unknown>;
 };

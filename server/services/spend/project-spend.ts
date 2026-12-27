@@ -3,7 +3,7 @@ import * as spendReservationRepo from "#server/repositories/spend-reservation.re
 import * as spendSkipRepo from "#server/repositories/spend-skip.repo";
 import type { SpendSkipRow } from "#server/repositories/spend-skip.repo";
 import { asSystem } from "#server/services/context";
-import { isActiveAdminUser } from "#server/services/mcp/admin-access";
+import { isActiveAdminUser } from "#server/services/auth/admin-access";
 import { requireProjectAccess } from "#server/services/projects/access";
 import { roundLedgerUsd } from "~~/shared/utils/cost-estimate";
 import type {
@@ -18,10 +18,7 @@ import type { SpendScope } from "./errors";
 import { VOLUME_TASK_USD } from "~~/shared/utils/serp-cost-prices";
 import { serpTaskUsd } from "~~/shared/utils/serp-cost-estimate";
 import * as quotaRepo from "#server/repositories/account-quota.repo";
-import {
-  effectiveSerpDepth,
-  serpDepthOfProject,
-} from "#server/services/serp/depth";
+import { effectiveSerpDepth, serpDepthOfProject } from "./serp-depth";
 
 import { getAccountStanding, type AccountStanding } from "./account-spend";
 import {

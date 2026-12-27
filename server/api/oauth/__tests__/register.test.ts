@@ -1,10 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { matchKnownOrigin } from "#server/utils/mcp/known-clients";
 import {
   createMemoryMcpOAuthStore,
   registerMcpClient,
 } from "#server/utils/mcp/oauth";
+
+vi.mock("#server/utils/mcp/oauth-store", () => ({
+  createPostgresMcpOAuthStore: () => createMemoryMcpOAuthStore(),
+}));
 
 describe("MCP OAuth dynamic client registration", () => {
   it("accepts HTTPS redirect URIs and localhost callback URIs", async () => {
@@ -141,5 +145,42 @@ describe("MCP OAuth dynamic client registration", () => {
         "https://claude.ai/api/mcp/auth_callback",
       ]),
     ).toBe("Claude");
+  });
+
+  it("rejects empty or undefined body with 400 invalid_request", async () => {
+    const store = createMemoryMcpOAuthStore();
+
+    for (const empty of [undefined, null, {}]) {
+      await expect(registerMcpClient(empty, store)).rejects.toMatchObject({
+        statusCode: 400,
+        oauthError: "invalid_request",
+      });
+    }
+  });
+});
+
+describe("POST /api/oauth/register empty body handling", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it("returns 400 invalid_request instead of 500 when request body is empty", async () => {
+    let responseStatus: number | undefined;
+    vi.stubGlobal("defineEventHandler", (handler: unknown) => handler);
+    vi.stubGlobal("readBody", async () => undefined);
+    vi.stubGlobal("getHeader", () => undefined);
+    vi.stubGlobal("setResponseStatus", (_event: unknown, status: number) => {
+      responseStatus = status;
+    });
+
+    const endpoint = await import("../register.post");
+    const result = await endpoint.default({} as never);
+
+    expect(responseStatus).toBe(400);
+    expect(result).toEqual({
+      error: "invalid_request",
+      error_description: "redirect_uris is required",
+    });
   });
 });

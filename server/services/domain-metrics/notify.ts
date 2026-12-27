@@ -1,6 +1,6 @@
 /** The mail about a watched domain that lost ground or gained spam. */
 import { sendEmail } from "#server/emails/send";
-import { projectMailsAllowed } from "#server/services/notifications/mail-switch";
+import { projectMailsAllowed } from "#server/services/projects/mail-switch";
 import type { EmailLocale } from "#server/emails/i18n";
 import {
   domainAlertSubject,

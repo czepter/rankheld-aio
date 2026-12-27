@@ -8,6 +8,7 @@ import type {
 import type { SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
 import type { BulkChange } from "~/utils/bulk-change";
 import type { ShownBulkCostEstimate } from "~~/shared/utils/serp-cost-estimate";
+import { MAX_BULK_TRACKED_KEYWORD_IDS } from "~~/shared/utils/tracked-keyword-bulk";
 import type { TableCellValue } from "~/utils/prototype-data-table-sort";
 import { addedInPeriod } from "~/utils/added-in-period";
 import {
@@ -470,15 +471,24 @@ const bulkStatus = ref<BulkStatus | null>(null);
 // Cost effect of the current selection, shown in the bar before an action is
 // picked. The bulk endpoints reject more than this many ids, so none is asked
 // for beyond it.
-const MAX_BULK_IDS = 200;
 const bulkEstimateBody = computed(() =>
-  selectedIds.value.length > 0 && selectedIds.value.length <= MAX_BULK_IDS
+  selectedIds.value.length > 0 &&
+  selectedIds.value.length <= MAX_BULK_TRACKED_KEYWORD_IDS
     ? { action: "bulk", ids: selectedIds.value }
     : null,
 );
-const { estimate: bulkEstimate } = useSerpCostEstimate<ShownBulkCostEstimate>(
-  projectId,
-  bulkEstimateBody,
+const {
+  estimate: bulkEstimate,
+  failed: bulkEstimateFailed,
+  pending: bulkEstimatePending,
+} = useSerpCostEstimate<ShownBulkCostEstimate>(projectId, bulkEstimateBody);
+const bulkEstimateReady = computed(
+  () =>
+    selectedIds.value.length > 0 &&
+    selectedIds.value.length <= MAX_BULK_TRACKED_KEYWORD_IDS &&
+    !bulkEstimatePending.value &&
+    !bulkEstimateFailed.value &&
+    bulkEstimate.value !== null,
 );
 
 const bulkStatusMessage = computed(() => {
@@ -495,6 +505,7 @@ const bulkStatusMessage = computed(() => {
 
 async function bulkPost(path: string, body: Record<string, unknown>) {
   const ids = selectedIds.value;
+  if (ids.length === 0 || ids.length > MAX_BULK_TRACKED_KEYWORD_IDS) return;
   bulkStatus.value = null;
   try {
     const result = await $fetch<{ ok: boolean; updated: number }>(
@@ -544,11 +555,13 @@ watch(selectedIds, () => {
 
 function onBulkActive(active: boolean) {
   if (!active) return bulkPost("bulk-active", { active });
+  if (!bulkEstimateReady.value) return;
   bulkStatus.value = null;
   pendingChange.value = { ids: selectedIds.value, active: true };
 }
 
 function onBulkFrequency(fetchFrequency: SerpFetchFrequency) {
+  if (!bulkEstimateReady.value) return;
   bulkStatus.value = null;
   pendingChange.value = { ids: selectedIds.value, fetchFrequency };
 }
@@ -669,9 +682,12 @@ async function onBulkConfirmed(updated: number, change: BulkChange) {
         <AppKeywordBulkActionBar
           v-if="selectedIds.length > 0"
           :count="selectedIds.length"
+          :max-count="MAX_BULK_TRACKED_KEYWORD_IDS"
           :groups="groupsData.groups"
           :pages="pageOptions.pages"
           :estimate="bulkEstimate"
+          :estimate-pending="bulkEstimatePending"
+          :estimate-failed="bulkEstimateFailed"
           @assign-group="onBulkGroup"
           @assign-target-page="onBulkTargetPage"
           @set-frequency="onBulkFrequency"

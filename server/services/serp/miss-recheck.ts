@@ -1,7 +1,7 @@
 import * as serpMeasurementRepo from "#server/repositories/serp-measurement.repo";
 import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
-import { ALERT_MAX_POSITION } from "#server/services/notifications/alert-rules";
+import { ALERT_MAX_POSITION } from "./alert-rules";
 import { ownRankForDomain } from "#server/workers/lib/serp/dataforseo";
 import type { SerpResultItem } from "~~/shared/types/serp-rankings";
 import { isLossConfirmable } from "~~/shared/utils/serp-coverage";

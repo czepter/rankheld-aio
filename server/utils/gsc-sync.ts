@@ -52,12 +52,34 @@ export async function enqueueGscBackfill(args: {
 export async function enqueueGscIncremental(args: {
   projectGscPropertyId: number;
   projectId: number;
+  /** Optional inclusive start date (YYYY-MM-DD) for catch-up runs. */
+  startDate?: string;
+  /** Optional inclusive end date (YYYY-MM-DD) for catch-up runs. */
+  endDate?: string;
+  /** Optional lookback window in days when startDate is not set. */
+  windowDays?: number;
+  triggeredBy?: string;
 }) {
+  const isCatchUp = Boolean(
+    args.startDate !== undefined ||
+      args.endDate !== undefined ||
+      (args.windowDays !== undefined && args.windowDays !== 5),
+  );
+  const jobName = isCatchUp
+    ? `${args.projectGscPropertyId}-incremental-catchup-${args.startDate ?? `${args.windowDays ?? 5}d`}-${args.endDate ?? "today"}`
+    : `${args.projectGscPropertyId}-incremental`;
+
   await queues.gscIncremental.add(
-    `${args.projectGscPropertyId}-incremental`,
+    jobName,
     {
       projectGscPropertyId: args.projectGscPropertyId,
       projectId: args.projectId,
+      ...(args.startDate !== undefined ? { startDate: args.startDate } : {}),
+      ...(args.endDate !== undefined ? { endDate: args.endDate } : {}),
+      ...(args.windowDays !== undefined ? { windowDays: args.windowDays } : {}),
+      ...(args.triggeredBy !== undefined
+        ? { triggeredBy: args.triggeredBy }
+        : {}),
     },
     // Deliberate override, as above: policy from the queue, ordering here.
     { priority: 5 },

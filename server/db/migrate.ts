@@ -11,12 +11,12 @@ if (!url) {
   throw new Error("DATABASE_URL is required for migrations");
 }
 
-async function main() {
-  await runMigrations(url);
+async function main(databaseUrl: string) {
+  await runMigrations(databaseUrl);
   console.log("postgres migrations applied");
 }
 
-main().catch((err) => {
+main(url).catch((err) => {
   console.error(err);
   process.exit(1);
 });

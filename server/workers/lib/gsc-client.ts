@@ -135,7 +135,8 @@ export class GscClient {
   }
 
   /**
-   * Record successful sync timestamp for idempotency
+   * Record successful sync timestamp (best-effort; never throws so a Redis
+   * error cannot discard already-fetched GSC rows).
    */
   async recordSyncTimestamp(propertyId: number): Promise<void> {
     const key = `gsc:property:${propertyId}:last_sync_at`;
@@ -144,11 +145,10 @@ export class GscClient {
       await this.redis.set(key, now.toString());
       log.debug({ propertyId }, "recorded sync timestamp");
     } catch (error) {
-      log.error(
+      log.warn(
         { err: error, propertyId },
-        "failed to record the sync timestamp",
+        "failed to record the sync timestamp; continuing without dropping GSC rows",
       );
-      throw error;
     }
   }
 
@@ -196,6 +196,7 @@ export class GscClient {
       );
     }
 
+    let rows: GscQueryRow[];
     try {
       // Map level to dimensions
       const dimensionMap = {
@@ -223,15 +224,17 @@ export class GscClient {
         },
       });
 
-      // Record sync timestamp if property ID is provided and this is first page of results
-      if (propertyId && startRow === 0) {
-        await this.recordSyncTimestamp(propertyId);
-      }
-
-      return (response.data.rows || []) as GscQueryRow[];
+      rows = (response.data.rows || []) as GscQueryRow[];
     } catch (error) {
       throw classifyGscRequestError(error);
     }
+
+    // Best-effort metadata write: never throw or drop already-fetched rows.
+    if (propertyId && startRow === 0) {
+      await this.recordSyncTimestamp(propertyId);
+    }
+
+    return rows;
   }
 
   private async checkRateLimit(): Promise<RateLimitResult> {
