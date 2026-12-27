@@ -104,24 +104,15 @@ export async function getProjectQueryInsights(
 
   const brandScope = await resolveBrandScope(project.id, filters.brand);
 
-  const [buckets, opportunities] = await withDbRetry(() =>
-    Promise.all([
-      queryInsightsRepo.queryPositionBuckets(
-        propertyIds,
-        scannedFrom,
-        filters.endDate,
-        filters.country,
-        brandScope,
-      ),
-      queryInsightsRepo.queryCtrOpportunities(
-        propertyIds,
-        scannedFrom,
-        filters.endDate,
-        filters.country,
-        OPPORTUNITY_LIMIT,
-        brandScope,
-      ),
-    ]),
+  const { buckets, opportunities } = await withDbRetry(() =>
+    queryInsightsRepo.queryPositionBucketsAndOpportunities(
+      propertyIds,
+      scannedFrom,
+      filters.endDate,
+      filters.country,
+      OPPORTUNITY_LIMIT,
+      brandScope,
+    ),
   );
 
   const positionBuckets = zeroFill(buckets);
