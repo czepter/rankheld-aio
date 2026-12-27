@@ -350,3 +350,233 @@ describe("useProjectData request status", () => {
     expect(result.queriesStatus.value).toBe("idle");
   });
 });
+
+describe("useProjectData feed selection", () => {
+  let fetchedUrls: string[];
+  let registeredKeys: string[];
+
+  beforeEach(() => {
+    fetchedUrls = [];
+    registeredKeys = [];
+    vi.stubGlobal("computed", computed);
+    vi.stubGlobal("isVisualPrototypeMode", () => false);
+    vi.stubGlobal("useRoute", () => ({ query: {} }));
+    vi.stubGlobal(
+      "useAsyncData",
+      async (key: unknown, handler: () => unknown) => {
+        registeredKeys.push(String(toValue(key)));
+        const value = await handler();
+        return { data: ref(value), status: ref("success") };
+      },
+    );
+    vi.stubGlobal("$fetch", async (url: string) => {
+      fetchedUrls.push(url);
+      if (url === "/api/projects") {
+        return {
+          projects: [
+            {
+              id: "project-1",
+              name: "Project 1",
+              domain: "example.com",
+              clicks: 10,
+              impressions: 100,
+              avgPosition: 5,
+              avgCtr: 10,
+              verifiedAt: "2026-06-01T00:00:00.000Z",
+            },
+          ],
+        };
+      }
+      if (url.startsWith("/api/projects/project-1/overview")) {
+        return {
+          totalClicks: 10,
+          queryClicks: 10,
+          anonymizedQueryClicks: 0,
+          unattributedPageClicks: 0,
+          totalImpressions: 100,
+          avgCtr: 0.1,
+          avgPosition: 5,
+          clicksDeltaPercent: null,
+          impressionsDeltaPercent: null,
+          ctrDeltaPoints: null,
+          positionDelta: null,
+          topQueries: [],
+          topPages: [],
+          trend: [],
+        };
+      }
+      if (url.startsWith("/api/projects/project-1/queries")) {
+        return {
+          queries: [
+            {
+              id: "query-1",
+              query: "rankheld",
+              firstSeenDate: null,
+              lastSeenDate: null,
+              targetPage: null,
+              targetStatus: "unset",
+              clicks: 5,
+              impressions: 50,
+              ctr: 10,
+              position: 3,
+              change: 0,
+            },
+          ],
+        };
+      }
+      if (url.startsWith("/api/projects/project-1/pages")) {
+        return {
+          pages: [
+            {
+              id: "page-1",
+              url: "https://example.com/",
+              clicks: 5,
+              impressions: 50,
+              ctr: 10,
+              position: 3,
+            },
+          ],
+          summary: {
+            top10Pages: 1,
+            totalDiscoveredPages: 1,
+            httpStatusDistribution: {
+              "2xx": 1,
+              "3xx": 0,
+              "4xx": 0,
+              "5xx": 0,
+              unknown: 0,
+            },
+            unattributed: { rows: 0, clicks: 0, impressions: 0 },
+          },
+        };
+      }
+      if (url === "/api/projects/project-1/sitemaps") {
+        return {
+          sitemaps: [
+            {
+              cuid: "sm-1",
+              url: "https://example.com/sitemap.xml",
+              submitted: "2026-06-01",
+              discovered: 10,
+              indexed: 10,
+              status: "ok",
+            },
+          ],
+        };
+      }
+      throw new Error(`Unexpected fetch URL: ${url}`);
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("fetches only the requested pages feed and returns idle defaults for omitted feeds", async () => {
+    const result = await useProjectData(
+      "project-1",
+      { startDate: "2026-05-01", endDate: "2026-06-01" },
+      { feeds: ["pages"] },
+    );
+
+    expect(fetchedUrls).toEqual([
+      "/api/projects",
+      "/api/projects/project-1/pages?startDate=2026-05-01&endDate=2026-06-01",
+    ]);
+    expect(registeredKeys).toEqual([
+      "project-data:projects",
+      "project-data:project-1:pages?startDate=2026-05-01&endDate=2026-06-01",
+    ]);
+    expect(result.pages.value).toHaveLength(1);
+    expect(result.pagesSummary.value.totalDiscoveredPages).toBe(1);
+    expect(result.pagesStatus.value).toBe("success");
+    expect(result.queries.value).toEqual([]);
+    expect(result.queriesStatus.value).toBe("idle");
+    expect(result.sitemaps.value).toEqual([]);
+    expect(result.sitemapsStatus.value).toBe("idle");
+    expect(result.overview.value).toBeNull();
+    expect(result.project.value?.domain).toBe("example.com");
+  });
+
+  it("fetches only the requested queries feed", async () => {
+    const result = await useProjectData(
+      "project-1",
+      { startDate: "2026-05-01", endDate: "2026-06-01" },
+      { feeds: ["queries"] },
+    );
+
+    expect(fetchedUrls).toEqual([
+      "/api/projects",
+      "/api/projects/project-1/queries?startDate=2026-05-01&endDate=2026-06-01",
+    ]);
+    expect(result.queries.value).toHaveLength(1);
+    expect(result.queriesStatus.value).toBe("success");
+    expect(result.pages.value).toEqual([]);
+    expect(result.pagesStatus.value).toBe("idle");
+    expect(result.sitemapsStatus.value).toBe("idle");
+    expect(result.overview.value).toBeNull();
+  });
+
+  it("fetches only sitemaps while keeping the exact refreshNuxtData cache key", async () => {
+    const result = await useProjectData("project-1", undefined, {
+      feeds: ["sitemaps"],
+    });
+
+    expect(fetchedUrls).toEqual([
+      "/api/projects",
+      "/api/projects/project-1/sitemaps",
+    ]);
+    expect(registeredKeys).toEqual([
+      "project-data:projects",
+      "project-data:project-1:sitemaps",
+    ]);
+    expect(result.sitemaps.value).toHaveLength(1);
+    expect(result.sitemapsStatus.value).toBe("success");
+    expect(result.queriesStatus.value).toBe("idle");
+    expect(result.pagesStatus.value).toBe("idle");
+    expect(result.overview.value).toBeNull();
+  });
+
+  it("fetches zero project feeds when feeds is empty while still resolving project", async () => {
+    const result = await useProjectData("project-1", undefined, { feeds: [] });
+
+    expect(fetchedUrls).toEqual(["/api/projects"]);
+    expect(registeredKeys).toEqual(["project-data:projects"]);
+    expect(result.project.value?.domain).toBe("example.com");
+    expect(result.queries.value).toEqual([]);
+    expect(result.pages.value).toEqual([]);
+    expect(result.pagesSummary.value).toEqual({
+      top10Pages: 0,
+      totalDiscoveredPages: 0,
+      httpStatusDistribution: {
+        "2xx": 0,
+        "3xx": 0,
+        "4xx": 0,
+        "5xx": 0,
+        unknown: 0,
+      },
+      unattributed: { rows: 0, clicks: 0, impressions: 0 },
+    });
+    expect(result.sitemaps.value).toEqual([]);
+    expect(result.overview.value).toBeNull();
+    expect(result.queriesStatus.value).toBe("idle");
+    expect(result.pagesStatus.value).toBe("idle");
+    expect(result.sitemapsStatus.value).toBe("idle");
+  });
+
+  it("fetches all four project feeds when feeds option is omitted", async () => {
+    const result = await useProjectData("project-1");
+
+    expect(fetchedUrls).toEqual([
+      "/api/projects",
+      "/api/projects/project-1/overview",
+      "/api/projects/project-1/queries",
+      "/api/projects/project-1/pages",
+      "/api/projects/project-1/sitemaps",
+    ]);
+    expect(result.overview.value).not.toBeNull();
+    expect(result.queries.value).toHaveLength(1);
+    expect(result.pages.value).toHaveLength(1);
+    expect(result.sitemaps.value).toHaveLength(1);
+  });
+});

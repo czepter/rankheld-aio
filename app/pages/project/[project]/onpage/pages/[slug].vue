@@ -194,6 +194,7 @@ const trackedRequest = useAsyncData(`detail-tracked:${projectId}`, () =>
 const { pages, projects } = await useProjectData(
   projectId,
   normalizedFilterQuery,
+  { feeds: ["pages"] },
 );
 await Promise.all([detailRequest, groupsRequest, trackedRequest]);
 

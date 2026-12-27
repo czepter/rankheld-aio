@@ -19,7 +19,11 @@ definePageMeta({
 const route = useRoute();
 const { t } = useI18n();
 const projectId = route.params.project as string;
-const { sitemaps, sitemapsStatus } = await useProjectData(projectId);
+const { sitemaps, sitemapsStatus } = await useProjectData(
+  projectId,
+  undefined,
+  { feeds: ["sitemaps"] },
+);
 const actions = useSitemapActions(projectId);
 const adding = ref(false);
 const sitemapsState = computed(() =>

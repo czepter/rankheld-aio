@@ -58,6 +58,7 @@ const filterQueryString = computed(() =>
 const { pages, pagesStatus } = await useProjectData(
   projectId,
   normalizedFilterQuery,
+  { feeds: ["pages"] },
 );
 const pagesState = computed(() => sectionState(pagesStatus.value, pages.value));
 const fetchOptions = import.meta.server
