@@ -23,7 +23,6 @@ import {
   projects,
   sitemapUrlMembershipEvents,
 } from "#server/db/schema.postgres";
-import { reduceLiveMembership } from "#server/repositories/sitemap-event.repo";
 import { subtractDaysIso } from "#server/utils/date-window";
 import type { RecommendationRuleUrl } from "~~/shared/types/recommendations";
 import { ONPAGE_EVENT_THRESHOLDS as LIMITS } from "~~/shared/utils/onpage-event-thresholds";
@@ -520,25 +519,28 @@ function sitemapStillCounts(projectId: number) {
 }
 
 /**
- * Most recent live (last-event-wins, not superseded by a later "removed")
- * sitemap-membership event across any of a page's equivalent URLs —
- * consumed by server/services/performance/page-detail.ts to resolve
- * `discoveredVia` and page lifecycle state. Returns `undefined` without
- * querying when `pageUrls` is empty.
+ * Newest membership event per `(sitemap_id, page_url)` for active sitemaps
+ * within the 90-day lookback window. Shared subquery for the live-membership
+ * readers below so Postgres performs the `DISTINCT ON` reduction before
+ * sending rows over the wire.
  */
-export async function findLatestSitemapMembership(
+function latestActiveSitemapMembershipSubquery(
   projectId: number,
   pageUrls: string[],
-): Promise<SitemapMembershipRow | undefined> {
-  if (pageUrls.length === 0) return undefined;
-
-  const rows = await db
-    .select({
-      sitemapId: sitemapUrlMembershipEvents.sitemapId,
-      pageUrl: sitemapUrlMembershipEvents.pageUrl,
-      event: sitemapUrlMembershipEvents.event,
-      capturedAt: sitemapUrlMembershipEvents.capturedAt,
-    })
+) {
+  return db
+    .selectDistinctOn(
+      [
+        sitemapUrlMembershipEvents.sitemapId,
+        sitemapUrlMembershipEvents.pageUrl,
+      ],
+      {
+        sitemapId: sitemapUrlMembershipEvents.sitemapId,
+        pageUrl: sitemapUrlMembershipEvents.pageUrl,
+        event: sitemapUrlMembershipEvents.event,
+        capturedAt: sitemapUrlMembershipEvents.capturedAt,
+      },
+    )
     .from(sitemapUrlMembershipEvents)
     .where(
       and(
@@ -551,16 +553,41 @@ export async function findLatestSitemapMembership(
         sitemapStillCounts(projectId),
       ),
     )
-    .orderBy(desc(sitemapUrlMembershipEvents.capturedAt))
+    .orderBy(
+      sitemapUrlMembershipEvents.sitemapId,
+      sitemapUrlMembershipEvents.pageUrl,
+      desc(sitemapUrlMembershipEvents.capturedAt),
+    )
+    .as("latest");
+}
+
+/**
+ * Most recent live (last-event-wins, not superseded by a later "removed")
+ * sitemap-membership event across any of a page's equivalent URLs —
+ * consumed by server/services/performance/page-detail.ts to resolve
+ * `discoveredVia` and page lifecycle state. Returns `undefined` without
+ * querying when `pageUrls` is empty.
+ */
+export async function findLatestSitemapMembership(
+  projectId: number,
+  pageUrls: string[],
+): Promise<SitemapMembershipRow | undefined> {
+  if (pageUrls.length === 0) return undefined;
+
+  const latest = latestActiveSitemapMembershipSubquery(projectId, pageUrls);
+
+  const [row] = await db
+    .select({
+      sitemapId: latest.sitemapId,
+      capturedAt: latest.capturedAt,
+    })
+    .from(latest)
+    .where(eq(latest.event, "added"))
+    .orderBy(desc(latest.capturedAt))
+    .limit(1)
     .execute();
 
-  const live = [...reduceLiveMembership(rows).values()].sort(
-    (a, b) => b.capturedAt.getTime() - a.capturedAt.getTime(),
-  );
-
-  return live[0]
-    ? { sitemapId: live[0].sitemapId, capturedAt: live[0].capturedAt }
-    : undefined;
+  return row;
 }
 
 /**
@@ -575,34 +602,17 @@ export async function findLiveSitemapMembershipUrlSet(
 ): Promise<Set<string>> {
   if (pageUrls.length === 0) return new Set();
 
+  const latest = latestActiveSitemapMembershipSubquery(projectId, pageUrls);
+
   const rows = await db
-    .select({
-      sitemapId: sitemapUrlMembershipEvents.sitemapId,
-      pageUrl: sitemapUrlMembershipEvents.pageUrl,
-      event: sitemapUrlMembershipEvents.event,
-      capturedAt: sitemapUrlMembershipEvents.capturedAt,
+    .selectDistinct({
+      pageUrl: latest.pageUrl,
     })
-    .from(sitemapUrlMembershipEvents)
-    .where(
-      and(
-        eq(sitemapUrlMembershipEvents.projectId, projectId),
-        inArray(sitemapUrlMembershipEvents.pageUrl, pageUrls),
-        gte(
-          sitemapUrlMembershipEvents.capturedAt,
-          sitemapMembershipLowerBound(),
-        ),
-        sitemapStillCounts(projectId),
-      ),
-    )
-    .orderBy(desc(sitemapUrlMembershipEvents.capturedAt))
+    .from(latest)
+    .where(eq(latest.event, "added"))
     .execute();
 
-  const urls = new Set<string>();
-  for (const { pageUrl } of reduceLiveMembership(rows).values()) {
-    urls.add(pageUrl);
-  }
-
-  return urls;
+  return new Set(rows.map((row) => row.pageUrl));
 }
 
 /**
@@ -1546,31 +1556,29 @@ export async function findLiveSitemapsByUrls(
 ): Promise<Map<string, string[]>> {
   if (pageUrls.length === 0) return new Map();
 
+  const latest = latestActiveSitemapMembershipSubquery(projectId, pageUrls);
+
   const rows = await db
     .select({
-      sitemapId: sitemapUrlMembershipEvents.sitemapId,
-      pageUrl: sitemapUrlMembershipEvents.pageUrl,
-      event: sitemapUrlMembershipEvents.event,
-      capturedAt: sitemapUrlMembershipEvents.capturedAt,
+      sitemapId: latest.sitemapId,
+      pageUrl: latest.pageUrl,
     })
-    .from(sitemapUrlMembershipEvents)
-    .where(
-      and(
-        eq(sitemapUrlMembershipEvents.projectId, projectId),
-        inArray(sitemapUrlMembershipEvents.pageUrl, pageUrls),
-        gte(
-          sitemapUrlMembershipEvents.capturedAt,
-          sitemapMembershipLowerBound(),
-        ),
-        sitemapStillCounts(projectId),
-      ),
-    )
-    .orderBy(desc(sitemapUrlMembershipEvents.capturedAt))
+    .from(latest)
+    .where(eq(latest.event, "added"))
+    .orderBy(asc(latest.pageUrl), asc(latest.sitemapId))
     .execute();
 
   const sitemaps = new Map<string, string[]>();
-  for (const { pageUrl, sitemapId } of reduceLiveMembership(rows).values()) {
-    sitemaps.set(pageUrl, [...(sitemaps.get(pageUrl) ?? []), sitemapId].sort());
+  for (const { pageUrl, sitemapId } of rows) {
+    const existing = sitemaps.get(pageUrl);
+    if (existing) {
+      existing.push(sitemapId);
+    } else {
+      sitemaps.set(pageUrl, [sitemapId]);
+    }
+  }
+  for (const list of sitemaps.values()) {
+    list.sort();
   }
 
   return sitemaps;
