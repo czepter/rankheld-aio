@@ -207,16 +207,20 @@ export async function linkPageIdCountry(
 export type LinkWindow = { startDate: string; endDate: string };
 
 /**
- * Batched form of `linkPageId`/`linkPageIdCountry`: one UPDATE per table for
- * an entire page-discovery run instead of one per URL. `urlToPageId` maps
- * every discovered URL to the `pages.id` it resolved to; the UPDATE's `SET`
- * clause is a `CASE pageUrl WHEN ... THEN ... END` so a single statement
- * fans a different `pageId` out to each matching `pageUrl` in one
- * Append-scan of the hypertable instead of `urlToPageId.size` separate
- * scans. This is a pure batching change — same rows end up with the same
- * `pageId` as the old per-URL loop, so it does not change results, only how
- * many times each chunk gets scanned. See
- * server/workers/processors/page-discovery.ts for the caller.
+ * Max URLs per batched `CASE ... WHEN` UPDATE. Each URL binds 3 parameters
+ * (`WHEN $1 THEN $2` + `IN ($3)`), plus 3 fixed predicates, so 10,000 URLs
+ * produce at most 30,003 bind parameters — safely below Postgres's 65,534
+ * bind-parameter limit per statement.
+ */
+export const LINK_PAGE_ID_BATCH_SIZE = 10_000;
+
+/**
+ * Batched form of `linkPageId`/`linkPageIdCountry`: chunked UPDATEs per table
+ * for a page-discovery run instead of one per URL. `urlToPageId` maps every
+ * discovered URL to the `pages.id` it resolved to; the UPDATE's `SET` clause
+ * is a `CASE pageUrl WHEN ... THEN ... END` so each chunk fans a different
+ * `pageId` out to each matching `pageUrl` without exceeding Postgres's bind
+ * parameter limit.
  */
 export async function linkPageIdBatch(
   projectGscPropertyId: number,
@@ -225,24 +229,28 @@ export async function linkPageIdBatch(
 ): Promise<void> {
   if (urlToPageId.size === 0) return;
   const entries = [...urlToPageId.entries()];
-  const urls = entries.map(([url]) => url);
-  const cases = entries.map(([url, pageId]) => sql`WHEN ${url} THEN ${pageId}`);
 
-  await db
-    .update(gscDailyPage)
-    .set({
-      pageId: sql`(CASE ${gscDailyPage.pageUrl} ${sql.join(cases, sql` `)} END)::integer`,
-    })
-    .where(
-      and(
-        eq(gscDailyPage.projectGscPropertyId, projectGscPropertyId),
-        inArray(gscDailyPage.pageUrl, urls),
-        gte(gscDailyPage.date, window.startDate),
-        lte(gscDailyPage.date, window.endDate),
-        isNull(gscDailyPage.pageId),
-      ),
-    )
-    .execute();
+  for (let i = 0; i < entries.length; i += LINK_PAGE_ID_BATCH_SIZE) {
+    const chunk = entries.slice(i, i + LINK_PAGE_ID_BATCH_SIZE);
+    const urls = chunk.map(([url]) => url);
+    const cases = chunk.map(([url, pageId]) => sql`WHEN ${url} THEN ${pageId}`);
+
+    await db
+      .update(gscDailyPage)
+      .set({
+        pageId: sql`(CASE ${gscDailyPage.pageUrl} ${sql.join(cases, sql` `)} END)::integer`,
+      })
+      .where(
+        and(
+          eq(gscDailyPage.projectGscPropertyId, projectGscPropertyId),
+          inArray(gscDailyPage.pageUrl, urls),
+          gte(gscDailyPage.date, window.startDate),
+          lte(gscDailyPage.date, window.endDate),
+          isNull(gscDailyPage.pageId),
+        ),
+      )
+      .execute();
+  }
 }
 
 export async function linkPageIdCountryBatch(
@@ -252,24 +260,28 @@ export async function linkPageIdCountryBatch(
 ): Promise<void> {
   if (urlToPageId.size === 0) return;
   const entries = [...urlToPageId.entries()];
-  const urls = entries.map(([url]) => url);
-  const cases = entries.map(([url, pageId]) => sql`WHEN ${url} THEN ${pageId}`);
 
-  await db
-    .update(gscDailyPageCountry)
-    .set({
-      pageId: sql`(CASE ${gscDailyPageCountry.pageUrl} ${sql.join(cases, sql` `)} END)::integer`,
-    })
-    .where(
-      and(
-        eq(gscDailyPageCountry.projectGscPropertyId, projectGscPropertyId),
-        inArray(gscDailyPageCountry.pageUrl, urls),
-        gte(gscDailyPageCountry.date, window.startDate),
-        lte(gscDailyPageCountry.date, window.endDate),
-        isNull(gscDailyPageCountry.pageId),
-      ),
-    )
-    .execute();
+  for (let i = 0; i < entries.length; i += LINK_PAGE_ID_BATCH_SIZE) {
+    const chunk = entries.slice(i, i + LINK_PAGE_ID_BATCH_SIZE);
+    const urls = chunk.map(([url]) => url);
+    const cases = chunk.map(([url, pageId]) => sql`WHEN ${url} THEN ${pageId}`);
+
+    await db
+      .update(gscDailyPageCountry)
+      .set({
+        pageId: sql`(CASE ${gscDailyPageCountry.pageUrl} ${sql.join(cases, sql` `)} END)::integer`,
+      })
+      .where(
+        and(
+          eq(gscDailyPageCountry.projectGscPropertyId, projectGscPropertyId),
+          inArray(gscDailyPageCountry.pageUrl, urls),
+          gte(gscDailyPageCountry.date, window.startDate),
+          lte(gscDailyPageCountry.date, window.endDate),
+          isNull(gscDailyPageCountry.pageId),
+        ),
+      )
+      .execute();
+  }
 }
 
 /**

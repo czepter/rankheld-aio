@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, isNull } from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
@@ -72,11 +72,19 @@ export async function findAuthorizationCodeByHash(
 export async function markAuthorizationCodeUsed(
   codeHash: string,
   usedAt: Date,
-): Promise<void> {
-  await db
+): Promise<boolean> {
+  const rows = await db
     .update(mcpOauthAuthorizationCodes)
     .set({ usedAt })
-    .where(eq(mcpOauthAuthorizationCodes.codeHash, codeHash));
+    .where(
+      and(
+        eq(mcpOauthAuthorizationCodes.codeHash, codeHash),
+        isNull(mcpOauthAuthorizationCodes.usedAt),
+        gt(mcpOauthAuthorizationCodes.expiresAt, usedAt),
+      ),
+    )
+    .returning({ id: mcpOauthAuthorizationCodes.id });
+  return rows.length > 0;
 }
 
 export async function insertRefreshToken(
@@ -100,14 +108,39 @@ export async function findRefreshTokenByHash(
   return rows[0] ?? null;
 }
 
+/**
+ * Atomically marks a live refresh token as rotated and inserts its replacement
+ * in the same transaction. Holding the row lock on the old token until commit
+ * guarantees that any concurrent request racing on the same token unblocks
+ * only after the replacement row is committed and visible, so a subsequent
+ * `revokeRefreshTokenFamily` revokes the replacement token too.
+ */
 export async function rotateRefreshToken(
   tokenHash: string,
   rotatedAt: Date,
-): Promise<void> {
-  await db
-    .update(mcpOauthRefreshTokens)
-    .set({ rotatedAt })
-    .where(eq(mcpOauthRefreshTokens.tokenHash, tokenHash));
+  nextToken: NewMcpOauthRefreshToken,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .update(mcpOauthRefreshTokens)
+      .set({ rotatedAt })
+      .where(
+        and(
+          eq(mcpOauthRefreshTokens.tokenHash, tokenHash),
+          isNull(mcpOauthRefreshTokens.rotatedAt),
+          isNull(mcpOauthRefreshTokens.revokedAt),
+          gt(mcpOauthRefreshTokens.expiresAt, rotatedAt),
+        ),
+      )
+      .returning({ id: mcpOauthRefreshTokens.id });
+
+    if (rows.length === 0) {
+      return false;
+    }
+
+    await tx.insert(mcpOauthRefreshTokens).values(nextToken);
+    return true;
+  });
 }
 
 export async function revokeRefreshTokenFamily(

@@ -1,0 +1,275 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { CanonicalPageMetricRow } from "#server/repositories/page-group.repo";
+import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
+import { fetchCanonicalPageGroupMetricRows } from "../page-group-metrics";
+
+const {
+  listProjectGscPropertyIdsMock,
+  canonicalPageMetricRowsMock,
+  listByProjectIdMock,
+} = vi.hoisted(() => ({
+  listProjectGscPropertyIdsMock: vi.fn(),
+  canonicalPageMetricRowsMock: vi.fn(),
+  listByProjectIdMock: vi.fn(),
+}));
+
+vi.mock("#server/repositories/page-group.repo", () => ({
+  listProjectGscPropertyIds: listProjectGscPropertyIdsMock,
+  canonicalPageMetricRows: canonicalPageMetricRowsMock,
+}));
+
+vi.mock("#server/repositories/page.repo", () => ({
+  listByProjectId: listByProjectIdMock,
+}));
+
+const FILTERS: ProjectPerformanceRequestFilters = {
+  range: "28d",
+  country: "all",
+  startDate: "2026-03-01",
+  endDate: "2026-03-28",
+};
+
+const NOW = new Date("2026-03-29T12:00:00.000Z");
+
+function makePageIdentity(
+  id: number,
+  cuid: string,
+  url: string,
+  extra: Partial<{
+    title: string | null;
+    canonicalUrl: string | null;
+    statusCode: number | null;
+  }> = {},
+) {
+  return {
+    id,
+    cuid,
+    url,
+    title: extra.title ?? null,
+    canonicalUrl: extra.canonicalUrl ?? null,
+    statusCode: extra.statusCode ?? 200,
+  };
+}
+
+describe("fetchCanonicalPageGroupMetricRows", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    listProjectGscPropertyIdsMock.mockResolvedValue([10]);
+  });
+
+  it("computes positive change on position improvement (matching pages-list sign and 1-decimal rounding)", async () => {
+    listByProjectIdMock.mockResolvedValue([
+      makePageIdentity(1, "page-improved", "https://example.com/improved/"),
+    ]);
+    const rows: CanonicalPageMetricRow[] = [
+      {
+        pageId: 1,
+        pageUrl: "https://example.com/improved/",
+        clicks: 25,
+        impressions: 500,
+        position: 8.25,
+        // recent avg = 650 / 100 = 6.5; previous avg = 1000 / 100 = 10.0 -> change = +3.5
+        recentWeightedPositionTotal: "650",
+        recentWeightTotal: "100",
+        previousWeightedPositionTotal: "1000",
+        previousWeightTotal: "100",
+      },
+    ];
+    canonicalPageMetricRowsMock.mockResolvedValue(rows);
+
+    const result = await fetchCanonicalPageGroupMetricRows({
+      projectId: 42,
+      filters: FILTERS,
+      now: NOW,
+    });
+
+    expect(canonicalPageMetricRowsMock).toHaveBeenCalledWith(
+      [10],
+      "all",
+      "2026-03-01",
+      "2026-03-28",
+      "2026-03-22",
+      "2026-03-15",
+    );
+    expect(result).toHaveLength(1);
+    expect(result[0]?.change).toBe(3.5);
+    expect(result[0]?.ctr).toBe(5);
+  });
+
+  it("computes negative change on position deterioration", async () => {
+    listByProjectIdMock.mockResolvedValue([
+      makePageIdentity(2, "page-worse", "https://example.com/worse/"),
+    ]);
+    const rows: CanonicalPageMetricRow[] = [
+      {
+        pageId: 2,
+        pageUrl: "https://example.com/worse/",
+        clicks: 12,
+        impressions: 240,
+        position: 6.1,
+        // recent avg = 825 / 100 = 8.25; previous avg = 400 / 100 = 4.0 -> round((4.0 - 8.25) * 10) / 10 = -4.2
+        recentWeightedPositionTotal: "825",
+        recentWeightTotal: "100",
+        previousWeightedPositionTotal: "400",
+        previousWeightTotal: "100",
+      },
+    ];
+    canonicalPageMetricRowsMock.mockResolvedValue(rows);
+
+    const result = await fetchCanonicalPageGroupMetricRows({
+      projectId: 42,
+      filters: FILTERS,
+      now: NOW,
+    });
+
+    expect(result).toHaveLength(1);
+    expect(result[0]?.change).toBe(-4.2);
+  });
+
+  it("returns 0 when the weighted position is unchanged between windows", async () => {
+    listByProjectIdMock.mockResolvedValue([
+      makePageIdentity(3, "page-flat", "https://example.com/flat/"),
+    ]);
+    const rows: CanonicalPageMetricRow[] = [
+      {
+        pageId: 3,
+        pageUrl: "https://example.com/flat/",
+        clicks: 10,
+        impressions: 100,
+        position: 5.5,
+        recentWeightedPositionTotal: "550",
+        recentWeightTotal: "100",
+        previousWeightedPositionTotal: "275",
+        previousWeightTotal: "50",
+      },
+    ];
+    canonicalPageMetricRowsMock.mockResolvedValue(rows);
+
+    const result = await fetchCanonicalPageGroupMetricRows({
+      projectId: 42,
+      filters: FILTERS,
+      now: NOW,
+    });
+
+    expect(result).toHaveLength(1);
+    expect(result[0]?.change).toBe(0);
+  });
+
+  it("returns 0 when the previous 7-day window has no data (matching pages-list)", async () => {
+    listByProjectIdMock.mockResolvedValue([
+      makePageIdentity(4, "page-new", "https://example.com/new/"),
+    ]);
+    const rows: CanonicalPageMetricRow[] = [
+      {
+        pageId: 4,
+        pageUrl: "https://example.com/new/",
+        clicks: 8,
+        impressions: 80,
+        position: 7.2,
+        recentWeightedPositionTotal: "576",
+        recentWeightTotal: "80",
+        previousWeightedPositionTotal: "0",
+        previousWeightTotal: "0",
+      },
+    ];
+    canonicalPageMetricRowsMock.mockResolvedValue(rows);
+
+    const result = await fetchCanonicalPageGroupMetricRows({
+      projectId: 42,
+      filters: FILTERS,
+      now: NOW,
+    });
+
+    expect(result).toHaveLength(1);
+    expect(result[0]?.change).toBe(0);
+  });
+
+  it("returns 0 when the recent 7-day window has no data (matching pages-list)", async () => {
+    listByProjectIdMock.mockResolvedValue([
+      makePageIdentity(5, "page-gone", "https://example.com/gone/"),
+    ]);
+    const rows: CanonicalPageMetricRow[] = [
+      {
+        pageId: 5,
+        pageUrl: "https://example.com/gone/",
+        clicks: 5,
+        impressions: 50,
+        position: 9.0,
+        recentWeightedPositionTotal: null,
+        recentWeightTotal: null,
+        previousWeightedPositionTotal: "450",
+        previousWeightTotal: "50",
+      },
+    ];
+    canonicalPageMetricRowsMock.mockResolvedValue(rows);
+
+    const result = await fetchCanonicalPageGroupMetricRows({
+      projectId: 42,
+      filters: FILTERS,
+      now: NOW,
+    });
+
+    expect(result).toHaveLength(1);
+    expect(result[0]?.change).toBe(0);
+  });
+
+  it("merges equivalent canonical page variants before computing position change", async () => {
+    listByProjectIdMock.mockResolvedValue([
+      makePageIdentity(1, "page-home", "https://example.com/"),
+      makePageIdentity(
+        2,
+        "page-home-utm",
+        "http://example.com/?pk_campaign=GoogleBusiness",
+      ),
+    ]);
+    const rows: CanonicalPageMetricRow[] = [
+      {
+        pageId: 1,
+        pageUrl: "https://example.com/",
+        clicks: 18,
+        impressions: 684,
+        position: 29.3,
+        recentWeightedPositionTotal: "260",
+        recentWeightTotal: "10",
+        previousWeightedPositionTotal: "270",
+        previousWeightTotal: "10",
+      },
+      {
+        pageId: 2,
+        pageUrl: "http://example.com/?pk_campaign=GoogleBusiness",
+        clicks: 2,
+        impressions: 100,
+        position: 10.6,
+        recentWeightedPositionTotal: "50",
+        recentWeightTotal: "5",
+        previousWeightedPositionTotal: "80",
+        previousWeightTotal: "5",
+      },
+    ];
+    canonicalPageMetricRowsMock.mockResolvedValue(rows);
+
+    const result = await fetchCanonicalPageGroupMetricRows({
+      projectId: 42,
+      filters: FILTERS,
+      now: NOW,
+    });
+
+    // Combined recent: (260 + 50) / (10 + 5) = 310 / 15 = 20.6667
+    // Combined previous: (270 + 80) / (10 + 5) = 350 / 15 = 23.3333
+    // Change: round((23.3333 - 20.6667) * 10) / 10 = 2.7
+    expect(result).toEqual([
+      {
+        id: "page-home",
+        url: "https://example.com/",
+        title: null,
+        statusCode: 200,
+        clicks: 20,
+        impressions: 784,
+        ctr: 2.55,
+        position: 26.91,
+        change: 2.7,
+      },
+    ]);
+  });
+});

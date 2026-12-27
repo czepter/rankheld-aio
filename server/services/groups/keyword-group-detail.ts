@@ -14,6 +14,7 @@ import {
   HISTORICAL_PAGE_LOOKBACK_DAYS,
   subtractDaysIso,
 } from "#server/utils/date-window";
+import { withDbRetry } from "#server/utils/db-retry";
 import { aggregateKeywordGroupMetrics } from "#server/utils/project-group-detail";
 import type {
   DailyProjectPageRow,
@@ -171,49 +172,51 @@ export async function getKeywordGroupDetail(
     comparisonPageRows,
     metricsByQuery,
   ] = await Promise.all([
-    keywordGroupRepo
-      .trendRowsByQueries(
+    withDbRetry(() =>
+      keywordGroupRepo.trendRowsByQueries(
         propertyIds,
         filters.country,
         queries,
         filters.startDate,
         filters.endDate,
-      )
-      .then((rows) => normalizeTrendRows(rows)),
-    keywordGroupRepo
-      .pageRowsByQueries(
+      ),
+    ).then((rows) => normalizeTrendRows(rows)),
+    withDbRetry(() =>
+      keywordGroupRepo.pageRowsByQueries(
         propertyIds,
         queries,
         filters.startDate,
         filters.endDate,
-      )
-      .then((rows) => normalizePageRows(rows)),
-    keywordGroupRepo
-      .historicalPageRowsByQueries(
+      ),
+    ).then((rows) => normalizePageRows(rows)),
+    withDbRetry(() =>
+      keywordGroupRepo.historicalPageRowsByQueries(
         propertyIds,
         subtractDaysIso(filters.startDate, HISTORICAL_PAGE_LOOKBACK_DAYS),
         filters.startDate,
         queries,
-      )
-      .then((rows) => normalizeHistoricalPageRows(rows)),
-    keywordGroupRepo
-      .trendRowsByQueries(
+      ),
+    ).then((rows) => normalizeHistoricalPageRows(rows)),
+    withDbRetry(() =>
+      keywordGroupRepo.trendRowsByQueries(
         propertyIds,
         filters.country,
         queries,
         comparison.startDate,
         comparison.endDate,
-      )
-      .then((rows) => normalizeTrendRows(rows)),
-    keywordGroupRepo
-      .pageRowsByQueries(
+      ),
+    ).then((rows) => normalizeTrendRows(rows)),
+    withDbRetry(() =>
+      keywordGroupRepo.pageRowsByQueries(
         propertyIds,
         queries,
         comparison.startDate,
         comparison.endDate,
-      )
-      .then((rows) => normalizePageRows(rows)),
-    fetchKeywordGroupQueryMetrics({ propertyIds, filters, queries, now }),
+      ),
+    ).then((rows) => normalizePageRows(rows)),
+    withDbRetry(() =>
+      fetchKeywordGroupQueryMetrics({ propertyIds, filters, queries, now }),
+    ),
   ]);
 
   const detail = aggregateProjectQueryDetail(

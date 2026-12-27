@@ -7,16 +7,39 @@ import {
   formatUsdEstimate,
   type ShownBulkCostEstimate,
 } from "~~/shared/utils/serp-cost-estimate";
+import { MAX_BULK_TRACKED_KEYWORD_IDS } from "~~/shared/utils/tracked-keyword-bulk";
 
 const props = defineProps<{
   count: number;
   groups: { id: string; name: string }[];
   pages: { id: string; url: string }[];
+  /** Maximum selectable ids allowed for bulk actions (defaults to 200). */
+  maxCount?: number;
   /** Monthly cost effect of the selection; null while loading or unavailable. */
   estimate?: ShownBulkCostEstimate | null;
+  /** True while a cost estimate request for the current selection is in flight. */
+  estimatePending?: boolean;
+  /** True when the last cost estimate request failed. */
+  estimateFailed?: boolean;
 }>();
 
 const { t, locale } = useI18n();
+
+const limit = computed(() => props.maxCount ?? MAX_BULK_TRACKED_KEYWORD_IDS);
+const tooManySelected = computed(() => props.count > limit.value);
+const estimateReady = computed(
+  () =>
+    !tooManySelected.value &&
+    !props.estimatePending &&
+    !props.estimateFailed &&
+    props.estimate != null,
+);
+const showEstimateFailed = computed(
+  () =>
+    !tooManySelected.value &&
+    Boolean(props.estimateFailed) &&
+    !props.estimatePending,
+);
 
 function usd(value: number) {
   return formatUsdEstimate(value, locale.value);
@@ -71,24 +94,37 @@ const frequencyOptions = computed(() =>
     <AppActionSelect
       :label="$t('serp.keywordsPage.bulkBar.assignGroup')"
       :options="groupOptions"
+      :disabled="tooManySelected"
       @pick="emit('assign-group', $event === NONE ? null : $event)"
     />
     <AppActionSelect
       class="max-w-64"
       :label="$t('serp.keywordsPage.bulkBar.assignTargetPage')"
       :options="pageOptions"
+      :disabled="tooManySelected"
       @pick="emit('assign-target-page', $event === NONE ? null : $event)"
     />
     <AppActionSelect
       :label="$t('serp.keywordsPage.bulkBar.setFrequency')"
       :options="frequencyOptions"
+      :disabled="!estimateReady"
       @pick="emit('set-frequency', $event as SerpFetchFrequency)"
     />
 
-    <Button variant="outline" size="sm" @click="emit('set-active', false)">
+    <Button
+      variant="outline"
+      size="sm"
+      :disabled="tooManySelected"
+      @click="emit('set-active', false)"
+    >
       {{ $t("serp.keywordsPage.bulkBar.pause") }}
     </Button>
-    <Button variant="outline" size="sm" @click="emit('set-active', true)">
+    <Button
+      variant="outline"
+      size="sm"
+      :disabled="!estimateReady"
+      @click="emit('set-active', true)"
+    >
       {{ $t("serp.keywordsPage.bulkBar.reactivate") }}
     </Button>
 
@@ -97,7 +133,26 @@ const frequencyOptions = computed(() =>
     </Button>
 
     <p
-      v-if="estimate?.current && estimate.reactivate"
+      v-if="tooManySelected"
+      class="basis-full text-xs text-destructive"
+      role="alert"
+    >
+      {{
+        $t("serp.keywordsPage.bulkBar.tooManySelected", {
+          max: limit,
+          count,
+        })
+      }}
+    </p>
+    <p
+      v-else-if="showEstimateFailed"
+      class="basis-full text-xs text-destructive"
+      role="alert"
+    >
+      {{ $t("serp.keywordsPage.bulkBar.estimateFailed") }}
+    </p>
+    <p
+      v-else-if="estimate?.current && estimate.reactivate"
       class="basis-full text-xs text-muted-foreground"
       role="status"
     >

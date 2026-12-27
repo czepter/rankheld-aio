@@ -1,7 +1,10 @@
 import { createError, defineEventHandler, getRouterParams, readBody } from "h3";
 
 import { requireProjectAccess } from "#server/services/projects/access";
-import { bulkUpdateTrackedKeywordFetchFrequency } from "#server/services/serp/writes";
+import {
+  bulkUpdateTrackedKeywordFetchFrequency,
+  MAX_BULK_TRACKED_KEYWORD_IDS,
+} from "#server/services/serp/writes";
 import { hidingAmounts } from "#server/services/spend/owner-amounts";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
@@ -28,6 +31,9 @@ export default defineEventHandler(async (event) => {
       : [];
     if (ids.length === 0) {
       throw createError({ statusCode: 400, statusMessage: "No ids provided" });
+    }
+    if (ids.length > MAX_BULK_TRACKED_KEYWORD_IDS) {
+      throw createError({ statusCode: 400, statusMessage: "Too many ids" });
     }
     if (!isSerpFetchFrequency(body?.fetchFrequency)) {
       throw createError({

@@ -151,7 +151,7 @@ async function applyTrackedKeywordUpdate(
  * exceed this; the adapters reject that with 400 rather than accept a
  * request that would otherwise time out and roll the whole batch back.
  */
-export const MAX_BULK_TRACKED_KEYWORD_IDS = 200;
+export { MAX_BULK_TRACKED_KEYWORD_IDS } from "~~/shared/utils/tracked-keyword-bulk";
 
 /**
  * Applies one patch across many tracked keywords. Delegates per-keyword to

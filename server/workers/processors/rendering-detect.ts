@@ -278,6 +278,12 @@ export async function processRenderingDetection(job: {
       if (signal) signals.push(signal);
     }
 
+    if (signals.length === 0) {
+      throw new Error(
+        `Rendering detection failed: none of the ${sampledUrls.length} sampled URLs produced a usable signal`,
+      );
+    }
+
     // Detect rendering mode based on signals
     const { mode, confidence } = detectRenderingMode(signals);
 

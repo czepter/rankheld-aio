@@ -76,14 +76,18 @@ export type McpOAuthStore = {
   findAuthorizationCodeByHash(
     codeHash: string,
   ): Promise<McpAuthorizationCodeRecord | null>;
-  markAuthorizationCodeUsed(codeHash: string, usedAt: Date): Promise<void>;
+  markAuthorizationCodeUsed(codeHash: string, usedAt: Date): Promise<boolean>;
   createRefreshToken(
     input: McpRefreshTokenRecord,
   ): Promise<McpRefreshTokenRecord>;
   findRefreshTokenByHash(
     tokenHash: string,
   ): Promise<McpRefreshTokenRecord | null>;
-  rotateRefreshToken(tokenHash: string, rotatedAt: Date): Promise<void>;
+  rotateRefreshToken(
+    tokenHash: string,
+    rotatedAt: Date,
+    nextToken: McpRefreshTokenRecord,
+  ): Promise<boolean>;
   revokeRefreshTokenFamily(familyId: string, revokedAt: Date): Promise<void>;
   revokeRefreshToken(tokenHash: string, revokedAt: Date): Promise<void>;
   findActiveConsent(
@@ -222,18 +226,24 @@ function validateRedirectUri(value: unknown) {
 }
 
 export async function registerMcpClient(
-  body: RegisterClientRequest,
+  body: RegisterClientRequest | null | undefined,
   store: McpOAuthStore,
   verifiedOrigin: string | null = null,
 ) {
-  if (!Array.isArray(body.redirect_uris) || body.redirect_uris.length === 0) {
+  const payload: RegisterClientRequest =
+    body && typeof body === "object" && !Array.isArray(body) ? body : {};
+
+  if (
+    !Array.isArray(payload.redirect_uris) ||
+    payload.redirect_uris.length === 0
+  ) {
     throw oauthError(400, "invalid_request", "redirect_uris is required");
   }
 
-  const redirectUris = body.redirect_uris.map(validateRedirectUri);
+  const redirectUris = payload.redirect_uris.map(validateRedirectUri);
   const clientName =
-    typeof body.client_name === "string" && body.client_name.trim()
-      ? body.client_name.trim()
+    typeof payload.client_name === "string" && payload.client_name.trim()
+      ? payload.client_name.trim()
       : "Rankheld MCP Client";
   // RFC 7591 makes `scope` optional at registration. Clients that omit it
   // (Claude's connectors among them) otherwise get a narrow default and then
@@ -242,17 +252,17 @@ export async function registerMcpClient(
   // Register the full supported set when scope is omitted; /oauth-consent stays
   // the real grant gate, so the user still approves exactly what is granted.
   const scope = assertKnownScopes(
-    typeof body.scope === "string" && body.scope.trim()
-      ? body.scope
+    typeof payload.scope === "string" && payload.scope.trim()
+      ? payload.scope
       : ALL_OAUTH_SCOPES.join(" "),
   );
   const hasTokenEndpointAuthMethod = Object.prototype.hasOwnProperty.call(
-    body,
+    payload,
     "token_endpoint_auth_method",
   );
   if (
     hasTokenEndpointAuthMethod &&
-    body.token_endpoint_auth_method !== "none"
+    payload.token_endpoint_auth_method !== "none"
   ) {
     throw oauthError(
       400,
@@ -467,6 +477,7 @@ async function buildTokenResponse(
     scope: string;
     familyId?: string;
     issueRefreshToken: boolean;
+    existingRefreshToken?: string;
   },
   store: McpOAuthStore,
   tokenOptions: McpTokenIssuerOptions,
@@ -494,8 +505,8 @@ async function buildTokenResponse(
     tokenOptions.secret,
   );
 
-  let refreshToken: string | undefined;
-  if (input.issueRefreshToken) {
+  let refreshToken: string | undefined = input.existingRefreshToken;
+  if (input.issueRefreshToken && !refreshToken) {
     refreshToken = createOpaqueToken();
     await store.createRefreshToken({
       tokenHash: hashToken(refreshToken),
@@ -541,7 +552,13 @@ export async function exchangeAuthorizationCode(
     throw oauthError(400, "invalid_grant", "Invalid authorization code");
   }
 
-  await store.markAuthorizationCodeUsed(code.codeHash, new Date());
+  const consumed = await store.markAuthorizationCodeUsed(
+    code.codeHash,
+    new Date(),
+  );
+  if (!consumed) {
+    throw oauthError(400, "invalid_grant", "Invalid authorization code");
+  }
 
   return buildTokenResponse(
     {
@@ -596,7 +613,27 @@ export async function refreshMcpAccessToken(
     throw oauthError(400, "invalid_grant", "Invalid refresh token");
   }
 
-  await store.rotateRefreshToken(tokenHash, new Date());
+  const resourceScopes = new Set(allowedScopesFor(token.resource, tokenOptions));
+  const tokenScopes = token.scope.split(/\s+/).filter(Boolean);
+  if (tokenScopes.some((item) => !resourceScopes.has(item))) {
+    throw oauthError(400, "invalid_scope", "Scope not valid for this resource");
+  }
+
+  const now = new Date();
+  const nextRefreshToken = createOpaqueToken();
+  const rotated = await store.rotateRefreshToken(tokenHash, now, {
+    tokenHash: hashToken(nextRefreshToken),
+    familyId: token.familyId,
+    clientId: token.clientId,
+    userId: token.userId,
+    resource: token.resource,
+    scope: token.scope,
+    expiresAt: new Date(now.getTime() + REFRESH_TOKEN_TTL_MS),
+  });
+  if (!rotated) {
+    await store.revokeRefreshTokenFamily(token.familyId, new Date());
+    throw oauthError(400, "invalid_grant", "Refresh token reuse detected");
+  }
 
   return buildTokenResponse(
     {
@@ -605,7 +642,8 @@ export async function refreshMcpAccessToken(
       resource: token.resource,
       scope: token.scope,
       familyId: token.familyId,
-      issueRefreshToken: true,
+      issueRefreshToken: false,
+      existingRefreshToken: nextRefreshToken,
     },
     store,
     tokenOptions,
@@ -638,7 +676,11 @@ export function createMemoryMcpOAuthStore(): McpOAuthStore {
     },
     async markAuthorizationCodeUsed(codeHash, usedAt) {
       const code = codes.get(codeHash);
-      if (code) code.usedAt = usedAt;
+      if (!code || code.usedAt || code.expiresAt.getTime() <= usedAt.getTime()) {
+        return false;
+      }
+      code.usedAt = usedAt;
+      return true;
     },
     async createRefreshToken(input) {
       refreshTokens.set(input.tokenHash, { ...input });
@@ -648,9 +690,19 @@ export function createMemoryMcpOAuthStore(): McpOAuthStore {
       const token = refreshTokens.get(tokenHash);
       return token ? { ...token } : null;
     },
-    async rotateRefreshToken(tokenHash, rotatedAt) {
+    async rotateRefreshToken(tokenHash, rotatedAt, nextToken) {
       const token = refreshTokens.get(tokenHash);
-      if (token) token.rotatedAt = rotatedAt;
+      if (
+        !token ||
+        token.rotatedAt ||
+        token.revokedAt ||
+        token.expiresAt.getTime() <= rotatedAt.getTime()
+      ) {
+        return false;
+      }
+      token.rotatedAt = rotatedAt;
+      refreshTokens.set(nextToken.tokenHash, { ...nextToken });
+      return true;
     },
     async revokeRefreshTokenFamily(familyId, revokedAt) {
       for (const token of refreshTokens.values()) {
