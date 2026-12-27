@@ -284,25 +284,33 @@ async function getBackfillCoverage(projectGscPropertyId: number) {
   }));
 }
 
-async function getLatestBackfillJobs(projectGscPropertyId: number) {
-  const jobs = await syncJobRepo.allByPropertyIdDesc(projectGscPropertyId);
+async function getLatestSyncJobs(projectGscPropertyId: number): Promise<{
+  latestByLevel: Map<GscLevel, SyncJobRow>;
+  latestIncrementalJob: SyncJobRow | null;
+}> {
+  const jobs =
+    await syncJobRepo.latestPerKindByPropertyId(projectGscPropertyId);
   const latestByLevel = new Map<GscLevel, SyncJobRow>();
+  let latestIncrementalJob: SyncJobRow | null = null;
 
   for (const job of jobs) {
+    if (job.kind === GSC_INCREMENTAL_KIND) {
+      if (!latestIncrementalJob || job.id > latestIncrementalJob.id) {
+        latestIncrementalJob = job;
+      }
+      continue;
+    }
+
     const level = levelFromJobKind(job.kind);
-    if (level && !latestByLevel.has(level)) {
-      latestByLevel.set(level, job);
+    if (level) {
+      const existing = latestByLevel.get(level);
+      if (!existing || job.id > existing.id) {
+        latestByLevel.set(level, job);
+      }
     }
   }
 
-  return latestByLevel;
-}
-
-async function getLatestProjectSyncJob(
-  projectGscPropertyId: number,
-  kind: string,
-) {
-  return syncJobRepo.latestByPropertyAndKind(projectGscPropertyId, kind);
+  return { latestByLevel, latestIncrementalJob };
 }
 
 function mergeCoverageWithJobStatus(
@@ -404,21 +412,28 @@ export async function getProjectGscSyncOverview(args: {
   const connection = property?.gscConnectionId
     ? connectionById.get(property.gscConnectionId)
     : undefined;
-  const quota = connection
-    ? await quotaStatusForEmail(connection.googleAccountEmail)
-    : null;
-  const events = await listProjectSyncEvents({
-    projectId: project.id,
-    limit: 25,
-  });
+  const [
+    quota,
+    events,
+    coverage,
+    { latestByLevel: latestJobs, latestIncrementalJob },
+  ] = await Promise.all([
+    connection
+      ? quotaStatusForEmail(connection.googleAccountEmail)
+      : Promise.resolve(null),
+    listProjectSyncEvents({
+      projectId: project.id,
+      limit: 25,
+    }),
+    property ? getBackfillCoverage(property.id) : Promise.resolve([]),
+    property
+      ? getLatestSyncJobs(property.id)
+      : Promise.resolve({
+          latestByLevel: new Map<GscLevel, SyncJobRow>(),
+          latestIncrementalJob: null,
+        }),
+  ]);
   const lastActivity = events.items[0] ?? null;
-  const coverage = property ? await getBackfillCoverage(property.id) : [];
-  const latestJobs = property
-    ? await getLatestBackfillJobs(property.id)
-    : new Map<GscLevel, SyncJobRow>();
-  const latestIncrementalJob = property
-    ? await getLatestProjectSyncJob(property.id, GSC_INCREMENTAL_KIND)
-    : null;
   const levels = mergeCoverageWithJobStatus(coverage, latestJobs);
   const plannedEndDate = new Date();
   const plannedStartDate = property
