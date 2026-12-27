@@ -1,0 +1,30 @@
+name: arm64 start test
+on:
+  push:
+    branches:
+      - test/v021-arm64-start
+permissions:
+  contents: read
+jobs:
+  start-test:
+    name: start test (arm64)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 9d6bae8345f31f29c6881fc64709818217db75da
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          target: runtime
+          platforms: linux/arm64
+          load: true
+          push: false
+          tags: rankheld-smoke
+          build-args: |
+            SENTRY_RELEASE=9d6bae8345f31f29c6881fc64709818217db75da
+      - name: Start test
+        run: scripts/smoke-image.sh rankheld-smoke
