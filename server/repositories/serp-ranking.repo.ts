@@ -301,7 +301,7 @@ export async function listBySerpKeywordIdSinceDate(
 /**
  * Same as listBySerpKeywordIdSinceDate but bounded on both sides — needed
  * for a comparison window (ends before "today") and for a custom date range
- * that doesn't end today. Consumed by getTrackedKeywordHistory/Detail.
+ * that doesn't end today. Consumed by page-comparison and tests.
  */
 export async function listBySerpKeywordIdInRange(
   serpKeywordId: number,
@@ -311,6 +311,57 @@ export async function listBySerpKeywordIdInRange(
 ): Promise<SerpRankingRow[]> {
   const rows = await db
     .select()
+    .from(serpRankings)
+    .where(
+      and(
+        visibleTo(
+          visibleToProject,
+          serpRankings.serpKeywordId,
+          serpRankings.date,
+        ),
+        eq(serpRankings.serpKeywordId, serpKeywordId),
+        gte(serpRankings.date, startDate),
+        lte(serpRankings.date, endDate),
+      ),
+    )
+    .orderBy(serpRankings.date);
+  return cutToViewer(visibleToProject, rows);
+}
+
+export type HistoryRankingRow = {
+  serpKeywordId: number;
+  date: string;
+  items: unknown;
+  features: string[];
+  featureItems: unknown;
+  resultCount: number;
+  seResultsCount: number | null;
+};
+
+/**
+ * Narrow date-range read for `getTrackedKeywordHistory`: keeps organic `items`
+ * (required unconditionally for `serpMovement` via `computeSerpMovement` as
+ * well as tracked-competitor positions) plus `features`, `featureItems`, and
+ * coverage counts, while dropping `aiOverviewSections` JSONB and the other 9
+ * unused metadata columns. Preserves `visibleTo` in `WHERE` and `cutToViewer`
+ * on the returned rows.
+ */
+export async function listHistoryBySerpKeywordIdInRange(
+  serpKeywordId: number,
+  startDate: string,
+  endDate: string,
+  visibleToProject?: number,
+): Promise<HistoryRankingRow[]> {
+  const rows = await db
+    .select({
+      serpKeywordId: serpRankings.serpKeywordId,
+      date: serpRankings.date,
+      items: serpRankings.items,
+      features: serpRankings.features,
+      featureItems: serpRankings.featureItems,
+      resultCount: serpRankings.resultCount,
+      seResultsCount: serpRankings.seResultsCount,
+    })
     .from(serpRankings)
     .where(
       and(

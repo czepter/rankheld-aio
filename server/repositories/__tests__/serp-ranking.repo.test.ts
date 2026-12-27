@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   listBySerpKeywordIds,
+  listHistoryBySerpKeywordIdInRange,
   listLatestItemsBySerpKeywordIds,
   listRecentFeatureItemsBySerpKeywordIds,
 } from "#server/repositories/serp-ranking.repo";
@@ -264,6 +265,135 @@ describe("serp-ranking.repo", () => {
       // serp-viewer.ts never cuts featureItems
       expect(viewerSerpDepthMock).not.toHaveBeenCalled();
       expect(rows).toEqual([{ date: "2026-12-20", featureItems }]);
+    });
+  });
+
+  describe("listHistoryBySerpKeywordIdInRange", () => {
+    it("projects only history columns (keeps items, drops ai_overview_sections and metadata), preserves visibleTo, and applies cutToViewer", async () => {
+      viewerSerpDepthMock.mockResolvedValue(10);
+      const featureItems = [
+        {
+          type: "compare_sites",
+          rank: 1,
+          domain: "acme.de",
+          url: "https://acme.de/",
+          title: "Acme",
+          blockRankAbsolute: 3,
+          rating: null,
+          phone: null,
+          cid: null,
+        },
+      ];
+      executeMock.mockResolvedValueOnce([
+        [
+          101,
+          "2026-12-26",
+          [
+            {
+              rank: 2,
+              domain: "acme.de",
+              url: "https://acme.de/",
+              title: "Acme",
+            },
+            {
+              rank: 25,
+              domain: "deep.de",
+              url: "https://deep.de/",
+              title: "Deep",
+            },
+          ],
+          ["compare_sites", "people_also_ask"],
+          featureItems,
+          50,
+          42000,
+        ],
+      ]);
+
+      const rows = await listHistoryBySerpKeywordIdInRange(
+        101,
+        "2026-12-01",
+        "2026-12-27",
+        7,
+      );
+
+      expect(executeMock).toHaveBeenCalledTimes(1);
+      const [query, params] = executeMock.mock.calls[0]!;
+
+      // Exact narrow projection: keeps items for serpMovement & competitors,
+      // drops ai_overview_sections JSONB and 9 unused metadata columns
+      expect(query).toMatch(
+        /^select "serp_keyword_id", "date", "items", "features", "feature_items", "result_count", "se_results_count" from "serp_rankings" where /i,
+      );
+      expect(query).toContain('"items"');
+      for (const dropped of [
+        "ai_overview_sections",
+        "top_domain",
+        "top_domain_rank",
+        "check_url",
+        "item_types",
+        "spell_correction",
+        "refinement_chips",
+        "provider_task_id",
+        "raw_storage_key",
+        "fetched_at",
+      ]) {
+        expect(query).not.toContain(`"${dropped}"`);
+      }
+
+      // Preserves visibleTo, date bounds, and ascending date order
+      expect(query).toContain('not exists (select 1 from "serp_day_withheld"');
+      expect(query).toContain('"serp_day_withheld"."project_id" = $1');
+      expect(query).toMatch(/order by "serp_rankings"\."date"$/i);
+      expect(params).toEqual([7, 101, "2026-12-01", "2026-12-27"]);
+
+      // cutToViewer cuts organic items > depth (10) and caps resultCount,
+      // while preserving features and featureItems untouched
+      expect(viewerSerpDepthMock).toHaveBeenCalledWith(7);
+      expect(rows).toEqual([
+        {
+          serpKeywordId: 101,
+          date: "2026-12-26",
+          items: [
+            {
+              rank: 2,
+              domain: "acme.de",
+              url: "https://acme.de/",
+              title: "Acme",
+            },
+          ],
+          features: ["compare_sites", "people_also_ask"],
+          featureItems,
+          resultCount: 1,
+          seResultsCount: 42000,
+        },
+      ]);
+    });
+
+    it("omits serp_day_withheld and skips cutToViewer when visibleToProject is undefined", async () => {
+      executeMock.mockResolvedValueOnce([
+        [
+          101,
+          "2026-12-26",
+          [{ rank: 55, domain: "deep.de", url: "https://deep.de/", title: "" }],
+          ["ai_overview"],
+          [],
+          55,
+          null,
+        ],
+      ]);
+
+      const rows = await listHistoryBySerpKeywordIdInRange(
+        101,
+        "2026-12-01",
+        "2026-12-27",
+      );
+
+      const [query, params] = executeMock.mock.calls[0]!;
+      expect(query).not.toContain("serp_day_withheld");
+      expect(params).toEqual([101, "2026-12-01", "2026-12-27"]);
+      expect(viewerSerpDepthMock).not.toHaveBeenCalled();
+      expect(rows[0]?.items).toHaveLength(1);
+      expect(rows[0]?.resultCount).toBe(55);
     });
   });
 
