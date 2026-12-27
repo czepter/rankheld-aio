@@ -17,20 +17,57 @@ export type GscApiRow = {
   position: number;
 };
 
+export const POSTGRES_INSERT_PARAMETER_BUDGET = 60_000;
+
 /**
- * Row-shaping + upsert dispatch for a single GSC level, moved verbatim from
- * the identical (per-level) `rows.map((row) => ({...}))` +
- * `db.insert(...).onConflictDoUpdate(...)` blocks duplicated across
- * server/workers/processors/gsc-incremental.ts and gsc-backfill.ts. Both
- * processors now share this module rather than each keeping their own copy
- * of the seven-way level switch.
+ * Splits a batch of rows into chunks whose total Postgres bind parameters
+ * stay within `POSTGRES_INSERT_PARAMETER_BUDGET` (60,000 — safely below
+ * Postgres's 65,534 bind-parameter limit per statement).
+ */
+export function chunkRowsForInsert<T>(
+  rows: T[],
+  parametersPerRow: number,
+): T[][] {
+  if (parametersPerRow < 1) {
+    throw new Error("parametersPerRow must be greater than 0");
+  }
+
+  const maxRowsPerInsert = Math.max(
+    1,
+    Math.floor(POSTGRES_INSERT_PARAMETER_BUDGET / parametersPerRow),
+  );
+  const chunks: T[][] = [];
+
+  for (let index = 0; index < rows.length; index += maxRowsPerInsert) {
+    chunks.push(rows.slice(index, index + maxRowsPerInsert));
+  }
+
+  return chunks;
+}
+
+/**
+ * Row-shaping + chunked upsert dispatch for a single GSC level, shared by
+ * both `gsc-incremental.ts` and `gsc-backfill.ts`.
  *
- * gsc-incremental.ts calls this once per GSC API page (unchunked).
- * gsc-backfill.ts calls this once per `chunkRowsForInsert` chunk — chunking
- * operates on the raw API rows before they reach here, so the row-shaping
- * logic is identical either way.
+ * Rows are chunked centrally via `chunkRowsForInsert` so a full 25,000-row
+ * Search Console API page never exceeds Postgres's 65,534 bind-parameter
+ * limit regardless of which caller invokes this function.
  */
 export async function upsertGscLevelRows(
+  level: GscLevel,
+  projectGscPropertyId: number,
+  rows: GscApiRow[],
+): Promise<void> {
+  if (rows.length === 0) return;
+
+  const chunks = chunkRowsForInsert(rows, parametersPerRowForLevel(level));
+
+  for (const chunk of chunks) {
+    await upsertGscLevelChunk(level, projectGscPropertyId, chunk);
+  }
+}
+
+async function upsertGscLevelChunk(
   level: GscLevel,
   projectGscPropertyId: number,
   rows: GscApiRow[],

@@ -19,6 +19,15 @@ vi.mock("#server/utils/rate-limiter", () => ({
   })),
 }));
 
+vi.mock("#server/infra/logger", () => ({
+  componentLogger: () => ({
+    debug: vi.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+  }),
+}));
+
 import {
   classifyGscRequestError,
   GscClient,
@@ -62,6 +71,46 @@ describe("GscClient", () => {
         }),
       }),
     );
+  });
+
+  it("returns fetched GSC rows even if Redis fails when recording sync timestamp (RANKH-191)", async () => {
+    const fetchedRows = [
+      {
+        keys: ["2026-06-25"],
+        clicks: 12,
+        impressions: 340,
+        ctr: 0.035,
+        position: 4.2,
+      },
+    ];
+    gscClientMocks.request.mockResolvedValue({ data: { rows: fetchedRows } });
+
+    const redis = {
+      set: vi.fn(async () => {
+        throw new Error("Connection is closed.");
+      }),
+    };
+    const client = new GscClient(
+      "access-token",
+      "refresh-token",
+      redis as never,
+      "user@example.com",
+    );
+
+    const rows = await client.query(
+      "sc-domain:example.com",
+      "daily",
+      "2026-06-20",
+      "2026-06-25",
+      0,
+      42,
+    );
+
+    expect(redis.set).toHaveBeenCalledWith(
+      "gsc:property:42:last_sync_at",
+      expect.any(String),
+    );
+    expect(rows).toEqual(fetchedRows);
   });
 });
 

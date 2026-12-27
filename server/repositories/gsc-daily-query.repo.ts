@@ -31,7 +31,10 @@ import {
   type BrandRule,
   type BrandSegment,
 } from "~~/shared/utils/brand-match";
-import type { LinkWindow } from "#server/repositories/gsc-daily-page.repo";
+import {
+  LINK_PAGE_ID_BATCH_SIZE,
+  type LinkWindow,
+} from "#server/repositories/gsc-daily-page.repo";
 import {
   gscDailyQuery,
   gscDailyQueryCountry,
@@ -147,7 +150,7 @@ export async function linkPageId(
 }
 
 /**
- * Batched form of `linkPageId`: one UPDATE for an entire page-discovery run
+ * Batched form of `linkPageId`: chunked UPDATEs for a page-discovery run
  * instead of one per URL — see the identical rationale on
  * `linkPageIdBatch` in gsc-daily-page.repo.ts, which this mirrors.
  */
@@ -158,24 +161,28 @@ export async function linkPageIdBatch(
 ): Promise<void> {
   if (urlToPageId.size === 0) return;
   const entries = [...urlToPageId.entries()];
-  const urls = entries.map(([url]) => url);
-  const cases = entries.map(([url, pageId]) => sql`WHEN ${url} THEN ${pageId}`);
 
-  await db
-    .update(gscDailyQueryPage)
-    .set({
-      pageId: sql`(CASE ${gscDailyQueryPage.pageUrl} ${sql.join(cases, sql` `)} END)::integer`,
-    })
-    .where(
-      and(
-        eq(gscDailyQueryPage.projectGscPropertyId, projectGscPropertyId),
-        inArray(gscDailyQueryPage.pageUrl, urls),
-        gte(gscDailyQueryPage.date, window.startDate),
-        lte(gscDailyQueryPage.date, window.endDate),
-        isNull(gscDailyQueryPage.pageId),
-      ),
-    )
-    .execute();
+  for (let i = 0; i < entries.length; i += LINK_PAGE_ID_BATCH_SIZE) {
+    const chunk = entries.slice(i, i + LINK_PAGE_ID_BATCH_SIZE);
+    const urls = chunk.map(([url]) => url);
+    const cases = chunk.map(([url, pageId]) => sql`WHEN ${url} THEN ${pageId}`);
+
+    await db
+      .update(gscDailyQueryPage)
+      .set({
+        pageId: sql`(CASE ${gscDailyQueryPage.pageUrl} ${sql.join(cases, sql` `)} END)::integer`,
+      })
+      .where(
+        and(
+          eq(gscDailyQueryPage.projectGscPropertyId, projectGscPropertyId),
+          inArray(gscDailyQueryPage.pageUrl, urls),
+          gte(gscDailyQueryPage.date, window.startDate),
+          lte(gscDailyQueryPage.date, window.endDate),
+          isNull(gscDailyQueryPage.pageId),
+        ),
+      )
+      .execute();
+  }
 }
 
 /**

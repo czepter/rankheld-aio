@@ -7,6 +7,20 @@ export type WorkerTaskEventRow = typeof workerTaskEvents.$inferSelect;
 export type WorkerTaskEventInsert = typeof workerTaskEvents.$inferInsert;
 
 /**
+ * Legacy rows written before RANKH-191 stored `"completed"` / `"failed"` in
+ * `worker_task_events.status`. Status filters expand canonical values so those
+ * historical rows remain visible alongside `"success"` / `"failure"`.
+ */
+const LEGACY_STATUS_ALIASES: Record<string, readonly string[]> = {
+  success: ["success", "completed"],
+  failure: ["failure", "failed"],
+};
+
+export function expandWorkerTaskEventStatuses(status: string): string[] {
+  return [...(LEGACY_STATUS_ALIASES[status] ?? [status])];
+}
+
+/**
  * Append one audit row. Split out of server/utils/worker-task-audit.ts
  * (spec 5.1), which held its own `db.insert(...)` behind a util-shaped name.
  *
@@ -107,7 +121,10 @@ export async function findLatestFailureSince(
     .where(
       and(
         inArray(workerTaskEvents.taskName, taskNames),
-        eq(workerTaskEvents.status, "failure"),
+        inArray(
+          workerTaskEvents.status,
+          expandWorkerTaskEventStatuses("failure"),
+        ),
         isNotNull(workerTaskEvents.errorMessage),
         gte(workerTaskEvents.createdAt, since),
       ),
@@ -147,7 +164,14 @@ export async function listPaged(
     filters.eventType
       ? eq(workerTaskEvents.eventType, filters.eventType)
       : undefined,
-    filters.status ? eq(workerTaskEvents.status, filters.status) : undefined,
+    filters.status
+      ? (() => {
+          const statuses = expandWorkerTaskEventStatuses(filters.status);
+          return statuses.length > 1
+            ? inArray(workerTaskEvents.status, statuses)
+            : eq(workerTaskEvents.status, statuses[0]!);
+        })()
+      : undefined,
     filters.source ? eq(workerTaskEvents.source, filters.source) : undefined,
     // SERP measurement diagnostics ride in `summary` (see serp-fetch events).
     filters.measurementStatus
