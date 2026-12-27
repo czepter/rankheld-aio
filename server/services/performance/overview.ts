@@ -3,7 +3,9 @@ import * as gscDailyPageRepo from "#server/repositories/gsc-daily-page.repo";
 import * as gscDailyQueryRepo from "#server/repositories/gsc-daily-query.repo";
 import * as gscDailyRepo from "#server/repositories/gsc-daily.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
+import type { KeywordQueryRow } from "#server/repositories/keyword-query.repo";
 import * as keywordQueryRepo from "#server/repositories/keyword-query.repo";
+import type { PageRow } from "#server/repositories/page.repo";
 import * as pageRepo from "#server/repositories/page.repo";
 import * as unassignedKeywordDailyRepo from "#server/repositories/unassigned-keyword-daily.repo";
 import { fetchReachTotals } from "#server/services/performance/overview-reach";
@@ -47,6 +49,92 @@ import {
 
 export type ProjectOverview = Record<string, unknown>;
 
+export type ShapedTopQuery = ReturnType<typeof buildTopQueries>[number];
+
+export type ProjectOverviewContext = {
+  propertyIds: number[];
+  pageIdentityRows: PageRow[] | null;
+  keywordQueryRows: KeywordQueryRow[];
+  lookedUpNormalizedQueries: string[];
+};
+
+/**
+ * Slim top-10 GSC query reader for callers (such as `getProjectMovers`) that
+ * only need `topQueries` without paying for the full overview's daily trend,
+ * ranking reach, and top-pages scans. Still reads `unassigned_keyword_daily`
+ * because `buildTopQueries` sorts real + synthetic rows by clicks and slices
+ * to 10, so high unassigned clicks can displace the 10th real query.
+ */
+export async function getProjectTopQueries(
+  projectId: number,
+  filters: ProjectPerformanceRequestFilters,
+  now: Date = new Date(),
+): Promise<ShapedTopQuery[]> {
+  const propertyRows = await gscPropertyRepo.findByProjectIds([projectId]);
+  const propertyIds = propertyRows.map((p) => p.id);
+
+  if (propertyIds.length === 0) {
+    return [];
+  }
+
+  const since = filters.startDate;
+  const endDate = filters.endDate;
+  const { recentSince, previousSince } = calculateTrendWindows(now);
+  const unassignedCountry =
+    filters.country === "all"
+      ? UNASSIGNED_KEYWORD_COUNTRY_ALL
+      : filters.country;
+
+  const [unassignedRow, topQueries] = await Promise.all([
+    unassignedKeywordDailyRepo.sumByDateRange(
+      propertyIds,
+      since,
+      endDate,
+      unassignedCountry,
+    ),
+    gscDailyQueryRepo.topQueriesByDateRange(
+      propertyIds,
+      since,
+      endDate,
+      filters.country,
+      recentSince,
+      previousSince,
+    ) as Promise<TopQuery[]>,
+  ]);
+
+  const unassignedClicks = toNumber(unassignedRow?.clicks);
+  const unassignedImpressions = toNumber(unassignedRow?.impressions);
+
+  if (
+    topQueries.length === 0 &&
+    unassignedClicks === 0 &&
+    unassignedImpressions === 0
+  ) {
+    return [];
+  }
+
+  const keywordQueryRows = await keywordQueryRepo.listByNormalizedQueries(
+    projectId,
+    [
+      ...topQueries.map((q) => normalizeProjectKeywordQuery(q.query)),
+      UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
+    ],
+  );
+  const keywordQueryByNormalizedQuery = new Map(
+    keywordQueryRows.map((row) => [row.normalizedQuery, row]),
+  );
+
+  return buildTopQueries(
+    topQueries,
+    keywordQueryByNormalizedQuery,
+    UNASSIGNED_KEYWORD_QUERY,
+    UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
+    unassignedClicks,
+    unassignedImpressions,
+    normalizeProjectKeywordQuery,
+  );
+}
+
 /**
  * Domain-level project overview (KPIs, trend, ranking summary, top
  * queries/pages) for a user, ready for an adapter to serialize into whatever
@@ -69,6 +157,8 @@ export async function getProjectOverview(
     current: ProjectPerformanceKpiTotals,
     previous: ProjectPerformanceKpiTotals,
   ) => void,
+  /** Gets already-loaded lookup context so callers avoid duplicate scans. */
+  onContext?: (context: ProjectOverviewContext) => void,
 ): Promise<ProjectOverview> {
   const project = await requireProjectAccess(
     userId,
@@ -81,6 +171,12 @@ export async function getProjectOverview(
   const propertyIds = propertyRows.map((p) => p.id);
 
   if (propertyIds.length === 0) {
+    onContext?.({
+      propertyIds: [],
+      pageIdentityRows: null,
+      keywordQueryRows: [],
+      lookedUpNormalizedQueries: [],
+    });
     return {
       projectCuid,
       startDate: filters.startDate,
@@ -242,12 +338,13 @@ export async function getProjectOverview(
     previousSince,
   )) as TopQuery[];
 
+  const lookedUpNormalizedQueries = [
+    ...topQueries.map((q) => normalizeProjectKeywordQuery(q.query)),
+    UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
+  ];
   const keywordQueryRows = await keywordQueryRepo.listByNormalizedQueries(
     project.id,
-    [
-      ...topQueries.map((q) => normalizeProjectKeywordQuery(q.query)),
-      UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
-    ],
+    lookedUpNormalizedQueries,
   );
   const keywordQueryByNormalizedQuery = new Map(
     keywordQueryRows.map((row) => [row.normalizedQuery, row]),
@@ -264,6 +361,12 @@ export async function getProjectOverview(
   )) as TopPage[];
 
   const pageIdentityRows = await pageRepo.listByProjectId(project.id);
+  onContext?.({
+    propertyIds,
+    pageIdentityRows,
+    keywordQueryRows,
+    lookedUpNormalizedQueries,
+  });
   const pageIdentities: ProjectPageIdentity[] = pageIdentityRows.map(
     (page) => ({
       id: page.id,
