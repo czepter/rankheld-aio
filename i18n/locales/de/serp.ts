@@ -279,6 +279,10 @@ export default {
         errorUpdate: "Aktualisieren fehlgeschlagen. Bitte erneut versuchen.",
         noneUpdated: "Keine Änderung",
         groupStillAssigned: "{count} weiterhin zugeordnet (Regel)",
+        tooManySelected:
+          "Maximal {max} Keywords gleichzeitig bearbeitbar ({count} ausgewählt). Auswahl verkleinern, um Sammelaktionen zu nutzen.",
+        estimateFailed:
+          "Kostenschätzung konnte nicht geladen werden. Frequenzänderung und Reaktivierung sind gesperrt.",
       },
     },
     detail: {

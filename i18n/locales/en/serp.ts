@@ -279,6 +279,10 @@ export default {
         errorUpdate: "Update failed. Please try again.",
         noneUpdated: "No change",
         groupStillAssigned: "{count} still assigned (rule)",
+        tooManySelected:
+          "At most {max} keywords can be edited at once ({count} selected). Narrow your selection to use bulk actions.",
+        estimateFailed:
+          "Cost estimate could not be loaded. Changing frequency and reactivating are disabled.",
       },
     },
     detail: {
