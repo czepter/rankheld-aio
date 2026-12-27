@@ -214,7 +214,7 @@ function calculatePositionChange(
   recentWeightTotal: unknown,
   previousWeightedPositionTotal: unknown,
   previousWeightTotal: unknown,
-): number {
+): number | null {
   const recentPosition = calculatePosition(
     toNullableNumber(recentWeightedPositionTotal) ?? null,
     toNullableNumber(recentWeightTotal) ?? null,
@@ -224,8 +224,9 @@ function calculatePositionChange(
     toNullableNumber(previousWeightTotal) ?? null,
   );
 
+  /* No data in one of the two windows is unknown, not "unchanged". */
   if (recentPosition === null || previousPosition === null) {
-    return 0;
+    return null;
   }
 
   return Math.round((previousPosition - recentPosition) * 10) / 10;

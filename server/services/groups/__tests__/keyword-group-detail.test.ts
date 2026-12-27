@@ -1,3 +1,4 @@
+import { DrizzleQueryError } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getKeywordGroupDetail } from "#server/services/groups/keyword-group-detail";
 import { DbUnavailableError } from "#server/utils/db-retry";
@@ -46,14 +47,15 @@ vi.mock("#server/repositories/page.repo", () => ({
   listByProjectId: listPagesByProjectIdMock,
 }));
 
-function transientConnectionError(): Error {
-  const cause = Object.assign(new Error("connection failure"), {
-    code: "08006",
+/** A dropped connection as production sees it: postgres-js, wrapped by drizzle. */
+function transientConnectionError(code = "CONNECTION_CLOSED"): Error {
+  const cause = Object.assign(new Error(`write ${code} db:5432`), {
+    code,
+    errno: code,
+    address: "db",
+    port: 5432,
   });
-  cause.name = "PostgresError";
-  const wrapper = new Error("Failed query: select ...", { cause });
-  wrapper.name = "DrizzleQueryError";
-  return wrapper;
+  return new DrizzleQueryError("select ...", [], cause);
 }
 
 const filters: ProjectPerformanceRequestFilters = {
@@ -427,4 +429,41 @@ describe("getKeywordGroupDetail DB retry behavior", () => {
 
     expect(historicalPageRowsByQueriesMock).toHaveBeenCalledTimes(1);
   });
+
+  const lookups = [
+    ["requireProjectAccess", requireProjectAccessMock],
+    ["findGroupByProjectAndCuid", findGroupByProjectAndCuidMock],
+    ["listRulesByGroupId", listRulesByGroupIdMock],
+    ["listQueryCandidatesByProject", listQueryCandidatesByProjectMock],
+    ["listProjectGscPropertyIds", listProjectGscPropertyIdsMock],
+    ["listByProjectId (pages)", listPagesByProjectIdMock],
+  ] as const;
+
+  it.each(lookups)("retries a closed connection on %s", async (_name, mock) => {
+    mock.mockRejectedValueOnce(transientConnectionError());
+
+    const result = await getKeywordGroupDetail(
+      "user-1",
+      "proj-1",
+      "grp-1",
+      filters,
+      NOW,
+    );
+
+    expect(result.members).toHaveLength(1);
+    expect(result.trend).toHaveLength(1);
+  });
+
+  it.each(["ECONNRESET", "ECONNREFUSED", "EPIPE", "57P01"])(
+    "retries %s",
+    async (code) => {
+      historicalPageRowsByQueriesMock.mockRejectedValueOnce(
+        transientConnectionError(code),
+      );
+
+      await getKeywordGroupDetail("user-1", "proj-1", "grp-1", filters, NOW);
+
+      expect(historicalPageRowsByQueriesMock).toHaveBeenCalledTimes(2);
+    },
+  );
 });

@@ -36,6 +36,24 @@ const TRANSIENT_PG_CODES = new Set([
   "08006",
 ]);
 
+/**
+ * A dropped connection as it reaches the caller: postgres-js and Node report
+ * their own codes, not SQLSTATE 08xxx, and 57P01/57P02 end a session on a
+ * server restart. A write may have committed before the drop, so these are
+ * retried only where the caller says it reads.
+ * Not listed: CONNECT_TIMEOUT and ETIMEDOUT (each attempt already waited long),
+ * CONNECTION_ENDED and CONNECTION_DESTROYED (the pool was shut down on purpose).
+ */
+const CONNECTION_ERROR_CODES = new Set([
+  "CONNECTION_CLOSED",
+  "ECONNRESET",
+  "ECONNREFUSED",
+  "EPIPE",
+  "EAI_AGAIN",
+  "57P01",
+  "57P02",
+]);
+
 /** drizzle rethrows the driver error wrapped as `.cause`, so walk the chain. */
 function pgErrorCode(error: unknown): string | undefined {
   let current: unknown = error;
@@ -57,6 +75,11 @@ export interface DbRetryOptions {
   retries?: number;
   /** Base backoff; grows exponentially per retry (`base * 2**attempt`). */
   baseDelayMs?: number;
+  /**
+   * Also retry {@link CONNECTION_ERROR_CODES}. Only for functions that do
+   * nothing but read.
+   */
+  retryConnectionErrors?: boolean;
 }
 
 /**
@@ -69,7 +92,11 @@ export async function withDbRetry<T>(
   fn: () => Promise<T>,
   options: DbRetryOptions = {},
 ): Promise<T> {
-  const { retries = 2, baseDelayMs = 150 } = options;
+  const {
+    retries = 2,
+    baseDelayMs = 150,
+    retryConnectionErrors = false,
+  } = options;
 
   let lastTransient: unknown;
   for (let attempt = 0; attempt <= retries; attempt++) {
@@ -77,7 +104,11 @@ export async function withDbRetry<T>(
       return await fn();
     } catch (error) {
       const code = pgErrorCode(error);
-      if (!code || !TRANSIENT_PG_CODES.has(code)) throw error;
+      const transient =
+        code !== undefined &&
+        (TRANSIENT_PG_CODES.has(code) ||
+          (retryConnectionErrors && CONNECTION_ERROR_CODES.has(code)));
+      if (!transient) throw error;
       lastTransient = error;
       if (attempt < retries) await sleep(baseDelayMs * 2 ** attempt);
     }
