@@ -1,3 +1,4 @@
+import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
 import {
   getLocationByCode,
   listCountries,
@@ -11,7 +12,10 @@ import {
   createTrackedKeywords,
   type CreateTrackedKeywordsResult,
 } from "#server/services/serp/keyword-units";
-import { listTrackedKeywordDtos } from "#server/services/serp/list";
+import {
+  buildTrackedKeywordDtos,
+  pickLatestTwo,
+} from "#server/services/serp/list";
 import { resolveTrackingInput } from "#server/services/serp/tracking-defaults";
 import type { DataForSeoLocationDto } from "~~/shared/types/dataforseo";
 import type { SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
@@ -64,27 +68,24 @@ export async function listSerpKeywordsForMcp(input: {
     input.projectCuid,
     "project.read",
   );
-  const keywords = await listTrackedKeywordDtos(
+  const built = await buildTrackedKeywordDtos(
     project.id,
     projectDomain(project.rootUrl ?? ""),
-  );
-
-  const codes = [...new Set(keywords.map((k) => k.locationCode))];
-  const names = new Map(
-    await Promise.all(
-      codes.map(
-        async (code) =>
-          [code, (await getLocationByCode(code))?.locationName] as const,
-      ),
-    ),
+    {
+      sinceDate: serpRankingRepo.recentRankingsLowerBound(),
+      pick: () => pickLatestTwo,
+      includeCompetitors: false,
+      includePages: false,
+      includeVolumes: false,
+    },
   );
 
   return {
-    keywords: keywords.map((k) => ({
+    keywords: built.map(({ dto: k }) => ({
       trackedKeywordCuid: k.id,
       keyword: k.keyword,
       locationCode: k.locationCode,
-      locationName: names.get(k.locationCode) ?? null,
+      locationName: k.locationName,
       languageCode: k.languageCode,
       device: k.device,
       fetchFrequency: k.fetchFrequency,

@@ -107,6 +107,12 @@ vi.mock("#server/repositories/cwv-run.repo", () => cwvRunRepoMocks);
 
 vi.mock("#server/repositories/page.repo", () => ({
   listByProjectId: vi.fn(async () => state.pages),
+  findByProjectAndIdentifiers: vi.fn(
+    async (_projectId: number, pageIds: number[], pageUrls: string[]) =>
+      state.pages.filter(
+        (p) => pageIds.includes(p.id) || pageUrls.includes(p.url),
+      ),
+  ),
   listUrlsMatchingRule: vi.fn(async () => []),
   findLiveSitemapMembershipUrlSet: vi.fn(async () => new Set<string>()),
 }));
@@ -156,7 +162,7 @@ vi.mock("#server/services/performance/overview", () => ({
 }));
 
 vi.mock("#server/services/serp/list", () => ({
-  listTrackedKeywordDtos: vi.fn(async () => []),
+  listTrackedKeywordMovements: vi.fn(async () => []),
 }));
 
 import {
