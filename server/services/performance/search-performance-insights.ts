@@ -103,6 +103,7 @@ export async function getSearchPerformanceQueryInsights(
     bing.set(key, statOfBing(stat));
   }
 
+  const bingKeys = [...bing.keys()];
   const googleBuckets = emptyBuckets();
   const googleRows = new Map<string, QueryTotal[]>();
   let googleSums: queryInsightsRepo.ChanceBucketSum[] = [];
@@ -111,31 +112,15 @@ export async function getSearchPerformanceQueryInsights(
     const properties = await gscPropertyRepo.findByProjectIds([project.id]);
     propertyIds = properties.map((property) => property.id);
     if (propertyIds.length > 0) {
-      const [buckets, sums, overlap] = await withDbRetry(() =>
-        Promise.all([
-          queryInsightsRepo.queryPositionBuckets(
-            propertyIds,
-            scannedFrom,
-            filters.endDate,
-            filters.country,
-            scope,
-          ),
-          queryInsightsRepo.chanceBucketSums(
-            propertyIds,
-            scannedFrom,
-            filters.endDate,
-            filters.country,
-            [...bing.keys()],
-            scope,
-          ),
-          queryInsightsRepo.queryTotalsForKeys(
-            propertyIds,
-            scannedFrom,
-            filters.endDate,
-            filters.country,
-            [...bing.keys()],
-          ),
-        ]),
+      const { buckets, chanceSums, overlap } = await withDbRetry(() =>
+        queryInsightsRepo.queryCombinedInsightsBase(
+          propertyIds,
+          scannedFrom,
+          filters.endDate,
+          filters.country,
+          bingKeys,
+          scope,
+        ),
       );
       for (const row of buckets) {
         googleBuckets[row.bucket] = {
@@ -144,7 +129,7 @@ export async function getSearchPerformanceQueryInsights(
           impressions: Number(row.impressions),
         };
       }
-      googleSums = sums;
+      googleSums = chanceSums;
       for (const row of overlap) {
         const key = normalizeQueryKey(row.query);
         if (!key) continue;
@@ -176,7 +161,7 @@ export async function getSearchPerformanceQueryInsights(
             scannedFrom,
             filters.endDate,
             filters.country,
-            [...bing.keys()],
+            bingKeys,
             {
               top3: means.get("top3") ?? null,
               top4to10: means.get("top4to10") ?? null,

@@ -68,7 +68,9 @@ const mocks = vi.hoisted(() => ({
   getPageAnalytics: vi.fn(),
   listTrackedKeywordBasicPositions: vi.fn(),
   queryPositionBuckets: vi.fn(),
+  queryPositionBucketsAndOpportunities: vi.fn(),
   queryCtrOpportunities: vi.fn(),
+  queryCombinedInsightsBase: vi.fn(),
   chanceBucketSums: vi.fn(),
   queryTotalsForKeys: vi.fn(),
   chanceRowsBelowMean: vi.fn(),
@@ -182,7 +184,10 @@ vi.mock("#server/services/serp/list", () => ({
 
 vi.mock("#server/repositories/query-insights.repo", () => ({
   queryPositionBuckets: mocks.queryPositionBuckets,
+  queryPositionBucketsAndOpportunities:
+    mocks.queryPositionBucketsAndOpportunities,
   queryCtrOpportunities: mocks.queryCtrOpportunities,
+  queryCombinedInsightsBase: mocks.queryCombinedInsightsBase,
   chanceBucketSums: mocks.chanceBucketSums,
   queryTotalsForKeys: mocks.queryTotalsForKeys,
   chanceRowsBelowMean: mocks.chanceRowsBelowMean,
@@ -686,11 +691,11 @@ describe("scoped keyword_queries lookups across all 8 performance endpoints (50,
   });
 
   it("query-insights.ts: uses cuidsByNormalizedQueries for <=25 opportunity rows", async () => {
-    mocks.queryPositionBuckets.mockResolvedValue([
-      { bucket: "top3", queries: 25, clicks: 100, impressions: 5000 },
-    ]);
-    mocks.queryCtrOpportunities.mockResolvedValue(
-      Array.from({ length: 25 }, (_, i) => ({
+    mocks.queryPositionBucketsAndOpportunities.mockResolvedValue({
+      buckets: [
+        { bucket: "top3", queries: 25, clicks: 100, impressions: 5000 },
+      ],
+      opportunities: Array.from({ length: 25 }, (_, i) => ({
         query: `Query ${i + 1}`,
         clicks: 2,
         impressions: 500,
@@ -698,7 +703,7 @@ describe("scoped keyword_queries lookups across all 8 performance endpoints (50,
         position: 2.5,
         bucketCtr: 0.1,
       })),
-    );
+    });
 
     const insights = await getProjectQueryInsights(
       USER_ID,
@@ -707,6 +712,9 @@ describe("scoped keyword_queries lookups across all 8 performance endpoints (50,
     );
     expect(insights.opportunities).toHaveLength(25);
     expect(insights.opportunities[0]?.id).toBe("kq_1");
+    expect(mocks.queryPositionBucketsAndOpportunities).toHaveBeenCalledTimes(1);
+    expect(mocks.queryPositionBuckets).not.toHaveBeenCalled();
+    expect(mocks.queryCtrOpportunities).not.toHaveBeenCalled();
     expect(mocks.keywordListByProjectId).not.toHaveBeenCalled();
     expect(mocks.keywordCuidsByNormalizedQueries).toHaveBeenCalledTimes(1);
     expect(store.getRowsFetched()).toBe(25);
