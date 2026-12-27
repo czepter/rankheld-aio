@@ -598,6 +598,8 @@ describe("sitemap events", () => {
         eventId: current[0]!.id,
         fetchMs: at(5),
         previousOkMs: at(30),
+        addedCount: 12,
+        removedCount: 3,
       }),
     ]);
   });

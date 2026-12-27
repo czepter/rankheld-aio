@@ -916,7 +916,11 @@ describe("pages against their sitemap", () => {
     added: string[],
     removed: string[] = [],
   ): SitemapUrlChange => ({
-    source,
+    source: {
+      ...source,
+      addedCount: added.length,
+      removedCount: removed.length,
+    },
     sitemapCuid: "sm-1",
     sitemapUrl: source.sitemapId,
     added,

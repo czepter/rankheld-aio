@@ -20,6 +20,8 @@ export type SitemapChangeSource = {
   fetchMs: number;
   /** The newest good fetch before it, whose rows the change is measured against. */
   previousOkMs: number | null;
+  addedCount: number;
+  removedCount: number;
 };
 
 export function deriveSitemapEvents(
@@ -111,6 +113,8 @@ export function deriveSitemapEvents(
           sitemapId,
           fetchMs: row.capturedMs,
           previousOkMs,
+          addedCount: added,
+          removedCount: removed,
         });
       }
       previousOkMs = row.capturedMs;
