@@ -113,7 +113,10 @@ vi.mock("#server/repositories/page.repo", () => ({
         (p) => pageIds.includes(p.id) || pageUrls.includes(p.url),
       ),
   ),
-  listUrlsMatchingRule: vi.fn(async () => []),
+  listRuleFlaggedUrls: vi.fn(async () => ({
+    noindex: [],
+    canonicalElsewhere: [],
+  })),
   findLiveSitemapMembershipUrlSet: vi.fn(async () => new Set<string>()),
 }));
 

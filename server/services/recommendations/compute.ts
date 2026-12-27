@@ -171,50 +171,47 @@ export async function computeProjectRecommendations(
   // The open cards come first: their pages stay candidates beyond the cap.
   const existingOpen = await cardRepo.listOpen(projectId);
 
-  const [
-    candidateRows,
-    rankStates,
-    auditCritical,
-    auditRun,
-    auditSchedule,
-    httpErrors,
-    noindexWithTraffic,
-    canonicalElsewhere,
-    notInSitemap,
-    queriesWithoutTarget,
-    topQueries,
-    existingDone,
-    measurementDepth,
-  ] = await Promise.all([
-    window
-      ? gscDailyQueryRepo.recommendationCandidates(
-          propertyIds,
-          window.startDate,
-          window.endDate,
-          {
-            pageLimit: MAX_OPEN_CARDS,
-            keepPageUrls: existingOpen.map((card) => card.pageUrl),
-            queriesPerPage: QUERIES_PER_CARD,
-            reachMinPosition: STRIKING_DISTANCE_MIN_POSITION,
-            reachMaxPosition: STRIKING_DISTANCE_MAX_POSITION,
-            reachMinImpressions: STRIKING_DISTANCE_MIN_IMPRESSIONS,
-            reachTargetCtr: expectedCtr(STRIKING_DISTANCE_MIN_POSITION),
-            snippetMaxPosition: SNIPPET_MAX_POSITION,
-            snippetMinImpressions: SNIPPET_MIN_IMPRESSIONS,
-            bucketCtrTop3: bucketCtrs.top3,
-            bucketCtrTop4to10: bucketCtrs.top4to10,
-          },
-        )
-      : Promise.resolve([]),
-    loadRankStates(projectId, domain, now),
-    openCriticalFindings(projectId),
-    auditRunRepo.findLatestCompleted(projectId),
-    auditScheduleRepo.findByProject(projectId),
-    pageRepo.ruleFacts(projectId, propertyIds, window, "http-errors"),
-    pageRepo.ruleFacts(projectId, propertyIds, window, "noindex"),
-    pageRepo.ruleFacts(projectId, propertyIds, window, "canonical-elsewhere"),
-    pageRepo.countNotInAnySitemap(projectId),
-    keywordQueryRepo.countWithoutTarget(projectId),
+  // First round: split across 3 hypertable-safe waves (<= 2 concurrent
+  // hypertable scans and <= 4 concurrent pool checkouts per wave):
+  // - Wave 1a: gsc_daily_query_page + serp_rankings/serp_own_positions (+ 2 standard)
+  // - Wave 1b: gsc_daily_page (allRuleFacts) + sitemap_url_membership_events (+ 2 standard)
+  // - Wave 1c: gsc_daily_query (+ 2 standard)
+  const [candidateRows, rankStates, auditCritical, auditRun] =
+    await Promise.all([
+      window
+        ? gscDailyQueryRepo.recommendationCandidates(
+            propertyIds,
+            window.startDate,
+            window.endDate,
+            {
+              pageLimit: MAX_OPEN_CARDS,
+              keepPageUrls: existingOpen.map((card) => card.pageUrl),
+              queriesPerPage: QUERIES_PER_CARD,
+              reachMinPosition: STRIKING_DISTANCE_MIN_POSITION,
+              reachMaxPosition: STRIKING_DISTANCE_MAX_POSITION,
+              reachMinImpressions: STRIKING_DISTANCE_MIN_IMPRESSIONS,
+              reachTargetCtr: expectedCtr(STRIKING_DISTANCE_MIN_POSITION),
+              snippetMaxPosition: SNIPPET_MAX_POSITION,
+              snippetMinImpressions: SNIPPET_MIN_IMPRESSIONS,
+              bucketCtrTop3: bucketCtrs.top3,
+              bucketCtrTop4to10: bucketCtrs.top4to10,
+            },
+          )
+        : Promise.resolve([]),
+      loadRankStates(projectId, domain, now),
+      openCriticalFindings(projectId),
+      auditRunRepo.findLatestCompleted(projectId),
+    ]);
+
+  const [pageRuleFacts, notInSitemap, auditSchedule, queriesWithoutTarget] =
+    await Promise.all([
+      pageRepo.allRuleFacts(projectId, propertyIds, window),
+      pageRepo.countNotInAnySitemap(projectId),
+      auditScheduleRepo.findByProject(projectId),
+      keywordQueryRepo.countWithoutTarget(projectId),
+    ]);
+
+  const [topQueries, existingDone, measurementDepth] = await Promise.all([
     window
       ? gscDailyQueryRepo.topQueriesByClicks(
           propertyIds,
@@ -231,6 +228,10 @@ export async function computeProjectRecommendations(
     serpDepthOfProject(projectId),
   ]);
 
+  const httpErrors = pageRuleFacts["http-errors"];
+  const noindexWithTraffic = pageRuleFacts.noindex;
+  const canonicalElsewhere = pageRuleFacts["canonical-elsewhere"];
+
   const pages = groupCandidates(candidateRows);
   const pageUrls = pages.map((page) => page.pageUrl);
   const topQueryByUrl = new Map(
@@ -246,44 +247,44 @@ export async function computeProjectRecommendations(
     ]),
   );
 
-  const auditPages = auditRun
-    ? await auditPageRepo.listForRecommendations(auditRun.id, pageUrls)
-    : [];
-
-  const identities = await pageRepo.findIdentitiesByUrls(projectId, pageUrls);
-
-  // Second round: everything keyed on the candidate set.
-  const [
-    pageTotals,
-    previousPositions,
-    keywordCuids,
-    cwvRows,
-    inboundCounts,
-    median,
-    findings,
-    existingSteps,
-  ] = await Promise.all([
-    window
-      ? gscDailyPageRepo.windowTotalsByUrls(
-          propertyIds,
-          window.startDate,
-          window.endDate,
-          pageUrls,
-        )
+  const [auditPages, identities] = await Promise.all([
+    auditRun
+      ? auditPageRepo.listForRecommendations(auditRun.id, pageUrls)
       : Promise.resolve([]),
-    previous
-      ? gscDailyQueryRepo.queryPagePositions(
-          propertyIds,
-          previous.startDate,
-          previous.endDate,
-          pageUrls,
-          candidateQueries,
-        )
-      : Promise.resolve([]),
-    keywordQueryRepo.cuidsByNormalizedQueries(
-      projectId,
-      candidateQueries.map(normalizeProjectKeywordQuery),
-    ),
+    pageRepo.findIdentitiesByUrls(projectId, pageUrls),
+  ]);
+
+  // Second round: everything keyed on the candidate set, split across 2
+  // hypertable-safe waves (<= 2 concurrent hypertables, <= 4 total):
+  // - Wave 2a: gsc_daily_page + gsc_daily_query_page (+ 2 standard)
+  // - Wave 2b: cwv_runs (+ 3 standard)
+  const [pageTotals, previousPositions, keywordCuids, existingSteps] =
+    await Promise.all([
+      window
+        ? gscDailyPageRepo.windowTotalsByUrls(
+            propertyIds,
+            window.startDate,
+            window.endDate,
+            pageUrls,
+          )
+        : Promise.resolve([]),
+      previous
+        ? gscDailyQueryRepo.queryPagePositions(
+            propertyIds,
+            previous.startDate,
+            previous.endDate,
+            pageUrls,
+            candidateQueries,
+          )
+        : Promise.resolve([]),
+      keywordQueryRepo.cuidsByNormalizedQueries(
+        projectId,
+        candidateQueries.map(normalizeProjectKeywordQuery),
+      ),
+      stepRepo.listByCardIds(existingOpen.map((card) => card.id)),
+    ]);
+
+  const [cwvRows, inboundCounts, median, findings] = await Promise.all([
     cwvRunRepo.latestMobileByPageIds(
       projectId,
       identities.map((identity) => identity.id),
@@ -305,7 +306,6 @@ export async function computeProjectRecommendations(
           STEP_CHECK_IDS,
         )
       : Promise.resolve([]),
-    stepRepo.listByCardIds(existingOpen.map((card) => card.id)),
   ]);
 
   const identityByUrl = new Map(identities.map((row) => [row.url, row]));

@@ -1416,21 +1416,39 @@ export type PageRuleFacts = {
   urls: RecommendationRuleUrl[];
 };
 
-/** A `pages p` row as an entry of a rule's URL list. */
-const ruleUrlJson = (clicks: SQL) => sql`jsonb_build_object(
-  'url', p.url,
-  'statusCode', p.status_code,
-  'checkedAt', to_char(p.last_status_check_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+/** A `pages p` (or `base b`) row as an entry of a rule's URL list. */
+const ruleUrlJson = (clicks: SQL, alias: "p" | "b" = "p") => {
+  const col = (name: string) => sql.raw(`${alias}.${name}`);
+  return sql`jsonb_build_object(
+  'url', ${col("url")},
+  'statusCode', ${col("status_code")},
+  'checkedAt', to_char(${col("last_status_check_at")}, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
   'clicks', ${clicks}
 )`;
+};
+
+const NOINDEX_PAGE_PREDICATE = () =>
+  sql`(p.meta_robots ILIKE '%noindex%' OR p.x_robots_tag ILIKE '%noindex%' OR p.robots_blocked IS TRUE)`;
+
+const CANONICAL_ELSEWHERE_PAGE_PREDICATE = () =>
+  sql`(p.canonical_url IS NOT NULL AND rtrim(p.canonical_url, '/') <> rtrim(p.url, '/'))`;
 
 const PAGE_RULE_PREDICATES: Record<PageRuleKind, () => SQL> = {
   "http-errors": () => sql`p.status_code >= 400`,
-  noindex: () =>
-    sql`(p.meta_robots ILIKE '%noindex%' OR p.x_robots_tag ILIKE '%noindex%' OR p.robots_blocked IS TRUE) AND COALESCE(c.clicks, 0) > 0`,
+  noindex: () => sql`${NOINDEX_PAGE_PREDICATE()} AND COALESCE(c.clicks, 0) > 0`,
   "canonical-elsewhere": () =>
-    sql`p.canonical_url IS NOT NULL AND rtrim(p.canonical_url, '/') <> rtrim(p.url, '/') AND COALESCE(c.clicks, 0) > 0`,
+    sql`${CANONICAL_ELSEWHERE_PAGE_PREDICATE()} AND COALESCE(c.clicks, 0) > 0`,
 };
+
+const emptyPageRuleFacts = (): PageRuleFacts => ({
+  count: 0,
+  clicks: 0,
+  clientErrors: 0,
+  serverErrors: 0,
+  exampleUrl: null,
+  exampleClicks: null,
+  urls: [],
+});
 
 /** Window clicks per page URL; no rows without Search Console data. */
 function windowClicks(
@@ -1464,6 +1482,51 @@ export async function listUrlsMatchingRule(
   return rows.map((row) => row.url);
 }
 
+export type RuleFlaggedUrls = {
+  noindex: string[];
+  canonicalElsewhere: string[];
+};
+
+/**
+ * Both click-bearing rule URL lists (`noindex` and `canonical-elsewhere`) in
+ * one `gsc_daily_page` scan. A page matching both rules is included in both
+ * arrays. Short-circuits without querying when Search Console data is absent.
+ */
+export async function listRuleFlaggedUrls(
+  projectId: number,
+  propertyIds: number[],
+  window: { startDate: string; endDate: string } | null,
+): Promise<RuleFlaggedUrls> {
+  if (!window || propertyIds.length === 0) {
+    return { noindex: [], canonicalElsewhere: [] };
+  }
+
+  const rows = (await db.execute(sql`
+    WITH c AS (${windowClicks(propertyIds, window)})
+    SELECT
+      p.url,
+      COALESCE(${NOINDEX_PAGE_PREDICATE()}, false) AS "isNoindex",
+      COALESCE(${CANONICAL_ELSEWHERE_PAGE_PREDICATE()}, false) AS "isCanonicalElsewhere"
+    FROM pages p
+    JOIN c ON c.page_url = p.url
+    WHERE p.project_id = ${projectId}
+      AND c.clicks > 0
+      AND (${NOINDEX_PAGE_PREDICATE()} OR ${CANONICAL_ELSEWHERE_PAGE_PREDICATE()})
+  `)) as unknown as Array<{
+    url: string;
+    isNoindex: boolean;
+    isCanonicalElsewhere: boolean;
+  }>;
+
+  const noindex: string[] = [];
+  const canonicalElsewhere: string[] = [];
+  for (const row of rows) {
+    if (row.isNoindex) noindex.push(row.url);
+    if (row.isCanonicalElsewhere) canonicalElsewhere.push(row.url);
+  }
+  return { noindex, canonicalElsewhere };
+}
+
 /**
  * Count, window clicks and the largest example of the pages matching a rule,
  * in one statement. `window` is null without Search Console data: click
@@ -1492,17 +1555,92 @@ export async function ruleFacts(
     WHERE p.project_id = ${projectId} AND ${PAGE_RULE_PREDICATES[kind]()}
   `)) as unknown as PageRuleFacts[];
 
-  return (
-    rows[0] ?? {
-      count: 0,
-      clicks: 0,
-      clientErrors: 0,
-      serverErrors: 0,
-      exampleUrl: null,
-      exampleClicks: null,
-      urls: [],
+  return rows[0] ?? emptyPageRuleFacts();
+}
+
+export type AllPageRuleFacts = Record<PageRuleKind, PageRuleFacts>;
+
+/**
+ * All three page-level recommendation rule facts (`http-errors`, `noindex`,
+ * `canonical-elsewhere`) in a single `gsc_daily_page` scan. Uses three
+ * `UNION ALL` aggregate branches over a shared `base` CTE instead of
+ * `CASE ... GROUP BY` because rules are not mutually exclusive (e.g. a 404
+ * page with `noindex` and clicks > 0 counts toward both rules).
+ */
+export async function allRuleFacts(
+  projectId: number,
+  propertyIds: number[],
+  window: { startDate: string; endDate: string } | null,
+): Promise<AllPageRuleFacts> {
+  const clicks =
+    window && propertyIds.length > 0 ? sql`COALESCE(b.clicks, 0)` : sql`NULL`;
+
+  const aggregateBranch = (kind: PageRuleKind, flagColumn: string) => sql`
+    SELECT
+      ${kind}::text AS kind,
+      COUNT(*)::int AS count,
+      COALESCE(SUM(b.clicks), 0)::float AS clicks,
+      COUNT(*) FILTER (WHERE b.status_code >= 400 AND b.status_code < 500)::int AS "clientErrors",
+      COUNT(*) FILTER (WHERE b.status_code >= 500)::int AS "serverErrors",
+      (array_agg(b.url ORDER BY b.clicks DESC NULLS LAST, b.url))[1] AS "exampleUrl",
+      (array_agg(COALESCE(b.clicks, 0) ORDER BY b.clicks DESC NULLS LAST, b.url))[1]::float AS "exampleClicks",
+      COALESCE(jsonb_agg(${ruleUrlJson(clicks, "b")} ORDER BY b.clicks DESC NULLS LAST, b.url), '[]'::jsonb) AS urls
+    FROM base b
+    WHERE ${sql.raw(`b.${flagColumn}`)}
+  `;
+
+  const rows = (await db.execute(sql`
+    WITH c AS (${windowClicks(propertyIds, window)}),
+    base AS (
+      SELECT
+        p.url,
+        p.status_code,
+        p.last_status_check_at,
+        c.clicks,
+        COALESCE(${PAGE_RULE_PREDICATES["http-errors"]()}, false) AS is_http_errors,
+        COALESCE(${PAGE_RULE_PREDICATES.noindex()}, false) AS is_noindex,
+        COALESCE(${PAGE_RULE_PREDICATES["canonical-elsewhere"]()}, false) AS is_canonical_elsewhere
+      FROM pages p
+      LEFT JOIN c ON c.page_url = p.url
+      WHERE p.project_id = ${projectId}
+        AND (
+          (${PAGE_RULE_PREDICATES["http-errors"]()})
+          OR (${PAGE_RULE_PREDICATES.noindex()})
+          OR (${PAGE_RULE_PREDICATES["canonical-elsewhere"]()})
+        )
+    )
+    ${aggregateBranch("http-errors", "is_http_errors")}
+    UNION ALL
+    ${aggregateBranch("noindex", "is_noindex")}
+    UNION ALL
+    ${aggregateBranch("canonical-elsewhere", "is_canonical_elsewhere")}
+  `)) as unknown as Array<PageRuleFacts & { kind: PageRuleKind }>;
+
+  const result: AllPageRuleFacts = {
+    "http-errors": emptyPageRuleFacts(),
+    noindex: emptyPageRuleFacts(),
+    "canonical-elsewhere": emptyPageRuleFacts(),
+  };
+
+  for (const row of rows) {
+    const { kind, ...facts } = row;
+    if (kind in result) {
+      result[kind] = {
+        count: Number(facts.count ?? 0),
+        clicks: Number(facts.clicks ?? 0),
+        clientErrors: Number(facts.clientErrors ?? 0),
+        serverErrors: Number(facts.serverErrors ?? 0),
+        exampleUrl: facts.exampleUrl ?? null,
+        exampleClicks:
+          facts.exampleClicks === null || facts.exampleClicks === undefined
+            ? null
+            : Number(facts.exampleClicks),
+        urls: Array.isArray(facts.urls) ? facts.urls : [],
+      };
     }
-  );
+  }
+
+  return result;
 }
 
 /**

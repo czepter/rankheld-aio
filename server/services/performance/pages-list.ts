@@ -342,16 +342,15 @@ export type ProjectPagesTechnicalResult = {
  * row of a non-canonical address counts for its canonical page.
  */
 async function clicksByPageKey(
-  projectId: number,
+  propertyIds: number[],
   pageRows: Awaited<ReturnType<typeof pageRepo.listByProjectId>>,
   filters: ProjectPerformanceRequestFilters,
   now: Date,
 ): Promise<Map<string, number>> {
-  const properties = await gscPropertyRepo.findByProjectIds([projectId]);
-  if (properties.length === 0) return new Map();
+  if (propertyIds.length === 0) return new Map();
   const { recentSince, previousSince } = calculateTrendWindows(now);
   const rows = (await gscDailyPageRepo.aggregatedPagesByDateRange(
-    properties.map((property) => property.id),
+    propertyIds,
     filters.startDate,
     filters.endDate,
     filters.country,
@@ -380,32 +379,30 @@ function worstCwvStatus(statuses: Array<CwvStatus | null>): CwvStatus | null {
  * The URLs the noindex and canonical rows of "Maßnahmen" count, over the
  * window they were computed on, so the list their links open shows the same.
  */
-async function pagesFlaggedByRules(projectId: number) {
-  const [run, properties] = await Promise.all([
-    recommendationRunRepo.findByProject(projectId),
-    gscPropertyRepo.findByProjectIds([projectId]),
-  ]);
+async function pagesFlaggedByRules(
+  projectId: number,
+  propertyIds: number[],
+  run: Awaited<ReturnType<typeof recommendationRunRepo.findByProject>>,
+) {
   const window =
     run?.windowStart && run.windowEnd
       ? { startDate: run.windowStart, endDate: run.windowEnd }
       : null;
-  const propertyIds = properties.map((property) => property.id);
-  const urls = async (kind: pageRepo.PageRuleKind) =>
-    new Set(
-      window && propertyIds.length > 0
-        ? await pageRepo.listUrlsMatchingRule(
-            projectId,
-            propertyIds,
-            window,
-            kind,
-          )
-        : [],
-    );
-  const [noindex, canonicalElsewhere] = await Promise.all([
-    urls("noindex"),
-    urls("canonical-elsewhere"),
-  ]);
-  return { noindex, canonicalElsewhere };
+  if (!window || propertyIds.length === 0) {
+    return {
+      noindex: new Set<string>(),
+      canonicalElsewhere: new Set<string>(),
+    };
+  }
+  const { noindex, canonicalElsewhere } = await pageRepo.listRuleFlaggedUrls(
+    projectId,
+    propertyIds,
+    window,
+  );
+  return {
+    noindex: new Set(noindex),
+    canonicalElsewhere: new Set(canonicalElsewhere),
+  };
 }
 
 /**
@@ -422,25 +419,38 @@ export async function getProjectPagesTechnicalOverview(
   filters: ProjectPerformanceRequestFilters,
   now: Date = new Date(),
 ): Promise<ProjectPagesTechnicalResult> {
+  // Wave 1: auth gate.
   const project = await requireProjectAccess(
     actor,
     projectCuid,
     "project.read",
   );
 
-  const pageRows = await pageRepo.listByProjectId(project.id);
-  const { liveSitemapUrls, stateOf } = await loadSitemapCoverage(
-    project.id,
-    pageRows,
-  );
-  const flagged = await pagesFlaggedByRules(project.id);
-  const clicks = await clicksByPageKey(project.id, pageRows, filters, now);
+  // Wave 2 (0 hypertables): base project pages, GSC properties, and recommendation run.
+  const [pageRows, propertyRows, recommendationRun] = await Promise.all([
+    pageRepo.listByProjectId(project.id),
+    gscPropertyRepo.findByProjectIds([project.id]),
+    recommendationRunRepo.findByProject(project.id),
+  ]);
+  const propertyIds = propertyRows.map((property) => property.id);
+
+  // Wave 3 (<= 2 hypertables): sitemap coverage (page_state_events -> sitemap_url_membership_events)
+  // + GSC page clicks (gsc_daily_page*).
+  const [{ liveSitemapUrls, stateOf }, clicks] = await Promise.all([
+    loadSitemapCoverage(project.id, pageRows),
+    clicksByPageKey(propertyIds, pageRows, filters, now),
+  ]);
+
+  // Wave 4 (<= 2 hypertables): rule-flagged URLs (gsc_daily_page) + latest Google inspection verdicts (page_inspection_events).
+  const [flagged, latestVerdictRows] = await Promise.all([
+    pagesFlaggedByRules(project.id, propertyIds, recommendationRun),
+    pageInspectionRepo.listLatestVerdictsForProject(project.id),
+  ]);
   const latestGoogleVerdictByPageId = new Map(
-    (await pageInspectionRepo.listLatestVerdictsForProject(project.id)).map(
-      (row) => [row.pageId, row],
-    ),
+    latestVerdictRows.map((row) => [row.pageId, row]),
   );
 
+  // Wave 5 (1 hypertable): latest CWV vitals (cwv_runs).
   const cwvRuns = await cwvRunRepo.listLatestVitalsByProjectId(project.id);
   const latestCwvRunByPageId = new Map<number, (typeof cwvRuns)[number]>();
   for (const run of cwvRuns) {
