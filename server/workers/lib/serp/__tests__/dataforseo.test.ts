@@ -1389,7 +1389,7 @@ describe("buildSerpTaskPostBody", () => {
     });
   });
 
-  it("asks DataForSEO to load an asynchronous AI overview", () => {
+  it("asks DataForSEO to load an asynchronous AI overview by default", () => {
     const [body] = buildSerpTaskPostBody(
       [
         {
@@ -1404,6 +1404,45 @@ describe("buildSerpTaskPostBody", () => {
       null,
     );
     expect(body).toMatchObject({ load_async_ai_overview: true });
+  });
+
+  it("respects loadAsyncAiOverview: false while defaulting omitted inputs to true", () => {
+    const bodies = buildSerpTaskPostBody(
+      [
+        {
+          keyword: "x",
+          locationCode: 1,
+          languageCode: "en",
+          device: "desktop",
+          depth: 10,
+          tag: "t:1",
+        },
+        {
+          keyword: "x",
+          locationCode: 1,
+          languageCode: "en",
+          device: "desktop",
+          depth: 10,
+          tag: "t:2",
+          loadAsyncAiOverview: true,
+        },
+        {
+          keyword: "x",
+          locationCode: 1,
+          languageCode: "en",
+          device: "desktop",
+          depth: 10,
+          tag: "t:3",
+          loadAsyncAiOverview: false,
+        },
+      ],
+      null,
+    );
+    expect(bodies.map((b) => b.load_async_ai_overview)).toEqual([
+      true,
+      true,
+      false,
+    ]);
   });
 
   it("asks DataForSEO to resolve poisoned SERPs", () => {

@@ -494,6 +494,9 @@ async function startPreview(
       device: request.device,
       depth: request.depth,
       tag: buildSerpPreviewTag(previewCuid, index + 1),
+      // Only Read 1's features and featureItems are kept by `resultFromReads`;
+      // Reads 2..N discard all SERP features, so avoid the async AIO surcharge.
+      loadAsyncAiOverview: index === 0,
     }),
   );
   let previewId: number | null = null;

@@ -938,7 +938,7 @@ export function buildSerpTaskPostBody(
     // Google often loads the AI overview after the page. Without this only a
     // cached one has any content; the block then arrives with no text and no
     // cited pages. Billed extra, refunded when no overview had to be loaded.
-    load_async_ai_overview: true,
+    load_async_ai_overview: input.loadAsyncAiOverview ?? true,
     ...(postbackUrl
       ? { postback_url: postbackUrl, postback_data: "advanced" }
       : {}),
