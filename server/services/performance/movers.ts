@@ -1,7 +1,7 @@
 import * as cwvRunRepo from "#server/repositories/cwv-run.repo";
 import * as pageRepo from "#server/repositories/page.repo";
 import { getLcpStatus } from "#server/services/cwv/report";
-import { getProjectOverview } from "#server/services/performance/overview";
+import { getProjectTopQueries } from "#server/services/performance/overview";
 import { projectDomain } from "#server/services/serp/constants";
 import { listTrackedKeywordDtos } from "#server/services/serp/list";
 import { requireProjectAccess } from "#server/services/projects/access";
@@ -19,54 +19,6 @@ export type { MoverRow, MoverSource };
 const TOP_PER_SOURCE = 4;
 
 /**
- * `getProjectOverview` is typed `Record<string, unknown>` on the server — the
- * shape is asserted at the adapter boundary, not in the service. Rather than
- * casting the whole payload, read back only the two fields this list needs and
- * drop anything that does not look like a query row. A malformed row costs one
- * missing mover; a blind cast would cost a runtime crash on the Overall board.
- */
-type OverviewQuery = {
-  id: string;
-  query: string;
-  position: number | null;
-  change: number | null;
-  /** Weighted positions of the last 7 days and of the 7 before. */
-  recentPosition: number | null;
-  previousPosition: number | null;
-};
-
-const numberOrNull = (value: unknown) =>
-  typeof value === "number" ? value : null;
-
-function readTopQueries(overview: unknown): OverviewQuery[] {
-  const rows = (overview as { topQueries?: unknown })?.topQueries;
-  if (!Array.isArray(rows)) return [];
-
-  return rows.flatMap((row) => {
-    if (typeof row !== "object" || row === null) return [];
-    const candidate = row as Record<string, unknown>;
-
-    if (
-      typeof candidate.id !== "string" ||
-      typeof candidate.query !== "string"
-    ) {
-      return [];
-    }
-
-    return [
-      {
-        id: candidate.id,
-        query: candidate.query,
-        position: numberOrNull(candidate.position),
-        change: numberOrNull(candidate.change),
-        recentPosition: numberOrNull(candidate.recentPosition),
-        previousPosition: numberOrNull(candidate.previousPosition),
-      },
-    ];
-  });
-}
-
-/**
  * The Overall board's cross-source "Größte Bewegungen".
  *
  * Each source contributes its own biggest movers and the row carries its
@@ -79,6 +31,7 @@ export async function getProjectMovers(
   userId: string,
   projectCuid: string,
   filters: ProjectPerformanceRequestFilters,
+  now: Date = new Date(),
 ): Promise<{ movers: MoverRow[] }> {
   const project = await requireProjectAccess(
     userId,
@@ -87,15 +40,15 @@ export async function getProjectMovers(
   );
   const domain = projectDomain(project.rootUrl ?? "");
 
-  const [overview, trackedKeywords] = await Promise.all([
-    withDbRetry(() => getProjectOverview(userId, projectCuid, filters)),
+  const [topQueries, trackedKeywords] = await Promise.all([
+    withDbRetry(() => getProjectTopQueries(project.id, filters, now)),
     withDbRetry(() => listTrackedKeywordDtos(project.id, domain)),
   ]);
 
   const movers: MoverRow[] = [];
 
   /* ── GSC: biggest click movements among the top queries ──────────────── */
-  const byClickSwing = readTopQueries(overview)
+  const byClickSwing = topQueries
     .filter((query) => typeof query.change === "number" && query.change !== 0)
     .sort((a, b) => Math.abs(b.change ?? 0) - Math.abs(a.change ?? 0))
     .slice(0, TOP_PER_SOURCE);

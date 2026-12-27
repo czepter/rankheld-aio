@@ -152,7 +152,7 @@ vi.mock("#server/services/projects/access", () => ({
 }));
 
 vi.mock("#server/services/performance/overview", () => ({
-  getProjectOverview: vi.fn(async () => ({ topQueries: [] })),
+  getProjectTopQueries: vi.fn(async () => []),
 }));
 
 vi.mock("#server/services/serp/list", () => ({
