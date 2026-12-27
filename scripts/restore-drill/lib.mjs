@@ -333,6 +333,37 @@ export function parseConfigFile(text) {
   return values;
 }
 
+/**
+ * Prüft einen Git-Referenz- oder Branch-Namen auf sichere Zeichen und Regeln:
+ * kein führendes `-` (Optionen), kein `..`, `//`, `/.`, abschließendes `/` oder
+ * `.` und kein Segment auf `.lock`.
+ */
+export function isValidGitRef(ref) {
+  if (typeof ref !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(ref)) {
+    return false;
+  }
+  if (
+    ref.includes("..") ||
+    ref.includes("//") ||
+    ref.includes("/.") ||
+    ref.endsWith("/") ||
+    ref.endsWith(".")
+  ) {
+    return false;
+  }
+  return !ref.split("/").some((segment) => segment.endsWith(".lock"));
+}
+
+/**
+ * Extrahiert den Branch-Namen aus `origin/<branch>` und validiert ihn getrennt,
+ * damit Werte wie `origin/--all` oder `origin/-f` nie als Git-Option landen.
+ */
+export function extractOriginBranch(ref) {
+  if (typeof ref !== "string" || !ref.startsWith("origin/")) return null;
+  const branch = ref.slice("origin/".length);
+  return isValidGitRef(branch) ? branch : null;
+}
+
 /** Zusammengeführte Werte; Kommandozeile gewinnt vor der Datei. */
 export function resolveConfig(options, fileValues) {
   const get = (option) => options[option] ?? fileValues[OPTIONS[option]];
@@ -386,7 +417,10 @@ export function resolveConfig(options, fileValues) {
       "--timescale-version erwartet eine Version wie 2.27.2.",
     );
   }
-  if (!/^[A-Za-z0-9._/-]+$/.test(config.ref) || config.ref.startsWith("-")) {
+  if (
+    !isValidGitRef(config.ref) ||
+    (config.ref.startsWith("origin/") && !extractOriginBranch(config.ref))
+  ) {
     throw new ConfigError("--ref ist kein gültiger Git-Stand.");
   }
   if (!(config.minFreeGb >= 0))

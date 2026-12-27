@@ -183,10 +183,10 @@ describeIntegration("teams: create, list, rename", () => {
       const stranger = (await makeUser({ id: "tt-stranger" })).id;
       const theirs = (await createTeam(stranger, "Theirs")).team.cuid;
       for (const action of [
-        changeTeamMemberRole(stranger, theirs, person.cuid, "editor"),
-        removeTeamMember(stranger, theirs, person.cuid),
+        () => changeTeamMemberRole(stranger, theirs, person.cuid, "editor"),
+        () => removeTeamMember(stranger, theirs, person.cuid),
       ]) {
-        expect(await rejection(action)).toMatchObject({
+        expect(await rejection(action())).toMatchObject({
           statusCode: 404,
           data: { code: "member_not_found" },
         });
@@ -360,12 +360,12 @@ describeIntegration("teams: access ends", () => {
       await expectAccess(w.both.id, 200, 404);
 
       for (const call of [
-        listTeams(w.owner),
-        listTeamMembers(w.owner, w.cuid),
-        renameTeam(w.owner, w.cuid, "New"),
-        createTeam(w.owner, "Another"),
+        () => listTeams(w.owner),
+        () => listTeamMembers(w.owner, w.cuid),
+        () => renameTeam(w.owner, w.cuid, "New"),
+        () => createTeam(w.owner, "Another"),
       ]) {
-        expect((await rejection(call))?.statusCode).toBe(404);
+        expect((await rejection(call()))?.statusCode).toBe(404);
       }
     });
   });

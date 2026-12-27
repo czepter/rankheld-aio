@@ -9,6 +9,7 @@ import type {
   OnpageEventKind,
 } from "~~/shared/types/onpage-events";
 import { ONPAGE_EVENT_THRESHOLDS as LIMITS } from "~~/shared/utils/onpage-event-thresholds";
+import { pageCheckErrorCode } from "~~/shared/utils/page-check-error";
 
 /**
  * Page events: every row here is a check that differs from the check before
@@ -286,7 +287,8 @@ export function deriveRedirectLoops(
       const loop = findRedirectLoop(row)!;
       events.push(
         base(page, "redirect-loop", "redirects", "err", row.capturedMs, {
-          errorMessage: row.errorMessage,
+          // Code only: legacy rows hold raw error strings that can name internal hosts.
+          errorMessage: pageCheckErrorCode(row.errorMessage),
           cycle: loop.cycle,
           hopLimit: loop.hopLimit,
         }),

@@ -31,6 +31,7 @@ import {
   classifyRestoreStderr,
   ConfigError,
   DEFAULT_TIMESCALE_VERSION,
+  extractOriginBranch,
   formatBytes,
   formatDuration,
   LABEL_KEY,
@@ -268,8 +269,14 @@ async function preflight(config) {
   const subnets = pickSubnets(config.subnetPool, await usedSubnets(), 2);
 
   if (config.ref.startsWith("origin/")) {
-    const branch = config.ref.slice("origin/".length);
-    if ((await git(["fetch", "--quiet", "origin", branch])).code !== 0) {
+    const branch = extractOriginBranch(config.ref);
+    if (!branch) {
+      throw new DrillError(`Ungültiger Branch-Name in ${config.ref}.`);
+    }
+    if (
+      (await git(["fetch", "--quiet", "origin", "--", `refs/heads/${branch}`]))
+        .code !== 0
+    ) {
       throw new DrillError(`git fetch für ${config.ref} fehlgeschlagen.`);
     }
   }
