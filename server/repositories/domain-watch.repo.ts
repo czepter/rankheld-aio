@@ -1,4 +1,4 @@
-import { eq, ne } from "drizzle-orm";
+import { and, eq, isNull, ne } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { domainWatches, projects, user } from "#server/db/schema.postgres";
@@ -27,7 +27,7 @@ export async function setInterval(
     });
 }
 
-/** Every watched project, with who reads its mail. */
+/** Every watched project whose owner is not banned. */
 export async function listWatched(): Promise<
   { projectId: number; cuid: string; interval: DomainWatchInterval }[]
 > {
@@ -39,7 +39,8 @@ export async function listWatched(): Promise<
     })
     .from(domainWatches)
     .innerJoin(projects, eq(projects.id, domainWatches.projectId))
-    .where(ne(domainWatches.interval, "off"));
+    .innerJoin(user, eq(user.id, projects.userId))
+    .where(and(ne(domainWatches.interval, "off"), isNull(user.bannedAt)));
 }
 
 export async function findNotificationContext(projectId: number) {
