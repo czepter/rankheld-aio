@@ -11,7 +11,6 @@ const SERVICE_TIERS = {
     "errors.ts",
     "token.ts",
     "isolated-steps.ts",
-    "cache",
     "events",
     "observability",
     "health",

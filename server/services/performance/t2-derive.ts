@@ -361,7 +361,7 @@ export type T2DeriveResult = {
  * Runs the full T2 derivation for a project: aggregates T1 raw data into
  * project/query/page snapshots and query volatilities. Returns the same
  * summary shape `processT2Derive` used to return directly; the processor
- * layers its progress events and the cache-warm enqueue around this call.
+ * layers its progress events around this call.
  *
  * Throws `ServiceError(404, "Project ${projectId} not found")` when the
  * project does not exist. The message is verbatim what this threw as a plain
