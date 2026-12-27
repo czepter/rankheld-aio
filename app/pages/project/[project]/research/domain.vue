@@ -11,6 +11,7 @@ import {
   watch,
 } from "vue";
 
+import { useDomainTable } from "~/composables/useDomainTable";
 import { usePaidAction, type CostConsent } from "~/composables/usePaidAction";
 import { usePriceFacts } from "~/composables/usePriceFacts";
 import { useResearchHistory } from "~/composables/useResearchHistory";
@@ -51,12 +52,21 @@ import {
   type ResearchScope,
 } from "~~/shared/utils/research-target";
 import {
-  DOMAIN_PAGE_SIZES,
-  type DomainKeywordsResult,
-  type DomainOverviewResult,
-  type DomainPagesResult,
-  type DomainPageSize,
-  type DomainSearchParams,
+  domainKeywordsTable,
+  type DomainKeywordExportRow,
+} from "~~/shared/exports/domain-keywords";
+import {
+  domainPagesTable,
+  type DomainPageExportRow,
+} from "~~/shared/exports/domain-pages";
+import { serializeCsv, serializeTsv } from "~~/shared/utils/table-export";
+import type {
+  DomainKeywordRow,
+  DomainKeywordsResult,
+  DomainOverviewResult,
+  DomainPageRow,
+  DomainPagesResult,
+  DomainSearchParams,
 } from "~~/shared/types/domain-research";
 import type { ResearchSearchSummary } from "~~/shared/types/research-history";
 
@@ -123,58 +133,47 @@ const draft = computed<DomainSearch | null>(() =>
 );
 
 /* What is on screen. */
-const shown = ref<{ search: DomainSearch; view: DomainView } | null>(null);
+const tableState = useDomainTable();
+const shown = computed(() => tableState.shown);
 const overview = ref<DomainOverviewResult | null>(null);
-const table = ref<Table | null>(null);
+const table = computed(() => tableState.lastAnswer);
 const totals = ref<Partial<Record<DomainTab, number>>>({});
-/** Page number to row count, of the current sort and filter: the export. */
-const loadedPages = ref(new Map<number, number>());
 const selected = ref<string[]>([]);
 const loading = ref(false);
 const message = ref<{ tone: "info" | "bad"; text: string } | null>(null);
 
 const view = computed(
-  () => shown.value?.view ?? viewFromQuery(route.query as never),
+  () => tableState.shown?.view ?? viewFromQuery(route.query as never),
 );
-const keywordRows = computed(() =>
+const keywordRows = computed<DomainKeywordRow[]>(() =>
   view.value.tab === "keywords"
-    ? ((table.value as DomainKeywordsResult | null)?.rows ?? [])
+    ? (tableState.visibleRows as DomainKeywordRow[])
     : [],
 );
-const pageRows = computed(() =>
-  view.value.tab === "pages"
-    ? ((table.value as DomainPagesResult | null)?.rows ?? [])
-    : [],
+const pageRows = computed<DomainPageRow[]>(() =>
+  view.value.tab === "pages" ? (tableState.visibleRows as DomainPageRow[]) : [],
 );
 const host = computed(() => overview.value?.target.host ?? "");
-
-const listIdentity = (search: DomainSearch, v: DomainView) =>
-  JSON.stringify([search, v.tab, v.sort, v.filters, v.search, v.pageSize]);
 
 function show(
   search: DomainSearch,
   next: DomainView,
   answer: { overview?: DomainOverviewResult; table: Table },
+  mode: "replace" | "more" = "replace",
 ) {
-  const before = shown.value;
-  const sameList =
-    before &&
-    listIdentity(before.search, before.view) === listIdentity(search, next);
+  const before = tableState.shown;
   if (answer.overview) {
     overview.value = answer.overview;
     if (!before || before.search.target !== search.target) totals.value = {};
   }
-  table.value = answer.table;
-  shown.value = { search, view: next };
+  tableState.applyAnswer(search, next, answer.table, mode);
   totals.value = { ...totals.value, [next.tab]: answer.table.total };
-  loadedPages.value = new Map(sameList ? loadedPages.value : []).set(
-    next.page,
-    answer.table.rows.length,
-  );
-  selected.value = [];
+  if (mode === "replace") {
+    selected.value = [];
+    draftView.value = copyView(next);
+    void router.replace({ query: queryFromView(search, next) });
+  }
   message.value = null;
-  draftView.value = copyView(next);
-  void router.replace({ query: queryFromView(search, next) });
   void history.refresh();
 }
 
@@ -233,9 +232,13 @@ type SearchInput = { search: DomainSearch; view: DomainView };
 let nextView: DomainView | null = null;
 const searchView = (search: DomainSearch) => {
   if (nextView) return nextView;
-  const now = shown.value;
+  const now = tableState.shown;
   if (now && JSON.stringify(now.search) === JSON.stringify(search)) {
-    return now.view;
+    return {
+      ...copyView(now.view),
+      sort: { ...tableState.displaySort },
+      page: 1,
+    };
   }
   return defaultView(view.value.tab, view.value.pageSize);
 };
@@ -284,24 +287,35 @@ const searching = usePaidAction({
   errorText,
 });
 
-/* Another page, sort, filter or tab of the search on screen. */
+/* Another page ("more"), top rows for chosen sort ("sortTop"), filter or tab. */
 type Place = "filters" | "top" | "footer";
-const pending = ref<{ view: DomainView; place: Place } | null>(null);
+type PagingKind = "view" | "more" | "sortTop";
+type PagingInput = SearchInput & { kind: PagingKind };
+const pending = ref<{
+  kind: PagingKind;
+  view: DomainView;
+  place: Place;
+} | null>(null);
 let tablePart: Estimate | null = null;
 
 const paging = usePaidAction({
   projectId,
-  input: () =>
-    pending.value && shown.value
-      ? { search: shown.value.search, view: pending.value.view }
+  input: (): PagingInput | null =>
+    pending.value && tableState.shown
+      ? {
+          search: tableState.shown.search,
+          view: pending.value.view,
+          kind: pending.value.kind,
+        }
       : null,
-  estimate: async (value: SearchInput | null) => {
+  estimate: async (value: PagingInput | null) => {
     tablePart = await quote(value!.view.tab, value!.search, value!.view);
     return tablePart;
   },
-  run: async (value: SearchInput | null, consent) => {
-    const { search, view: v } = value!;
+  run: async (value: PagingInput | null, consent) => {
+    const { search, view: v, kind } = value!;
     return {
+      kind,
       search,
       view: v,
       table: await post<Table>(`${api}/${v.tab}`, {
@@ -310,7 +324,13 @@ const paging = usePaidAction({
       }),
     };
   },
-  onDone: (result) => show(result.search, result.view, result),
+  onDone: (result) =>
+    show(
+      result.search,
+      result.view,
+      result,
+      result.kind === "more" ? "more" : "replace",
+    ),
   errorText,
 });
 
@@ -321,34 +341,42 @@ const refuseSpend = () => {
   };
 };
 
-async function change(patch: Partial<DomainView>, place: Place) {
-  if (!shown.value) return;
-  const next = { ...copyView(shown.value.view), page: 1, ...patch };
+async function requestTable(
+  next: DomainView,
+  place: Place,
+  kind: PagingKind = "view",
+) {
+  if (!tableState.shown || paging.phase === "running") return;
   /* Without the right to spend only what is stored can be read. */
   if (!can("project.spend")) {
-    await reopen(shown.value.search, next).catch(refuseSpend);
+    if (kind === "view") {
+      await reopen(tableState.shown.search, next).catch(refuseSpend);
+    } else {
+      refuseSpend();
+    }
     return;
   }
   searching.cancel();
-  pending.value = { view: next, place };
+  pending.value = { kind, view: next, place };
   /* The bar closes when its input changes; let that happen first. */
   await nextTick();
   await paging.open();
 }
 
 function applyFilters() {
-  if (tooMany.value) return;
-  void change(
-    {
-      filters: copyView(draftView.value).filters,
-      search: draftView.value.search.trim(),
-    },
-    "filters",
-  );
+  if (tooMany.value || !tableState.shown) return;
+  const next: DomainView = {
+    ...copyView(tableState.shown.view),
+    sort: { ...tableState.displaySort },
+    filters: copyView(draftView.value).filters,
+    search: draftView.value.search.trim(),
+    page: 1,
+  };
+  void requestTable(next, "filters", "view");
 }
 
 function sortBy(key: string) {
-  const sort = view.value.sort;
+  const sort = tableState.displaySort;
   const dir: "asc" | "desc" =
     sort.key === key
       ? sort.dir === "desc"
@@ -357,32 +385,83 @@ function sortBy(key: string) {
       : key === "rank"
         ? "asc"
         : "desc";
-  void change({ sort: { key, dir } }, "top");
+  if (pending.value?.kind === "sortTop") {
+    paging.cancel();
+    pending.value = null;
+  }
+  tableState.resort({ key, dir });
+}
+
+function loadTopForSort() {
+  if (!tableState.shown || !tableState.canLoadTopForSort) return;
+  const next: DomainView = {
+    ...copyView(tableState.shown.view),
+    sort: { ...tableState.displaySort },
+    page: 1,
+  };
+  void requestTable(next, "top", "sortTop");
+}
+
+function loadMore() {
+  if (!tableState.shown || !tableState.canLoadMore) return;
+  const next: DomainView = {
+    ...copyView(tableState.shown.view),
+    page: tableState.lastPage + 1,
+  };
+  void requestTable(next, "footer", "more");
 }
 
 function switchTab(tab: DomainTab) {
-  if (tab === view.value.tab) return;
-  void change(
-    {
-      tab,
-      sort: { key: "traffic", dir: "desc" },
-      filters: noFilters(),
-      search: "",
-    },
-    "filters",
-  );
+  if (tab === view.value.tab || !tableState.shown) return;
+  const next: DomainView = {
+    ...copyView(tableState.shown.view),
+    tab,
+    sort: { key: "traffic", dir: "desc" },
+    filters: noFilters(),
+    search: "",
+    page: 1,
+  };
+  void requestTable(next, "filters", "view");
 }
 
+const sortLabel = (sort: { key: string; dir: "asc" | "desc" }) => ({
+  column: t(`research.domain.sort.columns.${sort.key}`),
+  dir: sort.dir === "asc" ? "↑" : "↓",
+});
+
+const loadTopButtonLabel = computed(() => {
+  const size = tableState.shown?.view.pageSize ?? view.value.pageSize;
+  return t("research.domain.sort.loadTop", {
+    size: formatNumber(size, locale.value),
+    ...sortLabel(tableState.displaySort),
+  });
+});
+
 const pagingTitle = computed(() => {
-  const next = pending.value?.view;
-  if (!next) return "";
-  if (next.tab !== view.value.tab) {
-    return t(`research.domain.confirm.${next.tab}`);
+  const req = pending.value;
+  if (!req) return "";
+  if (req.kind === "sortTop") {
+    return t("research.domain.confirm.sortTop", {
+      size: formatNumber(req.view.pageSize, locale.value),
+      ...sortLabel(req.view.sort),
+    });
   }
-  if (next.page !== view.value.page) {
-    return t("research.domain.confirm.page", { page: next.page });
+  if (req.kind === "more") {
+    return t("research.domain.confirm.more", {
+      size: formatNumber(req.view.pageSize, locale.value),
+    });
+  }
+  if (req.view.tab !== view.value.tab) {
+    return t(`research.domain.confirm.${req.view.tab}`);
   }
   return t("research.domain.confirm.view");
+});
+
+const pagingSubtitle = computed(() => {
+  if (pending.value?.kind !== "sortTop") return undefined;
+  return t("research.domain.confirm.sortTopReplace", {
+    loaded: formatNumber(tableState.rows.length, locale.value),
+  });
 });
 const scopeText = (calls: number, rows: number) =>
   [
@@ -507,29 +586,31 @@ onMounted(async () => {
 
 /* "Erneut abrufen": past the cache time a new fetch costs again. */
 const stale = computed(() =>
-  Boolean(overview.value?.stale || table.value?.stale),
+  Boolean(overview.value?.stale || tableState.loadedMeta?.stale),
 );
 const staleSince = computed(() =>
-  overview.value?.stale ? overview.value.fetchedAt : table.value?.fetchedAt,
+  overview.value?.stale
+    ? overview.value.fetchedAt
+    : tableState.loadedMeta?.fetchedAt,
 );
 /* The search on screen, not what the field holds meanwhile. */
 async function refetch() {
-  if (!shown.value) return;
-  const { search, view: current } = shown.value;
+  if (!tableState.shown) return;
+  const { search, view: current } = tableState.shown;
   input.value = search.target;
   pickedScope.value = search.scope;
   market.set(search.locationCode, search.languageCode);
-  nextView = current;
+  nextView = { ...copyView(current), page: 1 };
   paging.cancel();
   await nextTick();
   await searching.open();
 }
 
 const asOf = computed(() => {
-  const at = table.value?.fetchedAt;
+  const at = tableState.loadedMeta?.fetchedAt;
   if (!at) return null;
   return t("research.shared.asOf", {
-    when: table.value?.stale
+    when: tableState.loadedMeta?.stale
       ? formatDay(at, locale.value)
       : relativeTime(at, locale.value, t),
   });
@@ -570,30 +651,35 @@ const toggle = (keyword: string) => {
     : [...selected.value, keyword];
 };
 function toggleAll() {
-  const all = keywordRows.value.map((row) => row.keyword);
-  selected.value = all.every((k) => selected.value.includes(k)) ? [] : all;
+  const pageKeywords = keywordRows.value.map((row) => row.keyword);
+  const allOnPage =
+    pageKeywords.length > 0 &&
+    pageKeywords.every((k) => selected.value.includes(k));
+  if (allOnPage) {
+    const drop = new Set(pageKeywords);
+    selected.value = selected.value.filter((k) => !drop.has(k));
+  } else {
+    selected.value = [...new Set([...selected.value, ...pageKeywords])];
+  }
 }
 
 const saving = ref(false);
 async function save() {
-  const now = shown.value;
+  const now = tableState.shown;
   if (!now || saving.value || selected.value.length === 0) return;
   saving.value = true;
   message.value = null;
   const keywords = [...selected.value];
-  const { page, ...from } = tableBody(now.search, now.view);
+  const { page: _page, ...from } = tableBody(now.search, now.view);
   try {
     const result = await post<{ created: number; updated: number }>(
       `${projectApi}/saved-keywords`,
-      { from: { kind: "domain", ...from, pages: [page] }, keywords },
+      {
+        from: { kind: "domain", ...from, pages: [...tableState.loadedPages] },
+        keywords,
+      },
     );
-    const current = table.value as DomainKeywordsResult;
-    table.value = {
-      ...current,
-      rows: current.rows.map((row) =>
-        keywords.includes(row.keyword) ? { ...row, saved: true } : row,
-      ),
-    };
+    tableState.markKeywordsSaved(keywords);
     selected.value = [];
     message.value = {
       tone: "info",
@@ -622,11 +708,9 @@ function track() {
   tracking.value = [...selected.value];
 }
 
-const exportRows = computed(() =>
-  [...loadedPages.value.values()].reduce((sum, n) => sum + n, 0),
-);
+const exportRows = computed(() => tableState.rows.length);
 const exportNote = computed(() => {
-  const total = table.value?.total ?? 0;
+  const total = tableState.total;
   return exportRows.value < total
     ? t("research.shared.exportNote", {
         loaded: formatNumber(exportRows.value, locale.value),
@@ -635,18 +719,32 @@ const exportNote = computed(() => {
     : null;
 });
 async function exportFile(format: "csv" | "tsv") {
-  const now = shown.value!;
-  const { page: _page, ...body } = tableBody(now.search, now.view);
-  return $fetch<Blob>(`${api}/export`, {
-    method: "POST",
-    body: {
-      ...body,
-      table: now.view.tab,
-      pages: [...loadedPages.value.keys()].sort((a, b) => a - b),
-      format,
-      locale: locale.value === "de" ? "de" : "en",
-    },
-    responseType: "blob",
+  const now = tableState.shown!;
+  const answer = tableState.lastAnswer!;
+  const marketLabel = `${answer.market.locationName ?? answer.market.locationCode} (${answer.market.languageCode})`;
+  const write = format === "csv" ? serializeCsv : serializeTsv;
+  const header = (key: string) => t(key);
+  const content =
+    now.view.tab === "keywords"
+      ? write(
+          domainKeywordsTable.columns,
+          (tableState.sortedRows as DomainKeywordRow[]).map(
+            (row): DomainKeywordExportRow => ({ ...row, market: marketLabel }),
+          ),
+          header,
+        )
+      : write(
+          domainPagesTable.columns,
+          (tableState.sortedRows as DomainPageRow[]).map(
+            (row): DomainPageExportRow => ({ ...row, market: marketLabel }),
+          ),
+          header,
+        );
+  return new Blob([content], {
+    type:
+      format === "csv"
+        ? "text/csv; charset=utf-8"
+        : "text/tab-separated-values; charset=utf-8",
   });
 }
 
@@ -1077,9 +1175,10 @@ const GHOST =
             </div>
           </form>
           <AppPaidActionConfirm
-            v-if="pending?.place === 'filters'"
+            v-if="pending?.place === 'filters' && paging.phase !== 'closed'"
             :action="paging"
             :title="pagingTitle"
+            :subtitle="pagingSubtitle"
             :verb="t('research.shared.verbLoad')"
             :facts="pagingFacts"
             :up-to="false"
@@ -1100,12 +1199,46 @@ const GHOST =
                 :load="exportFile"
                 :file-name="`${host}-${view.tab}`"
                 :note="exportNote"
+                :disabled="tableState.rows.length === 0"
               />
             </ResearchSelectionBar>
-            <div v-if="pending?.place === 'top'" class="p-3">
+            <div
+              v-if="tableState.partial"
+              class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line-soft bg-card-2/50 px-3.5 py-2 text-[13px] text-fg-2"
+              data-partial-sort-bar
+            >
+              <p data-partial-notice>
+                {{
+                  t("research.domain.sort.partial", {
+                    loaded: number(tableState.rows.length),
+                    total: number(tableState.total),
+                  })
+                }}
+              </p>
+              <AppCapabilityGate
+                v-if="tableState.canLoadTopForSort"
+                capability="project.spend"
+                :label="loadTopButtonLabel"
+              >
+                <button
+                  type="button"
+                  class="cursor-pointer font-medium text-blue underline decoration-blue/40 underline-offset-[3px] disabled:cursor-default disabled:opacity-50"
+                  :disabled="paging.phase === 'running' || !!paging.blocked"
+                  data-load-top-for-sort
+                  @click="loadTopForSort"
+                >
+                  {{ loadTopButtonLabel }}
+                </button>
+              </AppCapabilityGate>
+            </div>
+            <div
+              v-if="pending?.place === 'top' && paging.phase !== 'closed'"
+              class="border-b border-line-soft p-3"
+            >
               <AppPaidActionConfirm
                 :action="paging"
                 :title="pagingTitle"
+                :subtitle="pagingSubtitle"
                 :verb="t('research.shared.verbLoad')"
                 :facts="pagingFacts"
                 :up-to="false"
@@ -1113,7 +1246,7 @@ const GHOST =
             </div>
 
             <p
-              v-if="table.rows.length === 0"
+              v-if="tableState.rows.length === 0"
               class="px-3.5 py-6 text-sm text-fg-2"
               data-no-rows
             >
@@ -1122,7 +1255,7 @@ const GHOST =
             <ResearchDomainKeywords
               v-else-if="view.tab === 'keywords'"
               :rows="keywordRows"
-              :sort="view.sort as never"
+              :sort="tableState.displaySort as never"
               :selected="selected"
               :host="host"
               @sort="sortBy"
@@ -1132,26 +1265,33 @@ const GHOST =
             <ResearchDomainPages
               v-else
               :rows="pageRows"
-              :sort="view.sort as never"
+              :sort="tableState.displaySort as never"
               :host="host"
               @sort="sortBy"
             />
 
-            <ResearchPager
-              :page="view.page"
-              :page-size="view.pageSize"
-              :total="table.total"
-              :page-sizes="DOMAIN_PAGE_SIZES"
+            <ResearchDomainTableFooter
+              :page="tableState.displayPage"
+              :page-size="tableState.displayPageSize"
+              :pages="tableState.displayPages"
+              :rows="tableState.visibleRows.length"
+              :total="tableState.total"
+              :loaded="tableState.rows.length"
+              :more-size="tableState.moreSize"
               :note="asOf"
-              @update:page="change({ page: $event }, 'footer')"
-              @update:page-size="
-                change({ pageSize: $event as DomainPageSize }, 'footer')
-              "
+              :disabled="paging.phase === 'running' || !!paging.blocked"
+              @page="tableState.setPage($event)"
+              @page-size="tableState.setPageSize($event)"
+              @more="loadMore"
             />
-            <div v-if="pending?.place === 'footer'" class="px-3 pb-3">
+            <div
+              v-if="pending?.place === 'footer' && paging.phase !== 'closed'"
+              class="px-3 pb-3"
+            >
               <AppPaidActionConfirm
                 :action="paging"
                 :title="pagingTitle"
+                :subtitle="pagingSubtitle"
                 :verb="t('research.shared.verbLoad')"
                 :facts="pagingFacts"
                 :up-to="false"
