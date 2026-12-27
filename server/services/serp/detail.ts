@@ -3,9 +3,8 @@ import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as keywordTargetPageRepo from "#server/repositories/keyword-target-page.repo";
 import * as serpDayWithheldRepo from "#server/repositories/serp-day-withheld.repo";
 import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
-import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
+import * as serpOwnPositionRepo from "#server/repositories/serp-own-position.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
-import { ownRankForDomain } from "#server/workers/lib/serp/dataforseo";
 import { getProjectPerformanceComparisonDateRange } from "#server/utils/project-performance-filters";
 import { isSerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
 import type { SerpKeywordDevice } from "~~/shared/utils/serp-keyword-normalize";
@@ -19,12 +18,12 @@ import {
   loadTrackedKeywordGroupsWithRules,
   resolveTrackedKeywordGroup,
 } from "./group-resolve";
+import { completeOwnPositions, ownPositionDomain } from "./own-positions";
 import {
   aggregateRankHistory,
   latestMonthlySearches,
   normalizeCompetition,
   toFeatures,
-  toItems,
   type RankHistoryRow,
 } from "./ranking-shapes";
 
@@ -54,38 +53,71 @@ export async function getTrackedKeywordDetail(
   filters: { startDate: string; endDate: string; compare: "previous" | "year" },
   now: Date = new Date(),
 ): Promise<KeywordRankingDetail | null> {
+  // Wave 1: verify tracked keyword belongs to this project.
   const tracked = await trackedKeywordRepo.findByProjectAndCuid(
     projectId,
     trackedKeywordCuid,
   );
   if (!tracked) return null;
 
-  const unit = await serpKeywordRepo.findById(tracked.serpKeywordId);
+  // Wave 2: load technical unit alongside single-query project lookups that
+  // only depend on projectId and tracked.serpKeywordId.
+  const [unit, propertyRows, spendLimitedDays] = await Promise.all([
+    serpKeywordRepo.findById(tracked.serpKeywordId),
+    gscPropertyRepo.findByProjectIds([projectId]),
+    serpDayWithheldRepo.listDates(
+      projectId,
+      tracked.serpKeywordId,
+      filters.startDate,
+      filters.endDate,
+    ),
+  ]);
   if (!unit) return null;
 
   const comparisonRange = getProjectPerformanceComparisonDateRange(filters);
+  const positionDomain = ownPositionDomain(domain);
 
-  const [latest, windowRows, comparisonRows, groups, spendLimitedDays] =
+  // Wave 3: own-position SERP reads (no top-100 `items` or
+  // `aiOverviewSections` JSONB) in parallel with keyword groups, search
+  // volume, and GSC query match.
+  const [latest, windowRows, comparisonRows, groups, volume, keywordQuery] =
     await Promise.all([
-      serpRankingRepo.findLatestBySerpKeywordId(unit.id, projectId),
-      serpRankingRepo.listBySerpKeywordIdInRange(
-        unit.id,
-        filters.startDate,
-        filters.endDate,
-        projectId,
-      ),
-      serpRankingRepo.listBySerpKeywordIdInRange(
-        unit.id,
-        comparisonRange.startDate,
-        comparisonRange.endDate,
-        projectId,
-      ),
+      serpOwnPositionRepo
+        .findLatestWithFeatureItems(unit.id, positionDomain, projectId)
+        .then((row) =>
+          row
+            ? completeOwnPositions([row], positionDomain, projectId).then(
+                (completed) => completed[0],
+              )
+            : undefined,
+        ),
+      serpOwnPositionRepo
+        .listRangeWithFeatureItems(
+          [unit.id],
+          positionDomain,
+          filters.startDate,
+          filters.endDate,
+          projectId,
+        )
+        .then((rows) => completeOwnPositions(rows, positionDomain, projectId)),
+      serpOwnPositionRepo
+        .listRange(
+          [unit.id],
+          positionDomain,
+          comparisonRange.startDate,
+          comparisonRange.endDate,
+          projectId,
+        )
+        .then((rows) => completeOwnPositions(rows, positionDomain, projectId)),
       loadTrackedKeywordGroupsWithRules(projectId),
-      serpDayWithheldRepo.listDates(
+      serpKeywordRepo.findVolumeByUnit(
+        unit.normalizedKeyword,
+        unit.locationCode,
+        unit.languageCode,
+      ),
+      keywordTargetPageRepo.findKeywordQueryByProjectAndNormalizedQuery(
         projectId,
-        unit.id,
-        filters.startDate,
-        filters.endDate,
+        unit.normalizedKeyword,
       ),
     ]);
 
@@ -105,17 +137,64 @@ export async function getTrackedKeywordDetail(
   ]
     .map((row) => row.date)
     .sort();
-  const { coverage } = await loadCoverage(
-    projectId,
-    [unit.id],
-    loadedDates[0] ?? filters.startDate,
-    loadedDates.at(-1) ?? filters.endDate,
-  );
+
+  // Scope the GSC overlay to this project's own properties only. gscDailyQuery
+  // rows are keyed by projectGscPropertyId (not projectId), and matching by
+  // query text alone would leak clicks/position from other tenants' properties
+  // that happen to track the same query text.
+  const propertyIds = propertyRows.map((p) => p.id);
+
+  // Wave 4: load measurement coverage in parallel with the two bounded 28-day
+  // GSC trend queries when a matching GSC query and property exist.
+  const [{ coverage }, gscTrend] = await Promise.all([
+    loadCoverage(
+      projectId,
+      [unit.id],
+      loadedDates[0] ?? filters.startDate,
+      loadedDates.at(-1) ?? filters.endDate,
+    ),
+    keywordQuery && propertyIds.length > 0
+      ? (() => {
+          const todayIso = toIsoDate(now);
+          const since28Iso = subtractDaysIso(now, 28);
+          const since56Iso = subtractDaysIso(now, 56);
+          const dayBeforeSince28Iso = subtractDaysIso(
+            new Date(`${since28Iso}T00:00:00.000Z`),
+            1,
+          );
+          return Promise.all([
+            gscDailyQueryRepo.queryDetailTrendRows(
+              propertyIds,
+              since28Iso,
+              todayIso,
+              keywordQuery.query,
+              "all",
+            ),
+            gscDailyQueryRepo.queryDetailTrendRows(
+              propertyIds,
+              since56Iso,
+              dayBeforeSince28Iso,
+              keywordQuery.query,
+              "all",
+            ),
+          ]);
+        })()
+      : Promise.resolve(null),
+  ]);
+
   // Best, worst, average and change speak of known days only: a list that
   // ended early without the page is not a day on which it was not found.
-  const toHistoryRows = (rows: typeof windowRows): RankHistoryRow[] =>
+  const toHistoryRows = (
+    rows: readonly {
+      serpKeywordId: number;
+      date: string;
+      resultCount: number;
+      seResultsCount: number | null;
+      own: { rank: number | null };
+    }[],
+  ): RankHistoryRow[] =>
     rows.flatMap((row) => {
-      const rank = ownRankForDomain(toItems(row.items), domain);
+      const rank = row.own.rank;
       return isPositionKnown(rank, coverage(row))
         ? [{ date: row.date, rank }]
         : [];
@@ -128,78 +207,32 @@ export async function getTrackedKeywordDetail(
       ? Math.round((agg.avgPosition - comparisonAgg.avgPosition) * 10) / 10
       : null;
 
-  const volume = await serpKeywordRepo.findVolumeByUnit(
-    unit.normalizedKeyword,
-    unit.locationCode,
-    unit.languageCode,
-  );
-
-  // Best-effort GSC overlay: match by normalized keyword text within this project.
-  const keywordQuery =
-    await keywordTargetPageRepo.findKeywordQueryByProjectAndNormalizedQuery(
-      projectId,
-      unit.normalizedKeyword,
-    );
-
   let gscAvgPosition: number | null = null;
   let gscClicks: number | null = null;
   let gscClicksChangePercent: number | null = null;
-  if (keywordQuery) {
-    // Scope the GSC overlay to this project's own properties only. gscDailyQuery
-    // rows are keyed by projectGscPropertyId (not projectId), and matching by
-    // query text alone would leak clicks/position from other tenants' properties
-    // that happen to track the same query text.
-    const propertyRows = await gscPropertyRepo.findByProjectIds([projectId]);
-    const propertyIds = propertyRows.map((p) => p.id);
-
-    if (propertyIds.length > 0) {
-      const todayIso = toIsoDate(now);
-      const since28Iso = subtractDaysIso(now, 28);
-      const since56Iso = subtractDaysIso(now, 56);
-      const dayBeforeSince28Iso = subtractDaysIso(
-        new Date(`${since28Iso}T00:00:00.000Z`),
-        1,
+  if (gscTrend) {
+    const [recentRows, priorRows] = gscTrend;
+    if (recentRows.length > 0) {
+      gscClicks = recentRows.reduce((sum, r) => sum + r.clicks, 0);
+      const weightedPosition = recentRows.reduce(
+        (sum, r) => sum + r.position * Math.max(r.impressions, 1),
+        0,
       );
-
-      const recentRows = await gscDailyQueryRepo.queryDetailTrendRows(
-        propertyIds,
-        since28Iso,
-        todayIso,
-        keywordQuery.query,
-        "all",
+      const totalImpressions = recentRows.reduce(
+        (sum, r) => sum + Math.max(r.impressions, 1),
+        0,
       );
-      const priorRows = await gscDailyQueryRepo.queryDetailTrendRows(
-        propertyIds,
-        since56Iso,
-        dayBeforeSince28Iso,
-        keywordQuery.query,
-        "all",
-      );
-
-      if (recentRows.length > 0) {
-        gscClicks = recentRows.reduce((sum, r) => sum + r.clicks, 0);
-        const weightedPosition = recentRows.reduce(
-          (sum, r) => sum + r.position * Math.max(r.impressions, 1),
-          0,
-        );
-        const totalImpressions = recentRows.reduce(
-          (sum, r) => sum + Math.max(r.impressions, 1),
-          0,
-        );
-        gscAvgPosition =
-          Math.round((weightedPosition / totalImpressions) * 100) / 100;
-      }
-      const priorClicks = priorRows.reduce((sum, r) => sum + r.clicks, 0);
-      if (priorClicks > 0 && gscClicks !== null) {
-        gscClicksChangePercent =
-          Math.round(((gscClicks - priorClicks) / priorClicks) * 1000) / 10;
-      }
+      gscAvgPosition =
+        Math.round((weightedPosition / totalImpressions) * 100) / 100;
+    }
+    const priorClicks = priorRows.reduce((sum, r) => sum + r.clicks, 0);
+    if (priorClicks > 0 && gscClicks !== null) {
+      gscClicksChangePercent =
+        Math.round(((gscClicks - priorClicks) / priorClicks) * 1000) / 10;
     }
   }
 
-  const position = latest
-    ? ownRankForDomain(toItems(latest.items), domain)
-    : null;
+  const position = latest ? latest.own.rank : null;
   const latestCoverage = latest ? coverage(latest) : null;
 
   return {

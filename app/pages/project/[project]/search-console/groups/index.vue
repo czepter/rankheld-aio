@@ -73,6 +73,7 @@ const filterQueryString = computed(() =>
 const { queries, queriesStatus } = await useProjectData(
   projectId,
   normalizedFilterQuery,
+  { feeds: ["queries"] },
 );
 const queriesState = computed(() =>
   sectionState(queriesStatus.value, queries.value),

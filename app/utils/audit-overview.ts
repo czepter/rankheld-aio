@@ -46,7 +46,7 @@ import {
 import type { RhSeriesColor } from "./rh-chart";
 
 type Params = Record<string, string | number>;
-type Translate = (key: string, params?: Params) => string;
+type Translate = (key: string, params?: Params, plural?: number) => string;
 
 export const TILE_KEYS = [
   "pages",
@@ -389,7 +389,7 @@ export function overviewTiles(
       ...compare(content, contentTotal(previousOf(contentTotal)), {
         lowerIsBetter: true,
       }),
-      note: t("audit.overview.notes.content"),
+      note: t("audit.overview.notes.content", {}, content ?? 2),
     },
   ];
 }
@@ -596,11 +596,15 @@ export function overviewFigures(
             fig("monitoring", percentText(monitoring.percent), {
               onpage: true,
               sub: monitoring.asOf
-                ? t("audit.overview.figures.monitoringSub", {
-                    count: formatCount(monitoring.pages),
-                    device: t("audit.overview.notes.mobile"),
-                    date: formatTimestampDay(monitoring.asOf),
-                  })
+                ? t(
+                    "audit.overview.figures.monitoringSub",
+                    {
+                      count: formatCount(monitoring.pages),
+                      device: t("audit.overview.notes.mobile"),
+                      date: formatTimestampDay(monitoring.asOf),
+                    },
+                    monitoring.pages,
+                  )
                 : undefined,
             }),
           ]

@@ -1,4 +1,6 @@
 import { getAiVisibilityAccess } from "#server/services/ai-visibility/gate";
+import { hasActiveAiVisibilitySweepWork } from "#server/services/ai-visibility/sweep";
+import { isDataForSeoConfigured } from "#server/infra/provider/dataforseo-http";
 import { gateOfSource } from "#server/services/analytics/gate";
 import {
   requeueGaBackfill,
@@ -222,14 +224,16 @@ export async function scheduleWeeklyAiVisibility() {
 }
 
 /**
- * Queues nothing while the access tier is off. No audit events of its own:
- * the queue's job events already record what runs every few minutes.
+ * Queues nothing while the access tier is off or when no result is pending and
+ * no run is open. No audit events of its own: the queue's job events already
+ * record what runs every few minutes.
  */
 export async function scheduleAiVisibilitySweep() {
   const log = scheduleLogger("ai-visibility-sweep", AI_VISIBILITY_SWEEP_CRON);
   const cron = new Cron(AI_VISIBILITY_SWEEP_CRON, async () => {
     try {
       if ((await getAiVisibilityAccess()) === "off") return;
+      if (!(await hasActiveAiVisibilitySweepWork())) return;
       const jobId = `ai-visibility-sweep-cron-${Date.now()}`;
       await queues.aiVisibilitySweep.add(jobId, {
         triggeredBy: "five-minute-cron",
@@ -396,6 +400,11 @@ export async function scheduleSerpReconcile() {
   const log = scheduleLogger("serp-reconcile", SERP_RECONCILE_CRON);
 
   const cron = new Cron(SERP_RECONCILE_CRON, async () => {
+    if (!isDataForSeoConfigured()) {
+      log.debug("DataForSEO not configured; skipping serp-reconcile");
+      return;
+    }
+
     log.info("cron trigger fired");
     await recordWorkerTaskEvent({
       source: "cron",
@@ -663,7 +672,9 @@ export async function scheduleDailyPageDiscovery() {
 }
 
 /**
- * Schedule a cron job to check GSC freshness for all connected properties every 3 hours
+ * Schedule a cron job to check GSC freshness for all connected properties every 3 hours.
+ * Connections that need the user to reconnect (`reauthRequiredAt`) are skipped so the
+ * three-hourly fan-out does not repeatedly hit Google with known-expired credentials.
  */
 export async function scheduleGscFreshnessProbe() {
   const log = scheduleLogger("gsc-freshness-probe", GSC_FRESHNESS_PROBE_CRON);
@@ -689,10 +700,18 @@ export async function scheduleGscFreshnessProbe() {
         log.info({ properties: properties.length }, "fanning out");
 
         for (const property of properties) {
-          if (!property.gscConnection) {
+          if (
+            !property.gscConnection ||
+            property.gscConnection.reauthRequiredAt
+          ) {
             log.debug(
-              { projectGscPropertyId: property.id },
-              "skipped property without a GSC connection",
+              {
+                projectGscPropertyId: property.id,
+                reason: !property.gscConnection
+                  ? "no_connection"
+                  : "reauth_required",
+              },
+              "skipped property for GSC freshness probe",
             );
             skipped++;
             continue;
@@ -747,8 +766,8 @@ export async function scheduleGscFreshnessProbe() {
             await recordWorkerTaskEvent({
               source: "cron",
               eventType: "failed",
-              taskName: "gsc-incremental",
-              queueName: "gsc-incremental",
+              taskName: "gsc-freshness-probe",
+              queueName: "gsc-freshness-probe",
               cronExpression: GSC_FRESHNESS_PROBE_CRON,
               triggeredBy: "three-hour-cron",
               projectGscPropertyId: property.id,
@@ -920,12 +939,22 @@ export async function scheduleMonthlyCloudCwv() {
         // Get all projects
         const allProjects = await listAllProjects();
         let queued = 0;
+        let skipped = 0;
         let failed = 0;
 
         log.info({ projects: allProjects.length }, "fanning out");
 
-        // Queue a scheduled CWV job for each project
+        // Queue a scheduled CWV job for each project with CWV enabled
         for (const project of allProjects) {
+          if (!project.cwvEnabled) {
+            log.debug(
+              { projectId: project.id },
+              "skipped project with CWV disabled",
+            );
+            skipped++;
+            continue;
+          }
+
           try {
             const jobId = `cwv-scheduled-cron-${project.id}-${Date.now()}`;
             await queues.cwvScheduled.add(jobId, {
@@ -977,7 +1006,7 @@ export async function scheduleMonthlyCloudCwv() {
           cronExpression: MONTHLY_CWV_CRON,
           triggeredBy: "monthly-cron",
           status: failed > 0 ? "failure" : "success",
-          summary: { projects: allProjects.length, queued, failed },
+          summary: { projects: allProjects.length, queued, skipped, failed },
         });
       } catch (error) {
         log.error({ err: error }, "cron trigger failed");

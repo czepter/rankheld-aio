@@ -161,15 +161,34 @@ export async function getSearchPerformanceQueries(
       )
     : new Map<string, number>();
 
-  const keywordQueryRows = await keywordQueryRepo.listByProjectId(
-    context.project.id,
+  const googleNormalizedKeys = new Set(
+    (google.queries as CombinedQueryRow[])
+      .filter((row) => !row.isSynthetic)
+      .map((row) => normalizeProjectKeywordQuery(row.query)),
   );
+  const bingOnlyNormalizedQueries = Array.from(
+    new Set(
+      bingRows
+        .map((row) => normalizeProjectKeywordQuery(row.query))
+        .filter((key) => !googleNormalizedKeys.has(key)),
+    ),
+  );
+  const keywordQueryRows = bingOnlyNormalizedQueries.length
+    ? await keywordQueryRepo.listByNormalizedQueries(
+        context.project.id,
+        bingOnlyNormalizedQueries,
+      )
+    : [];
   const keywordByKey = new Map(
     keywordQueryRows.map((row) => [row.normalizedQuery, row]),
   );
-  const targetIds = keywordQueryRows
-    .map((row) => row.targetPageId)
-    .filter((id): id is number => typeof id === "number");
+  const targetIds = Array.from(
+    new Set(
+      keywordQueryRows
+        .map((row) => row.targetPageId)
+        .filter((id): id is number => typeof id === "number"),
+    ),
+  );
   const targetPages =
     targetIds.length > 0
       ? await pageRepo.findByProjectAndIdentifiers(

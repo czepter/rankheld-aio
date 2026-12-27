@@ -145,6 +145,21 @@ export type QueryTotalRow = {
 
 const KEY_CHUNK = 1000;
 
+/**
+ * Expands normalized Bing query keys from a single JSONB array parameter.
+ *
+ * Uses `jsonb_array_elements_text` rather than `unnest(${keys}::text[])`
+ * because Drizzle compiles interpolated JS arrays into SQL row tuples
+ * `($1, $2)` that cannot be cast to `text[]` (and fail on empty arrays).
+ * `SELECT DISTINCT` guarantees a 1-to-0/1 `LEFT JOIN` against `totals`.
+ */
+function bingKeysCte(keys: readonly string[]): SQL {
+  return sql`
+    SELECT DISTINCT val AS key
+    FROM jsonb_array_elements_text(${JSON.stringify(keys)}::jsonb) AS t(val)
+  `;
+}
+
 /** True for every query text whose normalized form is not in `keys`. */
 function notInKeys(
   table: typeof gscDailyQuery | typeof gscDailyQueryCountry,
@@ -199,6 +214,139 @@ export async function chanceBucketSums(
   }));
 }
 
+export type CombinedInsightsBase = {
+  buckets: QueryPositionBucketRow[];
+  chanceSums: ChanceBucketSum[];
+  overlap: QueryTotalRow[];
+};
+
+type RawCombinedInsightsRow = {
+  kind: "bucket" | "chance_sum" | "overlap";
+  bucket: QueryPositionBucket | null;
+  queries: number | string | null;
+  clicks: number | string | null;
+  impressions: number | string | null;
+  total: number | string | null;
+  count: number | string | null;
+  query: string | null;
+  position: number | string | null;
+};
+
+/**
+ * Single-scan base aggregation for `source="all"` insights: computes Google's
+ * position buckets, Google-only page-one CTR sums (excluding `bingKeys`), and
+ * per-query totals for overlapping Bing keys in one hypertable scan.
+ */
+export async function queryCombinedInsightsBase(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  country: string,
+  bingKeys: readonly string[],
+  brand?: BrandScope,
+): Promise<CombinedInsightsBase> {
+  if (propertyIds.length === 0) {
+    return { buckets: [], chanceSums: [], overlap: [] };
+  }
+
+  const rows = (await db.execute(sql`
+    WITH totals AS (${perQueryTotals(propertyIds, startDate, endDate, country, undefined, brand)}),
+    bing_keys AS (${bingKeysCte(bingKeys)}),
+    classified AS (
+      SELECT
+        totals.query,
+        totals.clicks,
+        totals.impressions,
+        totals.position,
+        bk.key AS matched_key
+      FROM totals
+      LEFT JOIN bing_keys bk
+        ON bk.key = ${normalizedQuerySql(sql`totals.query`)}
+    )
+    (
+      SELECT
+        'bucket'::text AS kind,
+        ${bucketExpression} AS bucket,
+        COUNT(*)::int AS queries,
+        SUM(clicks)::float AS clicks,
+        SUM(impressions)::float AS impressions,
+        NULL::float AS total,
+        NULL::int AS count,
+        NULL::text AS query,
+        NULL::float AS position
+      FROM classified
+      WHERE position IS NOT NULL
+      GROUP BY 2
+    )
+    UNION ALL
+    (
+      SELECT
+        'chance_sum'::text AS kind,
+        ${bucketExpression} AS bucket,
+        NULL::int AS queries,
+        NULL::float AS clicks,
+        NULL::float AS impressions,
+        SUM(clicks / impressions)::float AS total,
+        COUNT(*)::int AS count,
+        NULL::text AS query,
+        NULL::float AS position
+      FROM classified
+      WHERE position IS NOT NULL
+        AND position <= 10
+        AND matched_key IS NULL
+      GROUP BY 2
+    )
+    UNION ALL
+    (
+      SELECT
+        'overlap'::text AS kind,
+        NULL::text AS bucket,
+        NULL::int AS queries,
+        clicks::float AS clicks,
+        impressions::float AS impressions,
+        NULL::float AS total,
+        NULL::int AS count,
+        query,
+        position::float AS position
+      FROM classified
+      WHERE matched_key IS NOT NULL
+    )
+  `)) as unknown as RawCombinedInsightsRow[];
+
+  const buckets: QueryPositionBucketRow[] = [];
+  const chanceSums: ChanceBucketSum[] = [];
+  const overlap: QueryTotalRow[] = [];
+
+  for (const row of rows) {
+    if (row.kind === "bucket" && row.bucket !== null) {
+      buckets.push({
+        bucket: row.bucket,
+        queries: Number(row.queries),
+        clicks: Number(row.clicks),
+        impressions: Number(row.impressions),
+      });
+    } else if (
+      row.kind === "chance_sum" &&
+      (row.bucket === "top3" || row.bucket === "top4to10")
+    ) {
+      chanceSums.push({
+        bucket: row.bucket,
+        total: Number(row.total),
+        count: Number(row.count),
+      });
+    } else if (row.kind === "overlap" && row.query !== null) {
+      overlap.push({
+        query: row.query,
+        clicks: Number(row.clicks),
+        impressions: Number(row.impressions),
+        position: Number(row.position),
+      });
+    }
+  }
+
+  return { buckets, chanceSums, overlap };
+}
+
 /**
  * The page-one queries outside `excludeKeys` whose CTR is below the mean of
  * their bucket (`means`, over the merged set), most impressions first, cut at
@@ -214,15 +362,19 @@ export async function chanceRowsBelowMean(
   limit: number,
   brand?: BrandScope,
 ): Promise<QueryTotalRow[]> {
-  if (propertyIds.length === 0) return [];
-  const table = country === "all" ? gscDailyQuery : gscDailyQueryCountry;
+  if (propertyIds.length === 0 || limit <= 0) return [];
   const rows = await db.execute(sql`
-    WITH totals AS (${perQueryTotals(propertyIds, startDate, endDate, country, undefined, brand, notInKeys(table, excludeKeys))})
-    SELECT query, clicks, impressions, position
+    WITH totals AS (${perQueryTotals(propertyIds, startDate, endDate, country, undefined, brand)}),
+    bing_keys AS (${bingKeysCte(excludeKeys)})
+    SELECT totals.query, totals.clicks, totals.impressions, totals.position
     FROM totals
-    WHERE position IS NOT NULL AND position <= 10
-      AND clicks / impressions < CASE
-        WHEN position <= 3 THEN ${means.top3 ?? -1}::float
+    LEFT JOIN bing_keys bk
+      ON bk.key = ${normalizedQuerySql(sql`totals.query`)}
+    WHERE bk.key IS NULL
+      AND totals.position IS NOT NULL
+      AND totals.position <= 10
+      AND totals.clicks / totals.impressions < CASE
+        WHEN totals.position <= 3 THEN ${means.top3 ?? -1}::float
         ELSE ${means.top4to10 ?? -1}::float
       END
     ORDER BY impressions DESC, query COLLATE "C" ASC
@@ -275,6 +427,117 @@ export async function queryTotalsForKeys(
     );
   }
   return out;
+}
+
+type RawBucketOrOpportunityRow = {
+  kind: "bucket" | "opportunity";
+  bucket: QueryPositionBucket | null;
+  queries: number | string | null;
+  clicks: number | string;
+  impressions: number | string;
+  query: string | null;
+  ctr: number | string | null;
+  position: number | string | null;
+  bucketCtr: number | string | null;
+};
+
+/**
+ * Position distribution buckets and top low-CTR opportunities computed from a
+ * single scan of `gsc_daily_query` (or `gsc_daily_query_country`) using one
+ * shared `totals` CTE and a discriminated `UNION ALL`.
+ */
+export async function queryPositionBucketsAndOpportunities(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  country: string,
+  limit: number,
+  brand?: BrandScope,
+): Promise<{
+  buckets: QueryPositionBucketRow[];
+  opportunities: QueryOpportunityRow[];
+}> {
+  if (propertyIds.length === 0) {
+    return { buckets: [], opportunities: [] };
+  }
+
+  const opportunityLimit = Math.max(0, limit);
+
+  const rows = (await db.execute(sql`
+    WITH totals AS (${perQueryTotals(propertyIds, startDate, endDate, country, undefined, brand)}),
+    scored AS (
+      SELECT
+        query,
+        clicks,
+        impressions,
+        position,
+        clicks / impressions AS ctr,
+        ${bucketExpression} AS bucket
+      FROM totals
+      WHERE position IS NOT NULL AND position <= 10
+    ),
+    benchmarked AS (
+      SELECT *, AVG(ctr) OVER (PARTITION BY bucket) AS bucket_ctr
+      FROM scored
+    )
+    (
+      SELECT
+        'bucket'::text AS kind,
+        ${bucketExpression} AS bucket,
+        COUNT(*)::int AS queries,
+        SUM(clicks)::float AS clicks,
+        SUM(impressions)::float AS impressions,
+        NULL::text AS query,
+        NULL::float AS ctr,
+        NULL::float AS position,
+        NULL::float AS "bucketCtr"
+      FROM totals
+      WHERE position IS NOT NULL
+      GROUP BY 2
+    )
+    UNION ALL
+    (
+      SELECT
+        'opportunity'::text AS kind,
+        NULL::text AS bucket,
+        NULL::int AS queries,
+        clicks::float AS clicks,
+        impressions::float AS impressions,
+        query,
+        ctr::float AS ctr,
+        position::float AS position,
+        bucket_ctr::float AS "bucketCtr"
+      FROM benchmarked
+      WHERE ctr < bucket_ctr
+      ORDER BY impressions DESC, query COLLATE "C" ASC
+      LIMIT ${opportunityLimit}
+    )
+  `)) as unknown as RawBucketOrOpportunityRow[];
+
+  const buckets: QueryPositionBucketRow[] = [];
+  const opportunities: QueryOpportunityRow[] = [];
+
+  for (const row of rows) {
+    if (row.kind === "bucket" && row.bucket !== null) {
+      buckets.push({
+        bucket: row.bucket,
+        queries: Number(row.queries),
+        clicks: Number(row.clicks),
+        impressions: Number(row.impressions),
+      });
+    } else if (row.kind === "opportunity" && row.query !== null) {
+      opportunities.push({
+        query: row.query,
+        clicks: Number(row.clicks),
+        impressions: Number(row.impressions),
+        ctr: Number(row.ctr),
+        position: Number(row.position),
+        bucketCtr: Number(row.bucketCtr),
+      });
+    }
+  }
+
+  return { buckets, opportunities };
 }
 
 /**

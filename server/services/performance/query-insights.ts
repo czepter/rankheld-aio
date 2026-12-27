@@ -104,36 +104,32 @@ export async function getProjectQueryInsights(
 
   const brandScope = await resolveBrandScope(project.id, filters.brand);
 
-  const [buckets, opportunities] = await withDbRetry(() =>
-    Promise.all([
-      queryInsightsRepo.queryPositionBuckets(
-        propertyIds,
-        scannedFrom,
-        filters.endDate,
-        filters.country,
-        brandScope,
-      ),
-      queryInsightsRepo.queryCtrOpportunities(
-        propertyIds,
-        scannedFrom,
-        filters.endDate,
-        filters.country,
-        OPPORTUNITY_LIMIT,
-        brandScope,
-      ),
-    ]),
+  const { buckets, opportunities } = await withDbRetry(() =>
+    queryInsightsRepo.queryPositionBucketsAndOpportunities(
+      propertyIds,
+      scannedFrom,
+      filters.endDate,
+      filters.country,
+      OPPORTUNITY_LIMIT,
+      brandScope,
+    ),
   );
 
   const positionBuckets = zeroFill(buckets);
 
   // Only the ~25 opportunity rows need an identity, so the lookup happens
   // after the aggregation rather than joining keyword_queries into it.
-  const keywordQueryRows = opportunities.length
-    ? await keywordQueryRepo.listByProjectId(project.id)
-    : [];
-  const idByNormalizedQuery = new Map(
-    keywordQueryRows.map((row) => [row.normalizedQuery, row.cuid]),
+  const normalizedOpportunityQueries = Array.from(
+    new Set(
+      opportunities.map((row) => normalizeProjectKeywordQuery(row.query)),
+    ),
   );
+  const idByNormalizedQuery = normalizedOpportunityQueries.length
+    ? await keywordQueryRepo.cuidsByNormalizedQueries(
+        project.id,
+        normalizedOpportunityQueries,
+      )
+    : new Map<string, string>();
 
   return {
     positionBuckets,

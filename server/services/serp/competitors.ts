@@ -54,7 +54,7 @@ export async function latestSerpItemsByKeyword(
     ...new Set(activeTracked.map((t) => t.serpKeywordId)),
   ];
   const [rankingRows, keywordRows] = await Promise.all([
-    serpRankingRepo.listBySerpKeywordIds(
+    serpRankingRepo.listLatestItemsBySerpKeywordIds(
       serpKeywordIds,
       serpRankingRepo.recentRankingsLowerBound(),
       projectId,
@@ -62,12 +62,9 @@ export async function latestSerpItemsByKeyword(
     serpKeywordRepo.findByIds(serpKeywordIds),
   ]);
 
-  // Newest first, so the first row of each keyword is its latest.
-  const latestRows = new Map<number, (typeof rankingRows)[number]>();
-  for (const row of rankingRows) {
-    if (latestRows.has(row.serpKeywordId)) continue;
-    latestRows.set(row.serpKeywordId, row);
-  }
+  const latestRows = new Map(
+    rankingRows.map((row) => [row.serpKeywordId, row]),
+  );
   const dates = [...latestRows.values()].map((row) => row.date).sort();
   const loaded =
     dates.length > 0
@@ -225,10 +222,9 @@ export async function listCompetitorsWithSummary(
   ({ id: string; domain: string; label: string | null } & CompetitorSummary)[]
 > {
   const rows = await trackedCompetitorRepo.listByProject(projectId);
-  // Skip the 90-day fan-out (latestSerpItemsByKeyword selects every active
-  // tracked keyword's full items JSON) when there's nothing to summarize —
-  // this now runs on every keyword-detail page load via snapshot.ts, not
-  // just the dedicated competitors page.
+  // Skip loading every active tracked keyword's latest items JSON when there's
+  // nothing to summarize — this now runs on every keyword-detail page load via
+  // snapshot.ts, not just the dedicated competitors page.
   if (rows.length === 0) return [];
 
   const byKeyword = await latestSerpItemsByKeyword(projectId);

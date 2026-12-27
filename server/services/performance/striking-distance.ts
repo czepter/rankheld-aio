@@ -33,7 +33,7 @@ import type { Actor } from "#server/services/context";
 import { requireProjectAccess } from "#server/services/projects/access";
 import {
   loadTrackedMarkets,
-  serpPositionsOf,
+  preferredSerpPositionsOf,
 } from "#server/services/performance/serp-tracking";
 import {
   marketsByQuery,
@@ -304,14 +304,8 @@ export async function getStrikingDistanceQueryDetail(
 
   const { window } = resolved;
   const tracked = { id: project.id, domain: projectDomain(project.rootUrl) };
-  const [dayRows, pageRows, serpPositions] = await withDbRetry(async () => {
-    // The line belongs to the market the list row shows. A text tracked in
-    // several markets would otherwise draw the first one found.
-    const market = marketsByQuery(
-      (await loadTrackedMarkets(tracked)).markets,
-    ).get(normalizeProjectKeywordQuery(queryText));
-
-    return Promise.all([
+  const [dayRows, pageRows, serpPositions] = await withDbRetry(() =>
+    Promise.all([
       gscDailyQueryRepo.queryDetailTrendRows(
         propertyIds,
         window.startDate,
@@ -325,19 +319,11 @@ export async function getStrikingDistanceQueryDetail(
         window.endDate,
         [queryText],
       ),
-      serpPositionsOf(
-        tracked,
-        queryText,
-        window,
-        market
-          ? {
-              locationCode: market.locationCode,
-              languageCode: market.languageCode,
-            }
-          : null,
-      ),
-    ]);
-  });
+      // The line belongs to the market the list row shows, resolved via a
+      // single-keyword lookup instead of loading the entire project's trackings.
+      preferredSerpPositionsOf(tracked, queryText, window),
+    ]),
+  );
 
   return {
     ...base,

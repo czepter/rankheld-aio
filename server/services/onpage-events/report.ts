@@ -10,6 +10,7 @@ import { loadPageGroupsWithRules } from "#server/services/groups/page-group-metr
 import { ServiceError } from "#server/services/errors";
 import { requireProjectAccess } from "#server/services/projects/access";
 import { sitemapUrlKey } from "#server/services/sitemaps/search-console";
+import { mapWithConcurrency } from "#server/utils/concurrency";
 import {
   filterPagesByRuleNodes,
   toPageGroupRuleNodes,
@@ -40,6 +41,9 @@ const EXPANDED_CHANGES = 30;
 /** A crawl writes its membership rows within moments of its fetch event. */
 const CRAWL_WINDOW_MS = 15 * 60_000;
 
+/** Bound concurrent hypertable scans while preserving per-crawl chunk pruning. */
+const MEMBERSHIP_CHANGE_CONCURRENCY = 3;
+
 export type OnpageEventsOptions = {
   days: number;
   /** A page group's cuid; only that group's pages are listed. */
@@ -63,7 +67,7 @@ export function parsePeriodDays(value: unknown): OnpageEventPeriodDays {
  * windows around each crawl. The same lists show on a change row and are set
  * against the pages' latest check.
  */
-async function readUrlChanges(
+export async function readUrlChanges(
   projectId: number,
   fetchRows: Parameters<typeof deriveSitemapEvents>[0],
   sitemapCuid: (url: string) => string,
@@ -74,16 +78,23 @@ async function readUrlChanges(
     .slice(0, Math.max(EXPANDED_CHANGES, LIMITS.sitemapConflictCrawls));
 
   const window = (ms: number) => ({ fromMs: ms, toMs: ms + CRAWL_WINDOW_MS });
-  return Promise.all(
-    newest.map(async (source) => {
+  return mapWithConcurrency(
+    newest,
+    MEMBERSHIP_CHANGE_CONCURRENCY,
+    async (source) => {
+      const includeAdded = source.addedCount > 0;
+      const includeRemoved = source.removedCount > 0;
       const { added, removed } =
-        await sitemapEventRepo.listMembershipChangesForCrawl(
-          projectId,
-          source.sitemapId,
-          window(source.fetchMs),
-          source.previousOkMs === null ? null : window(source.previousOkMs),
-          LIMITS.sitemapConflictUrls,
-        );
+        includeAdded || includeRemoved
+          ? await sitemapEventRepo.listMembershipChangesForCrawl(
+              projectId,
+              source.sitemapId,
+              window(source.fetchMs),
+              source.previousOkMs === null ? null : window(source.previousOkMs),
+              LIMITS.sitemapConflictUrls,
+              { includeAdded, includeRemoved },
+            )
+          : { added: [], removed: [] };
       return {
         source,
         sitemapCuid: sitemapCuid(source.sitemapId),
@@ -91,7 +102,7 @@ async function readUrlChanges(
         added,
         removed,
       };
-    }),
+    },
   );
 }
 

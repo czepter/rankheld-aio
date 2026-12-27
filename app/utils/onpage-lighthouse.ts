@@ -29,6 +29,7 @@ import { shortDay } from "./audit-results";
 type Translate = (
   key: string,
   params?: Record<string, string | number>,
+  plural?: number,
 ) => string;
 
 export { measuredRun };
@@ -76,11 +77,8 @@ export function measuredLine(
   if (!summary || !measured) return t("audit.onpage.run", { date });
   /* The summary counts measurements, two per page. */
   const pages = Math.ceil((summary.done + summary.failed) / 2);
-  return t("audit.onpage.pages", {
-    date,
-    measured,
-    total: Math.max(pages, measured),
-  });
+  const total = Math.max(pages, measured);
+  return t("audit.onpage.pages", { date, measured, total }, total);
 }
 
 export type LighthouseTile = {

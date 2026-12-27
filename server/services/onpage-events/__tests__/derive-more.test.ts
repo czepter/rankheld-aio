@@ -702,6 +702,44 @@ describe("redirect chains and loops", () => {
     ).toEqual([]);
   });
 
+  it("normalises legacy error messages to safe codes so internal hostnames never leak", () => {
+    const chain = Array.from({ length: 11 }, (_, i) =>
+      hop(`https://example.com/h${i}`),
+    );
+    const cases: Array<[string | null, string | null]> = [
+      [
+        "Too many redirects while fetching http://internal.local:8080/secret",
+        "TOO_MANY_REDIRECTS",
+      ],
+      [
+        "fetch failed: connect ECONNREFUSED http://internal.local:8080/api",
+        "FETCH_FAILED",
+      ],
+      ["Redirect loop at https://example.com/a", "REDIRECT_LOOP"],
+      ["REDIRECT_LOOP https://example.com/a", "REDIRECT_LOOP"],
+      [
+        "Unexpected failure talking to http://internal.local:8080/admin",
+        "CHECK_FAILED",
+      ],
+      [null, null],
+    ];
+
+    for (const [raw, expectedCode] of cases) {
+      const [event] = deriveRedirectLoops(
+        [
+          loopRow(raw, null, {
+            loopCandidate: true,
+            redirectChain: chain,
+          }),
+        ],
+        pagesOf(page(1)),
+      );
+      expect(event?.kind).toBe("redirect-loop");
+      expect(event?.data.errorMessage).toBe(expectedCode);
+      expect(event?.data.errorMessage ?? "").not.toContain("internal.local");
+    }
+  });
+
   it("does not repeat a loop that was already there", () => {
     const rows = [
       loopRow(`Redirect loop at ${A}`, `Redirect loop at ${A}`, {
@@ -878,7 +916,11 @@ describe("pages against their sitemap", () => {
     added: string[],
     removed: string[] = [],
   ): SitemapUrlChange => ({
-    source,
+    source: {
+      ...source,
+      addedCount: added.length,
+      removedCount: removed.length,
+    },
     sitemapCuid: "sm-1",
     sitemapUrl: source.sitemapId,
     added,

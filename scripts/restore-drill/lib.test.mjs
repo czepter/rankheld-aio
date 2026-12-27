@@ -8,7 +8,9 @@ import {
   decryptValue,
   DEFAULT_DB_PATTERN,
   DEFAULT_RAW_PATTERN,
+  extractOriginBranch,
   findRawRoot,
+  isValidGitRef,
   makeRunId,
   parseArgs,
   parseBackupName,
@@ -211,6 +213,53 @@ describe("Eingaben", () => {
     expect(makeRunId(new Date("2026-01-02T03:04:05Z"), "0a1b")).toMatch(
       RUN_ID_PATTERN,
     );
+  });
+
+  it("lehnt Git-Optionen und ungültige Branch-Namen in --ref ab", () => {
+    for (const valid of [
+      "main",
+      "release/v0.3.0",
+      "fix/rankh-172_security.audit",
+      "5a6bc8e2",
+    ]) {
+      expect(isValidGitRef(valid), valid).toBe(true);
+      expect(extractOriginBranch(`origin/${valid}`), valid).toBe(valid);
+      expect(resolveConfig({ ...base, ref: `origin/${valid}` }, {}).ref).toBe(
+        `origin/${valid}`,
+      );
+    }
+
+    for (const invalid of [
+      "",
+      "-f",
+      "--all",
+      "--upload-pack=evil",
+      "a..b",
+      "a//b",
+      "a/",
+      "a.",
+      ".hidden",
+      "a/.hidden",
+      "main.lock",
+      "foo.lock/bar",
+      "a b",
+      "a~1",
+      "a^1",
+      "a:b",
+      "a?b",
+      "a*b",
+      "a[0]",
+      "a\\b",
+      "a\nb",
+    ]) {
+      expect(isValidGitRef(invalid), invalid).toBe(false);
+      expect(extractOriginBranch(`origin/${invalid}`), invalid).toBeNull();
+      expect(
+        () => resolveConfig({ ...base, ref: `origin/${invalid}` }, {}),
+        `origin/${invalid}`,
+      ).toThrow(ConfigError);
+    }
+    expect(extractOriginBranch("main")).toBeNull();
   });
 });
 

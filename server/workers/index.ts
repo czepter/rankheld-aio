@@ -29,7 +29,6 @@ import { processRankingSummary } from "./processors/ranking-summary";
 import { processRankingAlerts } from "./processors/ranking-alerts";
 import { processRecommendations } from "./processors/recommendations";
 import { processSearchOpportunities } from "./processors/search-opportunities";
-import { processCacheWarm } from "./processors/cache-warm";
 import { processSerpEnqueue } from "./processors/serp-enqueue";
 import { processSerpCatchUp } from "./processors/serp-catch-up";
 import { processSerpVolumeEnqueue } from "./processors/serp-volume-enqueue";
@@ -189,8 +188,6 @@ export async function startWorkers() {
   register("recommendations", processRecommendations, 2);
 
   register("search-opportunities", processSearchOpportunities, 2);
-
-  register("cache-warm", processCacheWarm, 4);
 
   register("serp-enqueue", processSerpEnqueue, 2);
 

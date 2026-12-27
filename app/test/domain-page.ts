@@ -5,6 +5,7 @@ import { vi } from "vitest";
 import * as runtime from "vue";
 
 import * as money from "../composables/useMoney";
+import * as domainTable from "../composables/useDomainTable";
 import * as paid from "../composables/usePaidAction";
 import * as priceFacts from "../composables/usePriceFacts";
 import * as spend from "../composables/useProjectSpend";
@@ -19,14 +20,18 @@ import * as researchDomain from "../utils/research-domain";
 import * as researchUi from "../utils/research-ui";
 import * as blocklist from "../../shared/utils/aggregator-domain-blocklist";
 import * as competitorRules from "../../shared/utils/competitor-research";
+import * as domainKeywordsExport from "../../shared/exports/domain-keywords";
+import * as domainPagesExport from "../../shared/exports/domain-pages";
 import * as gapExport from "../../shared/exports/keyword-gap";
 import * as gapRules from "../../shared/utils/keyword-gap";
 import * as domainFilters from "../../shared/utils/domain-research-filters";
 import * as domainPrices from "../../shared/utils/domain-research-prices";
+import * as domainRows from "../../shared/utils/domain-research-rows";
+import * as tableExport from "../../shared/utils/table-export";
 import * as target from "../../shared/utils/research-target";
 import * as competitorTypes from "../../shared/types/competitor-research";
 import * as domainTypes from "../../shared/types/domain-research";
-import { germanT } from "./locale-t";
+import { englishT, germanT } from "./locale-t";
 import { loadSfc, vue } from "./load-sfc";
 import { findAll, mount, textOf, type TestNode } from "./mount";
 
@@ -42,6 +47,7 @@ const testVue = {
 const modules = {
   vue: testVue,
   "~/composables/useMoney": money,
+  "~/composables/useDomainTable": domainTable,
   "~/composables/usePaidAction": paid,
   "~/composables/usePriceFacts": priceFacts,
   "~/composables/useProjectSpend": spend,
@@ -60,10 +66,14 @@ const modules = {
   "~/utils/research-ui": researchUi,
   "~~/shared/utils/aggregator-domain-blocklist": blocklist,
   "~~/shared/utils/competitor-research": competitorRules,
+  "~~/shared/exports/domain-keywords": domainKeywordsExport,
+  "~~/shared/exports/domain-pages": domainPagesExport,
   "~~/shared/exports/keyword-gap": gapExport,
   "~~/shared/utils/keyword-gap": gapRules,
   "~~/shared/utils/domain-research-filters": domainFilters,
   "~~/shared/utils/domain-research-prices": domainPrices,
+  "~~/shared/utils/domain-research-rows": domainRows,
+  "~~/shared/utils/table-export": tableExport,
   "~~/shared/utils/research-target": target,
   "~~/shared/types/competitor-research": competitorTypes,
   "~~/shared/types/domain-research": domainTypes,
@@ -80,6 +90,8 @@ const CHILDREN: Record<string, string> = {
   ResearchDifficulty: "app/components/research/Difficulty.vue",
   ResearchDomainKeywords: "app/components/research/DomainKeywords.vue",
   ResearchDomainPages: "app/components/research/DomainPages.vue",
+  ResearchDomainTableFooter: "app/components/research/DomainTableFooter.vue",
+  ResearchExportMenu: "app/components/research/ExportMenu.vue",
   ResearchGapTable: "app/components/research/GapTable.vue",
   ResearchKeywordTags: "app/components/research/KeywordTags.vue",
   ResearchNotice: "app/components/research/Notice.vue",
@@ -138,8 +150,12 @@ export async function mountPage(
   answer: (call: Call) => unknown,
   query: Record<string, string> = {},
   /** Who reads it: an admin gets the button, everyone else the sentence. */
-  { admin = false }: { admin?: boolean } = {},
+  {
+    admin = false,
+    locale = "de",
+  }: { admin?: boolean; locale?: "de" | "en" } = {},
 ) {
+  const translate = locale === "en" ? englishT : germanT;
   const calls: Call[] = [];
   const fetch = async (url: string, options: Partial<Call> = {}) => {
     const call = { method: "GET", ...options, url };
@@ -177,7 +193,7 @@ export async function mountPage(
   vi.stubGlobal("ref", runtime.ref);
   vi.stubGlobal("$fetch", fetch);
   vi.stubGlobal("definePageMeta", () => {});
-  vi.stubGlobal("useI18n", () => ({ t: germanT, locale: vue.ref("de") }));
+  vi.stubGlobal("useI18n", () => ({ t: translate, locale: vue.ref(locale) }));
   vi.stubGlobal("useRoute", () => ({ params: { project: "p1" }, query }));
   vi.stubGlobal("useRouter", () => ({ replace: vi.fn() }));
   vi.stubGlobal("useLocalePath", () => (path: string) => path);
@@ -212,7 +228,7 @@ export async function mountPage(
     (app) => {
       mounted.push(app);
       app.config.warnHandler = () => {};
-      app.config.globalProperties.$t = germanT as never;
+      app.config.globalProperties.$t = translate as never;
       for (const [name, child] of children) app.component(name, child);
     },
   );

@@ -64,21 +64,30 @@ function recordLatest(
   if (!current || date > current) target.set(projectId, date);
 }
 
+export type ProjectSyncStatusOptions = {
+  /**
+   * Optional runner wrapping the `gsc_daily` hypertable scan so callers that
+   * issue additional `gsc_daily` queries in the same wave can share a
+   * concurrency cap (preventing Postgres `53200 out_of_memory`).
+   */
+  runGscDaily?: <T>(task: () => Promise<T>) => Promise<T>;
+};
+
 /**
- * Single source of truth for "is this project connected to GSC, and how fresh is
- * its data". Consumed by the project list endpoint and the MCP project tools so
- * an agent and the UI never disagree about sync state.
+ * Computes sync-status entries from already-loaded `project_gsc_properties`
+ * rows so callers that also need the property list (e.g. `listProjectsForUser`)
+ * do not query `gsc_properties` twice.
  */
-export async function getProjectSyncStatuses(
+export async function getProjectSyncStatusesForProperties(
   projectIds: number[],
+  properties: readonly gscPropertyRepo.GscPropertyRow[],
   now: Date = new Date(),
+  options?: ProjectSyncStatusOptions,
 ): Promise<Map<number, ProjectSyncStatus>> {
   const statuses = new Map<number, ProjectSyncStatus>(
     projectIds.map((projectId) => [projectId, emptyStatus(projectId)]),
   );
   if (projectIds.length === 0) return statuses;
-
-  const properties = await gscPropertyRepo.findByProjectIds(projectIds);
 
   const latestSyncAtByProject = new Map<number, Date>();
 
@@ -98,22 +107,22 @@ export async function getProjectSyncStatuses(
   const propertyIds = properties.map((property) => property.id);
 
   if (propertyIds.length > 0) {
-    const latestSyncJobRows =
-      await syncJobRepo.latestCompletedByPropertyIds(propertyIds);
-
-    for (const row of latestSyncJobRows) {
-      recordLatest(latestSyncAtByProject, row.projectId, row.lastSyncAt);
-    }
-
     const cutoff = subtractDaysIso(
       now.toISOString().split("T")[0] as string,
       FRESHNESS_LOOKBACK_DAYS,
     );
+    const runGscDaily = options?.runGscDaily ?? ((task) => task());
 
-    const latestFetchRows = await gscDailyRepo.latestFetchedAtByPropertyIds(
-      propertyIds,
-      cutoff,
-    );
+    const [latestSyncJobRows, latestFetchRows] = await Promise.all([
+      syncJobRepo.latestCompletedByPropertyIds(propertyIds),
+      runGscDaily(() =>
+        gscDailyRepo.latestFetchedAtByPropertyIds(propertyIds, cutoff),
+      ),
+    ]);
+
+    for (const row of latestSyncJobRows) {
+      recordLatest(latestSyncAtByProject, row.projectId, row.lastSyncAt);
+    }
 
     for (const row of latestFetchRows) {
       recordLatest(latestSyncAtByProject, row.projectId, row.lastFetchedAt);
@@ -126,6 +135,21 @@ export async function getProjectSyncStatuses(
   }
 
   return statuses;
+}
+
+/**
+ * Single source of truth for "is this project connected to GSC, and how fresh is
+ * its data". Consumed by the project list endpoint and the MCP project tools so
+ * an agent and the UI never disagree about sync state.
+ */
+export async function getProjectSyncStatuses(
+  projectIds: number[],
+  now: Date = new Date(),
+): Promise<Map<number, ProjectSyncStatus>> {
+  if (projectIds.length === 0) return new Map();
+
+  const properties = await gscPropertyRepo.findByProjectIds(projectIds);
+  return getProjectSyncStatusesForProperties(projectIds, properties, now);
 }
 
 export async function getProjectSyncStatus(

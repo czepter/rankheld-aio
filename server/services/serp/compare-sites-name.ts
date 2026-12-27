@@ -14,7 +14,7 @@ export async function latestCompareSitesName(
 ): Promise<string | null> {
   const tracked =
     await trackedKeywordRepo.listActiveSerpKeywordIdsByProject(projectId);
-  const rows = await serpRankingRepo.listBySerpKeywordIds(
+  const rows = await serpRankingRepo.listRecentFeatureItemsBySerpKeywordIds(
     [...new Set(tracked.map((t) => t.serpKeywordId))],
     serpRankingRepo.recentRankingsLowerBound(),
     projectId,

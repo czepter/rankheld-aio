@@ -151,8 +151,9 @@ async function saveSchedule() {
   }
 }
 
+/* No outline classes: the fields take the focus ring the buttons have. */
 const inputClass =
-  "w-full min-w-0 rounded-md border border-line bg-card px-3 py-2 text-sm text-fg outline-none placeholder:text-fg-3 focus-visible:outline-2 focus-visible:outline-ring";
+  "w-full min-w-0 rounded-md border border-line bg-card px-3 py-2 text-sm text-fg placeholder:text-fg-2";
 </script>
 
 <template>

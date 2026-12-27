@@ -2,7 +2,7 @@
 import type { CheckState } from "~~/shared/types/check-state";
 
 /* The same check or page over the last runs, oldest first. */
-const props = defineProps<{ states: CheckState[] }>();
+const props = defineProps<{ states: CheckState[]; shaped?: boolean }>();
 
 const { t } = useI18n();
 const label = computed(() =>
@@ -21,6 +21,7 @@ const label = computed(() =>
       v-for="(state, index) in states"
       :key="index"
       :state="state"
+      :shaped="shaped"
       decorative
     />
   </span>

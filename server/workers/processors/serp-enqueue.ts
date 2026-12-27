@@ -9,6 +9,8 @@ type SerpEnqueueJob = {
     followUp?: number;
     /** On a follow-up: its first run was asked for by id. */
     requested?: boolean;
+    /** Set only on first-measurement jobs so already-measured-today units are skipped. */
+    firstMeasurementForProjectId?: number;
   };
 };
 
@@ -23,6 +25,7 @@ export async function processSerpEnqueue(job: SerpEnqueueJob) {
     return await enqueueSerpTasks(job.data?.serpKeywordIds, {
       followUp: job.data?.followUp,
       requested: job.data?.requested,
+      firstMeasurementForProjectId: job.data?.firstMeasurementForProjectId,
     });
   } catch (error) {
     // A batch that got no answer is handled inside the service (booked,

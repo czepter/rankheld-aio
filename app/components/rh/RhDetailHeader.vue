@@ -20,12 +20,12 @@ defineProps<{
           <li
             v-for="(crumb, index) in crumbs"
             :key="crumb.label"
-            class="flex min-w-0 items-center gap-1.5 text-fg-3"
+            class="flex min-w-0 items-center gap-1.5 text-fg-2"
           >
             <Icon
               v-if="index > 0"
               name="lucide:chevron-right"
-              class="size-3.5 shrink-0"
+              class="size-3.5 shrink-0 text-fg-3"
               aria-hidden="true"
             />
             <NuxtLink v-if="crumb.to" :to="crumb.to" class="hover:text-fg">

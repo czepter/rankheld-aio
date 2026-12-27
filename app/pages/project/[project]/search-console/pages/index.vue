@@ -101,7 +101,9 @@ const {
   pagesSummary: googlePagesSummary,
   pagesStatus: googlePagesStatus,
   projects,
-} = await useProjectData(projectId, projectDataFilters);
+} = await useProjectData(projectId, projectDataFilters, {
+  feeds: ["pages"],
+});
 
 /* ── Source: the same table for Google, Bing and both ──────────────────── */
 

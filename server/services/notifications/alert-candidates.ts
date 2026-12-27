@@ -14,6 +14,7 @@ import {
   type AlertDecision,
   type AlertRow,
 } from "./alert-freshness";
+import { ALERT_MAX_POSITION } from "./alert-rules";
 
 /** A ranking row with what the freshness rule needs to know about it. */
 export type AlertRankingRow = RankingRow & AlertRow;
@@ -53,6 +54,20 @@ export async function loadAlertCandidates(
 
   const built = await buildTrackedKeywordDtos(projectId, domain, {
     sinceDate,
+    // Alert rules read position/change/competitors and `searchVolume`, never
+    // keyword groups, page rows, or DataForSEO location names.
+    includeGroups: false,
+    includePages: false,
+    includeLocations: false,
+    includeVolumes: true,
+    // Competitor overtake alerts only fire for evaluated rows ranked within
+    // `ALERT_MAX_POSITION` that also have a previous rank to confirm the
+    // crossing (`alert-rules.ts`). Skip top-100 JSONB reads for all others.
+    competitorPairFilter: (tracked, pair) =>
+      decisions.get(tracked.id)?.kind === "evaluate" &&
+      pair.current?.own.rank != null &&
+      pair.current.own.rank <= ALERT_MAX_POSITION &&
+      pair.previous?.own.rank != null,
     pick: async (serpKeywordIds) => {
       const openTasks =
         await serpTaskLogRepo.findOpenSerpKeywordIds(serpKeywordIds);

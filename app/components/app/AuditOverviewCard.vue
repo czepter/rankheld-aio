@@ -254,10 +254,11 @@ const depthCategories = computed(() =>
   (depthCounts(props.run) ?? []).map((count, index) => ({
     key: DEPTH_LABELS[index]!,
     label: DEPTH_LABELS[index]!,
-    text: t("audit.overview.depthPoint", {
-      depth: DEPTH_LABELS[index]!,
+    text: t(
+      "audit.overview.depthPoint",
+      { depth: DEPTH_LABELS[index]!, count },
       count,
-    }),
+    ),
     values: [count],
   })),
 );
@@ -327,13 +328,13 @@ const headCaption = computed(() => {
             <span class="font-semibold text-orange">{{
               formatCount(tile.severities.warning)
             }}</span>
-            {{ t("audit.overview.notes.warning") }}
+            {{ t("audit.overview.notes.warning", tile.severities.warning) }}
           </span>
           <span class="block">
             <span class="font-semibold">{{
               formatCount(tile.severities.info)
             }}</span>
-            {{ t("audit.overview.notes.info") }}
+            {{ t("audit.overview.notes.info", tile.severities.info) }}
           </span>
         </template>
       </RhKpi>
@@ -341,7 +342,9 @@ const headCaption = computed(() => {
 
     <div v-if="open" data-detail-panel class="min-w-0">
       <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-        <div class="min-w-0 flex-1">
+        <!-- A basis of its own, so that on a phone the switches wrap below
+             instead of squeezing the figures under them. -->
+        <div class="min-w-0 flex-[1_1_16rem]">
           <div
             v-if="needsLighthouse && state === 'off'"
             class="flex flex-wrap items-center gap-x-4 gap-y-2 text-[15px] text-fg"
@@ -461,7 +464,7 @@ const headCaption = computed(() => {
 
       <!-- Over the runs -->
       <div v-if="history" class="mt-6">
-        <p v-if="charts.length === 0" class="text-sm text-fg-3">
+        <p v-if="charts.length === 0" class="text-sm text-fg-2">
           {{ t("audit.overview.noHistory") }}
         </p>
         <div
@@ -532,7 +535,7 @@ const headCaption = computed(() => {
             v-if="checkRows.rows.length"
             :rows="checkRows.rows"
           />
-          <p v-else class="py-2 text-sm text-fg-3">–</p>
+          <p v-else class="py-2 text-sm text-fg-2">–</p>
         </template>
 
         <template v-else-if="open === 'lighthouse' || open === 'cwv'">
@@ -584,12 +587,12 @@ const headCaption = computed(() => {
             :title="t('audit.overview.responseDistribution', { date: day })"
           />
           <AppAuditBarList v-if="responseBars" :rows="responseBars" />
-          <p v-else class="py-2 text-sm text-fg-3">–</p>
+          <p v-else class="py-2 text-sm text-fg-2">–</p>
         </template>
 
         <template v-else-if="open === 'content'">
           <AppAuditBarList v-if="contentBars" :rows="contentBars" />
-          <p v-else class="py-2 text-sm text-fg-3">–</p>
+          <p v-else class="py-2 text-sm text-fg-2">–</p>
         </template>
 
         <div v-else-if="open === 'pages'" class="grid gap-10 md:grid-cols-2">
@@ -598,7 +601,7 @@ const headCaption = computed(() => {
               :title="t('audit.overview.statusCodes', { date: day })"
             />
             <AppAuditBarList v-if="statusBars" :rows="statusBars" />
-            <p v-else class="py-2 text-sm text-fg-3">–</p>
+            <p v-else class="py-2 text-sm text-fg-2">–</p>
           </div>
           <div class="min-w-0">
             <AppAuditPanelCaption
@@ -611,7 +614,7 @@ const headCaption = computed(() => {
               :summary="t('audit.overview.clickDepth', { date: day })"
               :height="200"
             />
-            <p v-else class="py-2 text-sm text-fg-3">–</p>
+            <p v-else class="py-2 text-sm text-fg-2">–</p>
           </div>
         </div>
       </div>

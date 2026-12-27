@@ -216,10 +216,9 @@ export type DailyQueryRow = typeof gscDailyQuery.$inferSelect;
 
 /**
  * Every raw `gsc_daily_query` row (one per property/date/query) in the given
- * date range — the caller aggregates in JS. Consumed by the MCP
- * `rankheld_analyze_performance` tool (server/services/performance/mcp-analyze.ts),
- * which needs the row-level `ctr`/`position` values rather than a SQL-side
- * aggregate.
+ * date range. Bounded by mandatory `startDate`/`endDate`; callers that only
+ * need top winners/losers should use `topWinnersAndLosersByDateRange` instead
+ * of transferring raw daily rows into JS.
  */
 export async function listByDateRange(
   propertyIds: number[],
@@ -238,6 +237,99 @@ export async function listByDateRange(
         lte(gscDailyQuery.date, endDate),
       ),
     );
+}
+
+export type QueryPerformanceSummaryRow = {
+  query: string;
+  clicks: number;
+  impressions: number;
+  ctr: number;
+  position: number | null;
+};
+
+export type TopQueryWinnersAndLosers = {
+  winners: QueryPerformanceSummaryRow[];
+  losers: QueryPerformanceSummaryRow[];
+};
+
+type RawQueryWinnerLoserRow = {
+  kind: "winner" | "loser";
+  query: string;
+  clicks: string | number;
+  impressions: string | number;
+  ctr: string | number | null;
+  position: string | number | null;
+};
+
+/**
+ * Top `limit` winner queries (highest clicks, then impressions) and top `limit`
+ * loser queries (highest average position with `impressions > 0`, then
+ * impressions) over `[startDate, endDate]` in a single CTE + `UNION ALL` query.
+ *
+ * Uses unweighted `AVG(ctr::double precision)` and `AVG(position::double
+ * precision)` (casting `real` to `float8` to match JS float64 accumulation) and
+ * preserves the zero-impression behavior of `analyzeProjectPerformanceForMcp`
+ * (`winners` includes zero-impression rows; `losers` filters `impressions > 0`).
+ */
+export async function topWinnersAndLosersByDateRange(
+  propertyIds: number[],
+  startDate: string,
+  endDate: string,
+  limit = 10,
+): Promise<TopQueryWinnersAndLosers> {
+  if (propertyIds.length === 0 || limit <= 0) {
+    return { winners: [], losers: [] };
+  }
+
+  const rows = (await db.execute(sql`
+    WITH agg AS (
+      SELECT
+        ${gscDailyQuery.query} AS query,
+        SUM(${gscDailyQuery.clicks}) AS clicks,
+        SUM(${gscDailyQuery.impressions}) AS impressions,
+        AVG(${gscDailyQuery.ctr}::double precision) AS ctr,
+        AVG(${gscDailyQuery.position}::double precision) AS position
+      FROM ${gscDailyQuery}
+      WHERE ${inArray(gscDailyQuery.projectGscPropertyId, propertyIds)}
+        AND ${gscDailyQuery.date} >= ${startDate}
+        AND ${gscDailyQuery.date} <= ${endDate}
+      GROUP BY ${gscDailyQuery.query}
+    )
+    (
+      SELECT 'winner' AS kind, query, clicks, impressions, ctr, position
+      FROM agg
+      ORDER BY clicks DESC, impressions DESC, query ASC
+      LIMIT ${limit}
+    )
+    UNION ALL
+    (
+      SELECT 'loser' AS kind, query, clicks, impressions, ctr, position
+      FROM agg
+      WHERE impressions > 0
+      ORDER BY COALESCE(position, 0) DESC, impressions DESC, query ASC
+      LIMIT ${limit}
+    )
+  `)) as unknown as RawQueryWinnerLoserRow[];
+
+  const winners: QueryPerformanceSummaryRow[] = [];
+  const losers: QueryPerformanceSummaryRow[] = [];
+
+  for (const row of rows) {
+    const mapped: QueryPerformanceSummaryRow = {
+      query: row.query,
+      clicks: Number(row.clicks),
+      impressions: Number(row.impressions),
+      ctr: row.ctr == null ? 0 : Number(row.ctr),
+      position: row.position == null ? null : Number(row.position),
+    };
+    if (row.kind === "winner") {
+      winners.push(mapped);
+    } else if (row.kind === "loser") {
+      losers.push(mapped);
+    }
+  }
+
+  return { winners, losers };
 }
 
 /**
@@ -1350,6 +1442,47 @@ export async function positionSeriesForQuery(
       ),
     )
     .orderBy(gscDailyQuery.date);
+}
+
+export type QueryDailyClicksAndPositionRow = {
+  query: string;
+  date: string;
+  clicks: number;
+  position: number | null;
+};
+
+/**
+ * Raw (ungrouped) `(query, date, clicks, position)` series for a batch of
+ * exact queries over `[startDate, endDate]`, ordered by `(query, date)`.
+ * Replaces per-query `clicksSeriesForQuery` + `positionSeriesForQuery` loops
+ * in `t2-derive` with a single bounded hypertable scan on
+ * `(project_gsc_property_id, query, date)`.
+ */
+export async function dailyClicksAndPositionSeriesForQueries(
+  propertyIds: number[],
+  queries: string[],
+  startDate: string,
+  endDate: string,
+): Promise<QueryDailyClicksAndPositionRow[]> {
+  if (propertyIds.length === 0 || queries.length === 0) return [];
+
+  return db
+    .select({
+      query: gscDailyQuery.query,
+      date: gscDailyQuery.date,
+      clicks: gscDailyQuery.clicks,
+      position: gscDailyQuery.position,
+    })
+    .from(gscDailyQuery)
+    .where(
+      and(
+        inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
+        inArray(gscDailyQuery.query, queries),
+        gte(gscDailyQuery.date, startDate),
+        lte(gscDailyQuery.date, endDate),
+      ),
+    )
+    .orderBy(asc(gscDailyQuery.query), asc(gscDailyQuery.date));
 }
 
 /**

@@ -1,4 +1,4 @@
-import { createError, defineEventHandler, getRouterParams } from "h3";
+import { createError, defineEventHandler, getQuery, getRouterParams } from "h3";
 
 import { requireProjectAccess } from "#server/services/projects/access";
 import { buildCompetitorBoard } from "#server/services/serp/competitor-board";
@@ -23,12 +23,20 @@ export default defineEventHandler(async (event) => {
     // competitors-only time picker.
     const { startDate, endDate, compare } =
       getProjectPerformanceRequestFilters(event);
+    const rawMatrix = getQuery(event).matrix;
+    const matrixParam = Array.isArray(rawMatrix) ? rawMatrix[0] : rawMatrix;
+    const includeMatrix = matrixParam !== "0" && matrixParam !== "false";
 
-    return await buildCompetitorBoard(project.id, project.rootUrl ?? "", {
-      startDate,
-      endDate,
-      compare,
-    });
+    return await buildCompetitorBoard(
+      project.id,
+      project.rootUrl ?? "",
+      {
+        startDate,
+        endDate,
+        compare,
+      },
+      { includeMatrix },
+    );
   } catch (error) {
     handleServiceError(error);
   }

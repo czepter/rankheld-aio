@@ -54,7 +54,9 @@ const { isAdmin } = useAuth();
 
 const projectId = String(route.params.project);
 const project = `/api/projects/${encodeURIComponent(projectId)}`;
-const { project: currentProject } = await useProjectData(projectId);
+const { project: currentProject } = await useProjectData(projectId, undefined, {
+  feeds: [],
+});
 
 useHead({ title: () => t("research.backlinks.title") });
 

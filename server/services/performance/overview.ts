@@ -3,11 +3,14 @@ import * as gscDailyPageRepo from "#server/repositories/gsc-daily-page.repo";
 import * as gscDailyQueryRepo from "#server/repositories/gsc-daily-query.repo";
 import * as gscDailyRepo from "#server/repositories/gsc-daily.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
+import type { KeywordQueryRow } from "#server/repositories/keyword-query.repo";
 import * as keywordQueryRepo from "#server/repositories/keyword-query.repo";
+import type { PageRow } from "#server/repositories/page.repo";
 import * as pageRepo from "#server/repositories/page.repo";
 import * as unassignedKeywordDailyRepo from "#server/repositories/unassigned-keyword-daily.repo";
 import { fetchReachTotals } from "#server/services/performance/overview-reach";
 import { requireProjectAccess } from "#server/services/projects/access";
+import { createConcurrencyLimiter } from "#server/utils/concurrency";
 import {
   aggregateDailyPerformanceRows,
   buildTopQueries,
@@ -47,6 +50,114 @@ import {
 
 export type ProjectOverview = Record<string, unknown>;
 
+// Max TimescaleDB hypertable queries in flight at once inside
+// `getProjectOverview` (matches `REACH_QUERY_CONCURRENCY` in
+// `overview-reach.ts`). Covers `gsc_daily`, `gsc_daily_country`,
+// `gsc_daily_query`, `gsc_daily_query_country`, `gsc_daily_page`,
+// `gsc_daily_page_country`, and `unassigned_keyword_daily`.
+const OVERVIEW_HYPERTABLE_CONCURRENCY = 2;
+
+// Max non-hypertable queries (`keyword_queries`, `pages`) running alongside
+// the hypertable waves. Keeping each pool at 2 caps peak total in-flight
+// queries inside `getProjectOverview` at 4 so postgres-js's default 10-conn
+// pool stays safe even when `search-performance-overview.ts` overlaps Bing
+// queries concurrently.
+const OVERVIEW_STANDARD_CONCURRENCY = 2;
+
+function sumNewEntityCounts(rows: readonly { count: unknown }[]): number {
+  let total = 0;
+  for (const row of rows) {
+    total += toNumber(row.count);
+  }
+  return total;
+}
+
+export type ShapedTopQuery = ReturnType<typeof buildTopQueries>[number];
+
+export type ProjectOverviewContext = {
+  propertyIds: number[];
+  pageIdentityRows: PageRow[] | null;
+  keywordQueryRows: KeywordQueryRow[];
+  lookedUpNormalizedQueries: string[];
+};
+
+/**
+ * Slim top-10 GSC query reader for callers (such as `getProjectMovers`) that
+ * only need `topQueries` without paying for the full overview's daily trend,
+ * ranking reach, and top-pages scans. Still reads `unassigned_keyword_daily`
+ * because `buildTopQueries` sorts real + synthetic rows by clicks and slices
+ * to 10, so high unassigned clicks can displace the 10th real query.
+ */
+export async function getProjectTopQueries(
+  projectId: number,
+  filters: ProjectPerformanceRequestFilters,
+  now: Date = new Date(),
+): Promise<ShapedTopQuery[]> {
+  const propertyRows = await gscPropertyRepo.findByProjectIds([projectId]);
+  const propertyIds = propertyRows.map((p) => p.id);
+
+  if (propertyIds.length === 0) {
+    return [];
+  }
+
+  const since = filters.startDate;
+  const endDate = filters.endDate;
+  const { recentSince, previousSince } = calculateTrendWindows(now);
+  const unassignedCountry =
+    filters.country === "all"
+      ? UNASSIGNED_KEYWORD_COUNTRY_ALL
+      : filters.country;
+
+  const [unassignedRow, topQueries] = await Promise.all([
+    unassignedKeywordDailyRepo.sumByDateRange(
+      propertyIds,
+      since,
+      endDate,
+      unassignedCountry,
+    ),
+    gscDailyQueryRepo.topQueriesByDateRange(
+      propertyIds,
+      since,
+      endDate,
+      filters.country,
+      recentSince,
+      previousSince,
+    ) as Promise<TopQuery[]>,
+  ]);
+
+  const unassignedClicks = toNumber(unassignedRow?.clicks);
+  const unassignedImpressions = toNumber(unassignedRow?.impressions);
+
+  if (
+    topQueries.length === 0 &&
+    unassignedClicks === 0 &&
+    unassignedImpressions === 0
+  ) {
+    return [];
+  }
+
+  const keywordQueryRows = await keywordQueryRepo.listByNormalizedQueries(
+    projectId,
+    [
+      ...topQueries.map((q) => normalizeProjectKeywordQuery(q.query)),
+      UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
+    ],
+  );
+  const keywordQueryByNormalizedQuery = new Map(
+    keywordQueryRows.map((row) => [row.normalizedQuery, row]),
+  );
+
+  return buildTopQueries(
+    topQueries,
+    keywordQueryByNormalizedQuery,
+    UNASSIGNED_KEYWORD_QUERY,
+    UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
+    unassignedClicks,
+    unassignedImpressions,
+    normalizeProjectKeywordQuery,
+  );
+}
+
 /**
  * Domain-level project overview (KPIs, trend, ranking summary, top
  * queries/pages) for a user, ready for an adapter to serialize into whatever
@@ -69,6 +180,8 @@ export async function getProjectOverview(
     current: ProjectPerformanceKpiTotals,
     previous: ProjectPerformanceKpiTotals,
   ) => void,
+  /** Gets already-loaded lookup context so callers avoid duplicate scans. */
+  onContext?: (context: ProjectOverviewContext) => void,
 ): Promise<ProjectOverview> {
   const project = await requireProjectAccess(
     userId,
@@ -81,6 +194,12 @@ export async function getProjectOverview(
   const propertyIds = propertyRows.map((p) => p.id);
 
   if (propertyIds.length === 0) {
+    onContext?.({
+      propertyIds: [],
+      pageIdentityRows: null,
+      keywordQueryRows: [],
+      lookedUpNormalizedQueries: [],
+    });
     return {
       projectCuid,
       startDate: filters.startDate,
@@ -116,27 +235,204 @@ export async function getProjectOverview(
     };
   }
 
-  const keywordQueryRows = await keywordQueryRepo.listByProjectId(project.id);
-  const keywordQueryByNormalizedQuery = new Map(
-    keywordQueryRows.map((row) => [row.normalizedQuery, row]),
-  );
-
   const since = filters.startDate;
   const endDate = filters.endDate;
   const comparisonRange = getProjectPerformanceComparisonDateRange(filters);
+  const { recentSince, previousSince } = calculateTrendWindows(now);
+  const unassignedCountry =
+    filters.country === "all"
+      ? UNASSIGNED_KEYWORD_COUNTRY_ALL
+      : filters.country;
 
-  const currentDailyRows = await gscDailyRepo.dailyAggregateByDateRangeChunked(
-    propertyIds,
-    since,
-    endDate,
-    filters.country,
+  const runHypertable = createConcurrencyLimiter(
+    OVERVIEW_HYPERTABLE_CONCURRENCY,
   );
-  const previousDailyRows = await gscDailyRepo.dailyAggregateByDateRangeChunked(
-    propertyIds,
-    comparisonRange.startDate,
-    comparisonRange.endDate,
-    filters.country,
+  const runStandard = createConcurrencyLimiter(OVERVIEW_STANDARD_CONCURRENCY);
+
+  // New keywords and pages are discovered project-wide (no country dimension
+  // on first-seen), so these daily series are independent of the country
+  // filter. Summing their daily counts also gives the current-period reach
+  // totals without two redundant `COUNT(*)` queries inside `fetchReachTotals`.
+  const newKeywordDailyRowsPromise = runStandard(
+    () =>
+      keywordQueryRepo.firstSeenDailyCounts(
+        project.id,
+        since,
+        endDate,
+      ) as Promise<NewKeywordCountRow[]>,
   );
+  const newPageDailyRowsPromise = runStandard(
+    () =>
+      pageRepo.firstSeenDailyCounts(project.id, since, endDate) as Promise<
+        NewPageCountRow[]
+      >,
+  );
+
+  // Hypertable waves (max 2 concurrent across all 12 hypertable queries,
+  // including `unassigned_keyword_daily` which is a TimescaleDB hypertable).
+  // `topQueries` is queued early so its dependent `listByNormalizedQueries`
+  // lookup enters `runStandard` while later hypertable waves are still running.
+  const currentDailyRowsPromise = runHypertable(() =>
+    gscDailyRepo.dailyAggregateByDateRangeChunked(
+      propertyIds,
+      since,
+      endDate,
+      filters.country,
+    ),
+  );
+  const previousDailyRowsPromise = runHypertable(() =>
+    gscDailyRepo.dailyAggregateByDateRangeChunked(
+      propertyIds,
+      comparisonRange.startDate,
+      comparisonRange.endDate,
+      filters.country,
+    ),
+  );
+  const topQueriesPromise = runHypertable(
+    () =>
+      gscDailyQueryRepo.topQueriesByDateRange(
+        propertyIds,
+        since,
+        endDate,
+        filters.country,
+        recentSince,
+        previousSince,
+      ) as Promise<TopQuery[]>,
+  );
+  // Per-day ranking-visibility counts (distinct entities whose that-day's
+  // position falls inside the bucket). COUNT(DISTINCT ...) dedupes an entity
+  // that appears under multiple GSC properties on the same day.
+  const rankingKeywordDailyRowsPromise = runHypertable(
+    () =>
+      gscDailyQueryRepo.rankingKeywordDailyCounts(
+        propertyIds,
+        since,
+        endDate,
+        filters.country,
+      ) as Promise<RankingKeywordCountRow[]>,
+  );
+  const rankingPageDailyRowsPromise = runHypertable(
+    () =>
+      gscDailyPageRepo.rankingPageDailyCounts(
+        propertyIds,
+        since,
+        endDate,
+        filters.country,
+      ) as Promise<RankingPageCountRow[]>,
+  );
+  // These aggregations scan many TimescaleDB chunks over wide date windows.
+  // Sharing `runHypertable` keeps total concurrent hypertable scans <= 2
+  // across the whole overview while `runStandard` overlaps the two
+  // previous-period first-seen counts.
+  const reachTotalsPromise = fetchReachTotals(
+    propertyIds,
+    project.id,
+    filters.country,
+    { startDate: since, endDate },
+    comparisonRange,
+    {
+      runHypertable,
+      runStandard,
+      precomputedCurrentNew: async () => {
+        const [newKeywords, newPages] = await Promise.all([
+          newKeywordDailyRowsPromise,
+          newPageDailyRowsPromise,
+        ]);
+        return {
+          keywords: sumNewEntityCounts(newKeywords),
+          pages: sumNewEntityCounts(newPages),
+        };
+      },
+    },
+  );
+  const queryTotalsPromise = runHypertable(() =>
+    gscDailyQueryRepo.queryClicksTotal(
+      propertyIds,
+      since,
+      endDate,
+      filters.country,
+    ),
+  );
+  // No cast: the repository's row type is `{clicks: number; impressions:
+  // number}` since spec 6.3 finding 4. It used to be cast to
+  // `AggregatedUnassignedKeywordRow`, whose fields were `unknown` — which is
+  // what made the `toNumber` calls below load-bearing rather than defensive.
+  // They stay only because the row itself can be `undefined`.
+  // `unassigned_keyword_daily` is a TimescaleDB hypertable, so it runs inside
+  // `runHypertable` rather than `runStandard`.
+  const unassignedRowPromise = runHypertable(() =>
+    unassignedKeywordDailyRepo.sumByDateRange(
+      propertyIds,
+      since,
+      endDate,
+      unassignedCountry,
+    ),
+  );
+  // Pre-aggregation cap of 50 (before canonical merging and `.slice(0, 10)`)
+  // keeps unattributed rows or canonical URL variants from starving the
+  // top-pages list shown on the Search Console overview.
+  const topPagesPromise = runHypertable(
+    () =>
+      gscDailyPageRepo.aggregatedPagesByDateRange(
+        propertyIds,
+        since,
+        endDate,
+        filters.country,
+        recentSince,
+        previousSince,
+        50,
+      ) as Promise<TopPage[]>,
+  );
+
+  const pageIdentityRowsPromise = runStandard(() =>
+    pageRepo.listByProjectId(project.id),
+  );
+  const keywordLookupPromise = topQueriesPromise.then((topQueries) => {
+    const lookedUpNormalizedQueries = [
+      ...topQueries.map((q) => normalizeProjectKeywordQuery(q.query)),
+      UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
+    ];
+    return runStandard(() =>
+      keywordQueryRepo.listByNormalizedQueries(
+        project.id,
+        lookedUpNormalizedQueries,
+      ),
+    ).then((keywordQueryRows) => ({
+      lookedUpNormalizedQueries,
+      keywordQueryRows,
+    }));
+  });
+
+  const [
+    currentDailyRows,
+    previousDailyRows,
+    rankingKeywordDailyRows,
+    rankingPageDailyRows,
+    newKeywordDailyRows,
+    newPageDailyRows,
+    { currentRankingTotals, previousRankingTotals },
+    queryTotals,
+    unassignedRow,
+    topQueries,
+    { lookedUpNormalizedQueries, keywordQueryRows },
+    topPages,
+    pageIdentityRows,
+  ] = await Promise.all([
+    currentDailyRowsPromise,
+    previousDailyRowsPromise,
+    rankingKeywordDailyRowsPromise,
+    rankingPageDailyRowsPromise,
+    newKeywordDailyRowsPromise,
+    newPageDailyRowsPromise,
+    reachTotalsPromise,
+    queryTotalsPromise,
+    unassignedRowPromise,
+    topQueriesPromise,
+    keywordLookupPromise,
+    topPagesPromise,
+    pageIdentityRowsPromise,
+  ]);
+
   const dailyRows = normalizeDailyAggregateRows(currentDailyRows);
   const previousDailyRowsAggregated =
     normalizeDailyAggregateRows(previousDailyRows);
@@ -153,54 +449,6 @@ export async function getProjectOverview(
   const { totalClicks, totalImpressions, avgCtr, avgPosition } = currentTotals;
 
   const trend = buildTrend(dailyRows);
-  const { recentSince, previousSince } = calculateTrendWindows(now);
-
-  // Per-day ranking-visibility counts (distinct entities whose that-day's
-  // position falls inside the bucket). COUNT(DISTINCT ...) dedupes an entity
-  // that appears under multiple GSC properties on the same day.
-  const rankingKeywordDailyRows =
-    (await gscDailyQueryRepo.rankingKeywordDailyCounts(
-      propertyIds,
-      since,
-      endDate,
-      filters.country,
-    )) as RankingKeywordCountRow[];
-
-  const rankingPageDailyRows = (await gscDailyPageRepo.rankingPageDailyCounts(
-    propertyIds,
-    since,
-    endDate,
-    filters.country,
-  )) as RankingPageCountRow[];
-
-  // New keywords are discovered project-wide (no country dimension on
-  // first-seen), so this series is independent of the country filter.
-  const newKeywordDailyRows = (await keywordQueryRepo.firstSeenDailyCounts(
-    project.id,
-    since,
-    endDate,
-  )) as NewKeywordCountRow[];
-
-  // New pages are discovered project-wide as well (page first-seen has no
-  // country dimension), so this series is independent of the country filter.
-  const newPageDailyRows = (await pageRepo.firstSeenDailyCounts(
-    project.id,
-    since,
-    endDate,
-  )) as NewPageCountRow[];
-
-  // These aggregations scan many TimescaleDB chunks over wide date windows.
-  // Firing all eight at once exhausts Postgres backend memory ("could not
-  // open file: Out of memory") on constrained instances, so cap the
-  // in-flight count (see overview-reach.ts's REACH_QUERY_CONCURRENCY).
-  const { currentRankingTotals, previousRankingTotals } =
-    await fetchReachTotals(
-      propertyIds,
-      project.id,
-      filters.country,
-      { startDate: since, endDate },
-      comparisonRange,
-    );
   const rankingSummary = rankingPeriodReach(
     currentRankingTotals,
     previousRankingTotals,
@@ -213,51 +461,20 @@ export async function getProjectOverview(
     newPages: newPageDailyRows,
   });
 
-  const queryTotals = await gscDailyQueryRepo.queryClicksTotal(
-    propertyIds,
-    since,
-    endDate,
-    filters.country,
-  );
   const queryClicks = toNumber(queryTotals?.clicks);
-  const unassignedCountry =
-    filters.country === "all"
-      ? UNASSIGNED_KEYWORD_COUNTRY_ALL
-      : filters.country;
-  // No cast: the repository's row type is `{clicks: number; impressions:
-  // number}` since spec 6.3 finding 4. It used to be cast to
-  // `AggregatedUnassignedKeywordRow`, whose fields were `unknown` — which is
-  // what made the `toNumber` calls below load-bearing rather than defensive.
-  // They stay only because the row itself can be `undefined`.
-  const unassignedRow = await unassignedKeywordDailyRepo.sumByDateRange(
-    propertyIds,
-    since,
-    endDate,
-    unassignedCountry,
-  );
   const unassignedClicks = toNumber(unassignedRow?.clicks);
   const unassignedImpressions = toNumber(unassignedRow?.impressions);
 
-  const topQueries = (await gscDailyQueryRepo.topQueriesByDateRange(
-    propertyIds,
-    since,
-    endDate,
-    filters.country,
-    recentSince,
-    previousSince,
-  )) as TopQuery[];
+  const keywordQueryByNormalizedQuery = new Map(
+    keywordQueryRows.map((row) => [row.normalizedQuery, row]),
+  );
 
-  const topPages = (await gscDailyPageRepo.aggregatedPagesByDateRange(
+  onContext?.({
     propertyIds,
-    since,
-    endDate,
-    filters.country,
-    recentSince,
-    previousSince,
-    10,
-  )) as TopPage[];
-
-  const pageIdentityRows = await pageRepo.listByProjectId(project.id);
+    pageIdentityRows,
+    keywordQueryRows,
+    lookedUpNormalizedQueries,
+  });
   const pageIdentities: ProjectPageIdentity[] = pageIdentityRows.map(
     (page) => ({
       id: page.id,

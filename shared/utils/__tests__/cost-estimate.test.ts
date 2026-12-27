@@ -50,10 +50,18 @@ describe("PROVIDER_FEATURES", () => {
     expect(isProviderFeatureKey("nope")).toBe(false);
   });
 
-  it("caches only the ad-hoc live feature", () => {
+  it("caches only the ad-hoc live feature and the 6h shared archive/watch features", () => {
     expect(PROVIDER_FEATURES.rank_tracking.ttlSeconds).toBe(0);
     expect(PROVIDER_FEATURES.search_volume.ttlSeconds).toBe(0);
     expect(PROVIDER_FEATURES.paa_live.ttlSeconds).toBeGreaterThan(0);
     expect(PROVIDER_FEATURES.paa_live.scheduled).toBe(false);
+    expect(PROVIDER_FEATURES.backlink_archive).toEqual({
+      ttlSeconds: 6 * 60 * 60,
+      scheduled: true,
+    });
+    expect(PROVIDER_FEATURES.domain_watch).toEqual({
+      ttlSeconds: 6 * 60 * 60,
+      scheduled: true,
+    });
   });
 });

@@ -207,17 +207,18 @@ export type RankCheckOptions = {
 };
 
 /**
- * The monthly caps of these owners. An account that is being deleted, or is
- * gone, has a cap of zero, so no paid work starts for it.
+ * The monthly caps of these owners. A banned, deleted, or deleting account has
+ * a cap of zero and is returned in `blocked`, so no paid work starts for it.
  */
 async function capsOf(ownerIds: string[]) {
   const caps = await quotaRepo.findMonthlySpendByUserIds(ownerIds);
-  for (const ownerId of await accountDeletionRepo.listBlockedSpenders(
-    ownerIds,
-  )) {
+  const blocked = new Set(
+    await accountDeletionRepo.listBlockedSpenders(ownerIds),
+  );
+  for (const ownerId of blocked) {
     caps.set(ownerId, 0);
   }
-  return caps;
+  return { caps, blocked };
 }
 
 /**
@@ -225,8 +226,8 @@ async function capsOf(ownerIds: string[]) {
  * rankings they keep free. Running sums, updated as payers are admitted.
  */
 async function loadAccountBudgets(ownerIds: string[], now: Date) {
-  const caps = await capsOf(ownerIds);
-  const capped = [...caps.keys()];
+  const { caps, blocked } = await capsOf(ownerIds);
+  const capped = [...caps.keys()].filter((ownerId) => !blocked.has(ownerId));
   const rows = await listPlannedRows(capped);
   const remaining = new Map<string, number>(
     capped.map((ownerId) => [
@@ -239,6 +240,7 @@ async function loadAccountBudgets(ownerIds: string[], now: Date) {
   );
   return {
     caps,
+    blocked,
     remaining,
     /**
      * How posting a unit now changes what the owner still has planned: it
@@ -299,7 +301,7 @@ async function reserveRankChecks(
     ),
   );
   const owners = [...new Set(ownerByProject.values())];
-  const caps = await capsOf(owners);
+  const { caps } = await capsOf(owners);
   const empty: RankCheckReservation = {
     decisions,
     reservationIds: [],
@@ -347,6 +349,20 @@ async function reserveRankChecks(
         instanceScope: null,
       };
       decisions.set(item.unitId, decision);
+
+      // A unit tracked only by blocked accounts (banned, deleted, or deleting)
+      // will never be posted, so skip it before checking instance limits (which
+      // would otherwise spuriously fire instance-limit refusal emails).
+      if (
+        item.charges.length > 0 &&
+        item.charges.every((charge) => accounts.blocked.has(charge.ownerId))
+      ) {
+        decision.refused = item.charges.map((charge) => ({
+          projectId: charge.projectId,
+          scope: "account_month",
+        }));
+        continue;
+      }
 
       if (
         !fits(
@@ -400,7 +416,9 @@ async function reserveRankChecks(
           : (accounts.remaining.get(charge.ownerId) ?? 0) +
             deltaOf(charge.ownerId);
         let scope: SpendScope | null = null;
-        if (
+        if (accounts.blocked.has(charge.ownerId)) {
+          scope = "account_month";
+        } else if (
           !fits(
             used,
             charge.chargedUsd,
@@ -612,28 +630,29 @@ async function mailRefusal(
   }
 }
 
+/**
+ * Quiet refusal for a banned, deleted, or deleting owner: the same
+ * `account_month` refusal as a used-up account cap (never sends mail).
+ */
+async function blockedOwnerError(
+  ctx: SpendContext,
+  maxUsd: number,
+  klass: SpendClass,
+): Promise<SpendLimitReachedError | null> {
+  if (ctx.projectId === null || ctx.ownerId === null) return null;
+  const blocked = await accountDeletionRepo.listBlockedSpenders([ctx.ownerId]);
+  if (blocked.length === 0) return null;
+  return new SpendLimitReachedError("account_month", 0, 0, maxUsd, klass);
+}
+
 async function reserveWithinLimits(
   ctx: SpendContext,
   estimate: CostEstimate,
   options: { class: SpendClass },
 ): Promise<SpendReservation> {
   const now = new Date();
-  // No paid work for an account that is being deleted: the same quiet refusal
-  // as a used-up account cap.
-  if (ctx.projectId !== null && ctx.ownerId !== null) {
-    const blocked = await accountDeletionRepo.listBlockedSpenders([
-      ctx.ownerId,
-    ]);
-    if (blocked.length > 0) {
-      throw new SpendLimitReachedError(
-        "account_month",
-        0,
-        0,
-        estimate.maxUsd,
-        options.class,
-      );
-    }
-  }
+  const blocked = await blockedOwnerError(ctx, estimate.maxUsd, options.class);
+  if (blocked) throw blocked;
   const settings = await loadSpendSettings();
   const project = await projectLimitOf(
     ctx.projectId,
@@ -724,6 +743,13 @@ export const spendGuard: SpendGuard & {
    * `spend_limit_reached`. `notify: false` for a preview: no mail, no key.
    */
   async check(ctx, estimate, klass, options = {}) {
+    const blocked = await blockedOwnerError(ctx, estimate.maxUsd, klass);
+    if (blocked) {
+      if (options.notify !== false) {
+        await mailRefusal(blocked, ctx.projectId);
+      }
+      throw await refusalFor(blocked);
+    }
     const outcome = await evaluate(ctx, estimate.maxUsd, klass, new Date());
     if (outcome.error) {
       if (options.notify !== false) {

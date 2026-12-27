@@ -14,6 +14,7 @@ const BASE = "/v3/ai_optimization/gemini/llm_scraper";
 export const geminiEngine: AiEngine = {
   key: "gemini",
   taskPostPath: `${BASE}/task_post`,
+  tasksReadyPath: `${BASE}/tasks_ready`,
   taskGetPath: (id) => `${BASE}/task_get/advanced/${id}`,
   buildTask: baseTask,
   // Gemini cites inline as `[www.example.de](url)`; that is a source, not the

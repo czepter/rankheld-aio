@@ -1,5 +1,13 @@
 <script setup lang="ts">
 import { useElementSize } from "@vueuse/core";
+import {
+  COMPETITOR_BRIDGE,
+  competitorSeriesStyle,
+  markerCrossPath,
+  markerPolygon,
+  OWN_SERIES_STYLE,
+  sampleMarkerPoints,
+} from "~/utils/competitor-series";
 import { formatTrendChange } from "~/utils/prototype-format";
 import {
   axisTicks,
@@ -29,9 +37,7 @@ type Series = {
   gaps?: SerpGapDay[];
 };
 
-/* The link across a gap: thinner than every line and in a pattern none of
-   them has (see COMPETITOR_DASHES), with a dot at each measured end. */
-const BRIDGE = { width: 1, dash: "2 3", dot: 2 } as const;
+const BRIDGE = COMPETITOR_BRIDGE;
 
 const props = defineProps<{
   series: Series[];
@@ -136,29 +142,14 @@ const dateTicks = computed(() =>
   }),
 );
 
-/**
- * The project is blue (own data), the strongest competitor orange, the rest
- * greys stepped by rank. All are tokens, so they hold contrast in both themes.
- * Each rank also carries its own dash pattern, so the lines stay separable
- * where they cross or where a reader cannot rely on fine luminance differences
- * at all.
- */
-const COMPETITOR_STROKES = [
-  "var(--orange)",
-  "var(--fg-2)",
-  "var(--rh-muted)",
-  "var(--grey-series)",
-  "var(--chart-guide)",
-] as const;
-
-const COMPETITOR_DASHES = ["", "", "5 3", "8 5", "6 3 1 3"] as const;
-
 const lines = computed(() => {
   let competitorIndex = -1;
 
   return props.series.map((entry) => {
     if (!entry.own) competitorIndex += 1;
-    const rank = Math.min(competitorIndex, COMPETITOR_STROKES.length - 1);
+    const style = entry.own
+      ? OWN_SERIES_STYLE
+      : competitorSeriesStyle(competitorIndex);
     const drawable = entry.points.filter((point) => valueOf(point) !== null);
     const placed = entry.points.map((point) => ({
       date: point.date,
@@ -173,17 +164,22 @@ const lines = computed(() => {
       latest !== null && earliest !== null
         ? Math.round((latest - earliest) * 10) / 10
         : null;
+    // A day without a known position ends the run; the bridge below links
+    // the runs, it draws no value for the days between them.
+    const runs = lineSegments(placed).map((run) =>
+      run.map((point) => ({ x: point.x, y: yFor(point.value) })),
+    );
 
     return {
       domain: entry.domain,
       own: entry.own,
-      stroke: entry.own ? "var(--blue)" : (COMPETITOR_STROKES[rank] as string),
-      dash: entry.own ? "" : (COMPETITOR_DASHES[rank] as string),
-      // A day without a known position ends the run; the bridge below links
-      // the runs, it draws no value for the days between them.
-      runs: lineSegments(placed).map((run) =>
-        run.map((point) => ({ x: point.x, y: yFor(point.value) })),
-      ),
+      stroke: style.stroke,
+      dash: style.dash,
+      linecap: style.linecap,
+      strokeWidth: style.width,
+      marker: style.marker,
+      runs,
+      markers: sampleMarkerPoints(runs),
       bridges: lineBridges(placed, (point) =>
         Boolean(entry.gaps?.some((day) => day.date === point.date)),
       ).map(({ from, to }) => ({
@@ -222,22 +218,6 @@ const hasData = computed(() => lines.value.some((line) => line.hasPoints));
    them, which is "unknown", not "no measurement" (RANKH-138, RANKH-144). */
 const onlyGaps = computed(() =>
   props.series.some((series) => series.points.length > 0),
-);
-
-// A single-point series draws no polyline at all (a line needs two points),
-// so without an explicit marker a domain with exactly one measurement is
-// invisible on the chart. Marking every line's latest point makes it visible
-// regardless of history length.
-const endpoints = computed(() =>
-  lines.value
-    .filter((line) => line.hasPoints)
-    .map((line) => ({
-      domain: line.domain,
-      own: line.own,
-      stroke: line.stroke,
-      x: line.lastX as number,
-      y: line.lastY as number,
-    })),
 );
 
 /**
@@ -346,29 +326,62 @@ const formatDelta = formatTrendChange;
                 :points="run.map((point) => `${point.x},${point.y}`).join(' ')"
                 fill="none"
                 :stroke="line.stroke"
-                :stroke-width="line.own ? 2.4 : 1.5"
+                :stroke-width="line.strokeWidth"
                 :stroke-dasharray="line.dash || undefined"
                 stroke-linejoin="round"
-                stroke-linecap="round"
-              />
-              <!-- A lone measurement has no line, so it gets a dot. -->
-              <circle
-                v-else
-                :cx="run[0]!.x"
-                :cy="run[0]!.y"
-                r="2.5"
-                :fill="line.stroke"
+                :stroke-linecap="line.linecap"
               />
             </template>
+            <!-- Distinct geometric markers along each measured run and at the
+                 latest point (including lone measurements), mirrored in the
+                 legend so every series stays distinct in greyscale (RANKH-167). -->
+            <g
+              v-for="(point, index) in line.markers"
+              :key="`marker-${index}`"
+              :data-marker-shape="line.marker"
+            >
+              <circle
+                v-if="line.marker === 'circle'"
+                :cx="point.x"
+                :cy="point.y"
+                :r="line.own ? 3.8 : 3.4"
+                :fill="line.stroke"
+              />
+              <rect
+                v-else-if="line.marker === 'square'"
+                :x="point.x - 3.2"
+                :y="point.y - 3.2"
+                width="6.4"
+                height="6.4"
+                :fill="line.stroke"
+              />
+              <polygon
+                v-else-if="
+                  line.marker === 'diamond' || line.marker === 'triangle'
+                "
+                :points="markerPolygon(line.marker, point.x, point.y, 4.2)"
+                :fill="line.stroke"
+              />
+              <circle
+                v-else-if="line.marker === 'ring'"
+                :cx="point.x"
+                :cy="point.y"
+                r="3.4"
+                fill="var(--card)"
+                :stroke="line.stroke"
+                stroke-width="1.8"
+              />
+              <template v-else-if="line.marker === 'cross'">
+                <circle :cx="point.x" :cy="point.y" r="4" fill="var(--card)" />
+                <path
+                  :d="markerCrossPath(point.x, point.y, 3.2)"
+                  :stroke="line.stroke"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                />
+              </template>
+            </g>
           </g>
-          <circle
-            v-for="point in endpoints"
-            :key="`${point.domain}-dot`"
-            :cx="point.x"
-            :cy="point.y"
-            :r="point.own ? 4 : 3"
-            :fill="point.stroke"
-          />
         </svg>
         <RhGapStrips
           :lines="
@@ -404,20 +417,63 @@ const formatDelta = formatTrendChange;
           :class="line.own ? 'rounded-sm bg-primary/[0.07] px-1.5' : ''"
         >
           <svg
-            width="16"
-            height="4"
+            width="36"
+            height="12"
+            viewBox="0 0 36 12"
             aria-hidden="true"
             class="shrink-0 overflow-visible"
+            :data-legend-marker="line.marker"
           >
             <line
               x1="0"
-              y1="2"
-              x2="16"
-              y2="2"
+              y1="6"
+              x2="36"
+              y2="6"
               :stroke="line.stroke"
-              :stroke-width="line.own ? 4 : 2.5"
+              :stroke-width="line.strokeWidth"
               :stroke-dasharray="line.dash || undefined"
+              :stroke-linecap="line.linecap"
             />
+            <circle
+              v-if="line.marker === 'circle'"
+              cx="18"
+              cy="6"
+              r="3.5"
+              :fill="line.stroke"
+            />
+            <rect
+              v-else-if="line.marker === 'square'"
+              x="14.8"
+              y="2.8"
+              width="6.4"
+              height="6.4"
+              :fill="line.stroke"
+            />
+            <polygon
+              v-else-if="
+                line.marker === 'diamond' || line.marker === 'triangle'
+              "
+              :points="markerPolygon(line.marker, 18, 6, 4)"
+              :fill="line.stroke"
+            />
+            <circle
+              v-else-if="line.marker === 'ring'"
+              cx="18"
+              cy="6"
+              r="3.4"
+              fill="var(--card)"
+              :stroke="line.stroke"
+              stroke-width="1.8"
+            />
+            <template v-else-if="line.marker === 'cross'">
+              <circle cx="18" cy="6" r="4" fill="var(--card)" />
+              <path
+                :d="markerCrossPath(18, 6, 3.2)"
+                :stroke="line.stroke"
+                stroke-width="1.8"
+                stroke-linecap="round"
+              />
+            </template>
           </svg>
           <span
             class="min-w-0 flex-1 truncate text-xs"

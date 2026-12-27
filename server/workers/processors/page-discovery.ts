@@ -1,11 +1,11 @@
 import {
   chooseSitemapsToRead,
-  createPage,
   extractUrlsFromGscDailyPage,
-  findPageByUrl,
+  findPagesByUrls,
   linkDiscoveredPagesToGscRows,
   loadPropertyForDiscovery,
-  touchPageLastSeen,
+  touchPagesLastSeen,
+  upsertDiscoveredPages,
 } from "#server/services/pages/discovery";
 import {
   CWV_DESKTOP_JOB_PRIORITY,
@@ -574,35 +574,55 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
     const urlsToProcess = Array.from(allDiscoveredUrls);
     log.debug({ urls: urlsToProcess.length }, "deduplicated discovered URLs");
 
-    // Insert or update pages in database
+    // Insert or update pages in database in chunked batches (~3 queries per
+    // 1,000 URLs) and reuse the resulting url -> pageId map across GSC linking
+    // and follow-up job enqueueing.
     let newPagesCreated = 0;
     let existingPagesUpdated = 0;
+    const urlToPageId = new Map<string, number>();
 
-    for (const url of urlsToProcess) {
-      try {
-        // Check if page already exists
-        const existingPage = await findPageByUrl(projectId, url);
+    if (urlsToProcess.length > 0) {
+      const today = new Date().toISOString().slice(0, 10);
+      const existingPages = await findPagesByUrls(projectId, urlsToProcess);
 
-        const today = new Date().toISOString().slice(0, 10);
+      const existingPageIds: number[] = [];
+      const newPageRows: Array<{
+        projectId: number;
+        url: string;
+        firstSeenDate: string;
+        lastSeenDate: string;
+      }> = [];
 
+      for (const url of urlsToProcess) {
+        const existingPage = existingPages.get(url);
         if (existingPage) {
-          // Update lastSeenDate
-          await touchPageLastSeen(existingPage.id, today);
-
-          existingPagesUpdated++;
+          existingPageIds.push(existingPage.id);
+          urlToPageId.set(url, existingPage.id);
         } else {
-          // Insert new page
-          await createPage({
+          newPageRows.push({
             projectId,
             url,
             firstSeenDate: today,
             lastSeenDate: today,
           });
-
-          newPagesCreated++;
         }
-      } catch (error) {
-        log.warn({ err: error, url }, "failed to upsert discovered page");
+      }
+
+      if (existingPageIds.length > 0) {
+        await touchPagesLastSeen(projectId, existingPageIds, today);
+        existingPagesUpdated += existingPageIds.length;
+      }
+
+      if (newPageRows.length > 0) {
+        const upsertedPages = await upsertDiscoveredPages(newPageRows);
+        for (const page of upsertedPages) {
+          urlToPageId.set(page.url, page.id);
+          if (page.inserted) {
+            newPagesCreated++;
+          } else {
+            existingPagesUpdated++;
+          }
+        }
       }
     }
 
@@ -612,17 +632,7 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
     );
 
     // Link discovered pages back into GSC page-level tables for downstream
-    // analysis. Resolve every url -> pageId first, then link in one batched
-    // UPDATE per table (see linkDiscoveredPagesToGscRows) instead of one
-    // per URL -- same result, far fewer hypertable Append-scans.
-    const urlToPageId = new Map<string, number>();
-    for (const url of urlsToProcess) {
-      const page = await findPageByUrl(projectId, url);
-
-      if (!page) continue;
-
-      urlToPageId.set(url, page.id);
-    }
+    // analysis, reusing the in-memory url -> pageId map built above.
     await linkDiscoveredPagesToGscRows(projectGscPropertyId, urlToPageId);
 
     // Emit page:status-check job for each discovered page
@@ -634,21 +644,21 @@ export async function processPageDiscovery(job: PageDiscoveryJob) {
     const measuredPages: Array<{ pageId: number; pageUrl: string }> = [];
     for (const url of urlsToProcess) {
       try {
-        const page = await findPageByUrl(projectId, url);
+        const pageId = urlToPageId.get(url);
 
-        if (page) {
-          await queues.pageStatusCheck.add(`page-status-check-${page.id}`, {
-            pageId: page.id,
+        if (pageId !== undefined) {
+          await queues.pageStatusCheck.add(`page-status-check-${pageId}`, {
+            pageId,
           });
 
           // Emit cwv-on-discovery job if CWV is enabled for project
           if (cwvEnabled) {
-            await queues.cwvOnDiscovery.add(`cwv-on-discovery-${page.id}`, {
-              pageId: page.id,
+            await queues.cwvOnDiscovery.add(`cwv-on-discovery-${pageId}`, {
+              pageId,
               pageUrl: url,
               device: "mobile",
             });
-            measuredPages.push({ pageId: page.id, pageUrl: url });
+            measuredPages.push({ pageId, pageUrl: url });
           }
         }
       } catch (error) {

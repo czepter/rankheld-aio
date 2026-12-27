@@ -115,7 +115,9 @@ const {
   queries: googleQueries,
   queriesStatus: googleQueriesStatus,
   projects,
-} = await useProjectData(projectId, normalizedFilterQuery);
+} = await useProjectData(projectId, normalizedFilterQuery, {
+  feeds: ["queries"],
+});
 const projectDomain = computed(
   () => projects.value.find((item) => item.id === projectId)?.domain ?? null,
 );

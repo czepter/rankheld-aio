@@ -6,9 +6,11 @@ import {
   LABS_TASK_USD,
 } from "~~/shared/utils/serp-cost-prices";
 import { roundUsd } from "~~/shared/utils/serp-cost-estimate";
-import { adsKeywordProblem } from "~~/shared/utils/ads-keyword";
 
-export { keywordWithinLimits } from "~~/shared/utils/ads-keyword";
+export {
+  adsAcceptsKeyword,
+  keywordWithinLimits,
+} from "~~/shared/utils/ads-keyword";
 
 /**
  * Prices and limits of the keyword research calls, apart from the gateway so
@@ -32,9 +34,4 @@ export function adsVolumePriceUsd(keywordCount: number): number {
   return roundUsd(
     Math.ceil(keywordCount / ADS_VOLUME_KEYWORDS_PER_CALL) * ADS_LIVE_TASK_USD,
   );
-}
-
-/** Whether the Google Ads endpoints would take this keyword. */
-export function adsAcceptsKeyword(keyword: string): boolean {
-  return adsKeywordProblem(keyword) === null;
 }

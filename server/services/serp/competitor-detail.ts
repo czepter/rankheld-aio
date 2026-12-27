@@ -3,7 +3,7 @@ import * as serpKeywordRepo from "#server/repositories/serp-keyword.repo";
 import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
 import * as trackedCompetitorRepo from "#server/repositories/tracked-competitor.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
-import { subtractDaysIso } from "#server/utils/date-window";
+import { addDaysIso, subtractDaysIso } from "#server/utils/date-window";
 import { getProjectPerformanceComparisonDateRange } from "#server/utils/project-performance-filters";
 import {
   classifyCompetitorCell,
@@ -23,10 +23,11 @@ import {
   summarizeCompareSites,
 } from "./competitor-block-presence";
 import { SERP_CARRY_LOOKBACK_DAYS } from "./carry-forward";
+import { firstRankByDomain } from "./competitor-board";
 import { normalizeDomain } from "./competitors";
 import type { DateItemsWithKeywordRow } from "#server/repositories/serp-ranking.repo";
 import {
-  loadCoverage,
+  loadComparisonCoverage,
   type CoverageMeasurement,
   type CoverageOf,
 } from "./coverage";
@@ -175,6 +176,9 @@ function rankRows(
   rows: readonly DateItemsWithKeywordRow[],
   domains: readonly string[],
   coverage: CoverageOf,
+  domainCache: Map<string, string> | undefined = domains.length > 0
+    ? new Map<string, string>()
+    : undefined,
 ): DayRanks[] {
   return rows.map((row) => {
     const items = toItems(row.items);
@@ -183,9 +187,11 @@ function rankRows(
       ...row,
       resultCount: items.length,
     });
+    const byDomain =
+      domains.length > 0 ? firstRankByDomain(items, domainCache) : null;
     const ranks = new Map<string, number | null>();
     for (const domain of domains) {
-      const rank = rankFor(items, domain).position;
+      const rank = byDomain?.get(domain) ?? null;
       if (rank !== null || complete) ranks.set(domain, rank);
     }
     return {
@@ -333,16 +339,31 @@ export async function buildCompetitorDetail(
     comparisonRange.startDate,
     SERP_CARRY_LOOKBACK_DAYS,
   );
+  // Reuse the comparison query's rows for the overlapping part of the current
+  // lookback only when the comparison window ends strictly before the current
+  // window (so `featureItems` are never dropped for any day inside
+  // `[filters.startDate, filters.endDate]`).
+  const canReuseComparisonLookback =
+    comparisonRange.endDate >= lookbackStart &&
+    comparisonRange.endDate < filters.startDate;
+  const currentQueryStart = canReuseComparisonLookback
+    ? addDaysIso(comparisonRange.endDate, 1)
+    : lookbackStart;
   const [
     carryRows,
     comparisonCarryRows,
     frequencyChanges,
-    { coverage, measurements },
-    { coverage: comparisonCoverage, measurements: comparisonMeasurements },
+    {
+      current: { coverage, measurements },
+      comparison: {
+        coverage: comparisonCoverage,
+        measurements: comparisonMeasurements,
+      },
+    },
   ] = await Promise.all([
     serpRankingRepo.listDateItemsAndFeatureItemsBySerpKeywordIdsInRange(
       serpKeywordIds,
-      lookbackStart,
+      currentQueryStart,
       filters.endDate,
       projectId,
     ),
@@ -357,12 +378,11 @@ export async function buildCompetitorDetail(
       serpKeywordIds,
       comparisonRange.startDate,
     ),
-    loadCoverage(projectId, serpKeywordIds, lookbackStart, filters.endDate),
-    loadCoverage(
+    loadComparisonCoverage(
       projectId,
       serpKeywordIds,
-      comparisonLookbackStart,
-      comparisonRange.endDate,
+      { from: lookbackStart, to: filters.endDate },
+      { from: comparisonLookbackStart, to: comparisonRange.endDate },
     ),
   ]);
   const comparisonRows = comparisonCarryRows.filter(
@@ -393,12 +413,19 @@ export async function buildCompetitorDetail(
       keywords,
       domain,
     });
-  const ranked = rankRows(carryRows, allParticipantDomains, coverage);
+  const domainCache = new Map<string, string>();
   const rankedBefore = rankRows(
     comparisonCarryRows,
     allParticipantDomains,
     comparisonCoverage,
+    domainCache,
   );
+  const ranked = canReuseComparisonLookback
+    ? [
+        ...rankedBefore.filter((row) => row.date >= lookbackStart),
+        ...rankRows(carryRows, allParticipantDomains, coverage, domainCache),
+      ]
+    : rankRows(carryRows, allParticipantDomains, coverage, domainCache);
   const withGapsOf = (domain: string) =>
     buildDomainDaysWithGaps({
       ...filters,

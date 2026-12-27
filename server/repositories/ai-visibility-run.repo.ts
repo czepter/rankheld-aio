@@ -101,6 +101,16 @@ export async function markDoneIfComplete(id: number): Promise<void> {
     );
 }
 
+/** Whether any run is still open and needs the sweep to close it once done. */
+export async function hasRunning(): Promise<boolean> {
+  const [row] = await db
+    .select({ id: aiVisibilityRuns.id })
+    .from(aiVisibilityRuns)
+    .where(eq(aiVisibilityRuns.state, "running"))
+    .limit(1);
+  return row !== undefined;
+}
+
 /** Closes every running run started before `before` with nothing pending. */
 export async function closeCompleted(before: Date): Promise<number> {
   const rows = await db

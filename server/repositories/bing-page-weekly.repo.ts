@@ -186,6 +186,42 @@ export async function firstSeenPeriods(
   return new Map(rows.map((row) => [row.url, row.first]));
 }
 
+/** Impression-weighted positions for specific page URLs over the weeks in range. */
+export async function impressionPositionsByUrls(
+  siteId: number,
+  from: string,
+  to: string,
+  urls: readonly string[],
+): Promise<Map<string, number>> {
+  const uniqueUrls = [...new Set(urls)];
+  if (uniqueUrls.length === 0) return new Map();
+  const agg = weeklyAggregateFragments(bingPageWeekly);
+  const rows = await db
+    .select({
+      pageUrl: bingPageWeekly.pageUrl,
+      impressionPosition: agg.impressionPosition,
+    })
+    .from(bingPageWeekly)
+    .where(
+      and(
+        eq(bingPageWeekly.projectBingSiteId, siteId),
+        gte(bingPageWeekly.periodDate, from),
+        lte(bingPageWeekly.periodDate, to),
+        inArray(bingPageWeekly.pageUrl, uniqueUrls),
+      ),
+    )
+    .groupBy(bingPageWeekly.pageUrl);
+
+  const positions = new Map<string, number>();
+  for (const row of rows) {
+    const position = numberOrNull(row.impressionPosition);
+    if (position !== null) {
+      positions.set(row.pageUrl, position);
+    }
+  }
+  return positions;
+}
+
 /**
  * Sets `page_id` on rows that have none, matching the project's `pages.url`
  * (equal, or equal once a trailing slash is ignored). An optional window keeps

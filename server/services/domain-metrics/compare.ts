@@ -92,7 +92,7 @@ async function readsOf(
 }
 
 async function price(reads: DomainReadArgs[]) {
-  const all = await Promise.all(reads.map(estimateDomain));
+  const all = await Promise.all(reads.map((read) => estimateDomain(read)));
   return {
     expectedUsd: roundUsd(all.reduce((sum, e) => sum + e.expectedUsd, 0)),
     maxUsd: roundUsd(all.reduce((sum, e) => sum + e.maxUsd, 0)),

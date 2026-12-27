@@ -52,3 +52,8 @@ export function adsKeywordProblem(keyword: string): AdsKeywordProblem | null {
   }
   return null;
 }
+
+/** Whether the Google Ads endpoints would accept this keyword. */
+export function adsAcceptsKeyword(keyword: string): boolean {
+  return adsKeywordProblem(keyword) === null;
+}

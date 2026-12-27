@@ -9,6 +9,7 @@ import {
   ownRankForDomain,
   parseSerpPayload,
   parseVolumePayload,
+  parseVolumeTaskRequest,
 } from "../dataforseo";
 import { buildFeatureOwnership } from "#server/services/serp/ranking-shapes";
 import {
@@ -1262,6 +1263,31 @@ describe("parseVolumePayload location/language", () => {
   });
 });
 
+describe("parseVolumeTaskRequest", () => {
+  it("extracts normalized deduplicated keywords and market from task.data", () => {
+    expect(
+      parseVolumeTaskRequest({
+        tasks: [
+          {
+            id: "v1",
+            status_code: 20000,
+            data: {
+              location_code: 2276,
+              language_code: "de",
+              keywords: ["SEO  Tool", "seo tool", "  niche term "],
+            },
+            result: [],
+          },
+        ],
+      }),
+    ).toEqual({
+      keywords: ["seo tool", "niche term"],
+      locationCode: 2276,
+      languageCode: "de",
+    });
+  });
+});
+
 describe("isVolumePostback", () => {
   it("returns true for a keywords-data volume payload", () => {
     expect(
@@ -1270,6 +1296,27 @@ describe("isVolumePostback", () => {
           {
             id: "v1",
             result: [{ keyword: "x", search_volume: 10, monthly_searches: [] }],
+          },
+        ],
+      }),
+    ).toBe(true);
+  });
+
+  it("returns true for an empty or 40102 keywords-data search_volume postback", () => {
+    expect(
+      isVolumePostback({
+        tasks: [
+          {
+            id: "v2",
+            status_code: 40102,
+            data: {
+              api: "keywords_data",
+              function: "search_volume",
+              keywords: ["obscure query"],
+              location_code: 2276,
+              language_code: "de",
+            },
+            result: null,
           },
         ],
       }),
@@ -1342,7 +1389,7 @@ describe("buildSerpTaskPostBody", () => {
     });
   });
 
-  it("asks DataForSEO to load an asynchronous AI overview", () => {
+  it("asks DataForSEO to load an asynchronous AI overview by default", () => {
     const [body] = buildSerpTaskPostBody(
       [
         {
@@ -1357,6 +1404,45 @@ describe("buildSerpTaskPostBody", () => {
       null,
     );
     expect(body).toMatchObject({ load_async_ai_overview: true });
+  });
+
+  it("respects loadAsyncAiOverview: false while defaulting omitted inputs to true", () => {
+    const bodies = buildSerpTaskPostBody(
+      [
+        {
+          keyword: "x",
+          locationCode: 1,
+          languageCode: "en",
+          device: "desktop",
+          depth: 10,
+          tag: "t:1",
+        },
+        {
+          keyword: "x",
+          locationCode: 1,
+          languageCode: "en",
+          device: "desktop",
+          depth: 10,
+          tag: "t:2",
+          loadAsyncAiOverview: true,
+        },
+        {
+          keyword: "x",
+          locationCode: 1,
+          languageCode: "en",
+          device: "desktop",
+          depth: 10,
+          tag: "t:3",
+          loadAsyncAiOverview: false,
+        },
+      ],
+      null,
+    );
+    expect(bodies.map((b) => b.load_async_ai_overview)).toEqual([
+      true,
+      true,
+      false,
+    ]);
   });
 
   it("asks DataForSEO to resolve poisoned SERPs", () => {

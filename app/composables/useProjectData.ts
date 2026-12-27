@@ -352,9 +352,23 @@ export function useProjectList() {
   );
 }
 
+export type ProjectDataFeed = "overview" | "queries" | "pages" | "sitemaps";
+
+export type UseProjectDataOptions = {
+  feeds?: readonly ProjectDataFeed[];
+};
+
+const ALL_PROJECT_DATA_FEEDS: readonly ProjectDataFeed[] = [
+  "overview",
+  "queries",
+  "pages",
+  "sitemaps",
+];
+
 export async function useProjectData(
   projectId?: string,
   filters?: MaybeRefOrGetter<ProjectDataFilters>,
+  options?: UseProjectDataOptions,
 ) {
   if (isVisualPrototypeMode(useRoute().query)) {
     const route = useRoute();
@@ -478,6 +492,9 @@ export async function useProjectData(
     };
   }
 
+  const requestedFeeds = new Set<ProjectDataFeed>(
+    options?.feeds ?? ALL_PROJECT_DATA_FEEDS,
+  );
   const filterQuery = computed(() => projectDataQuery(toValue(filters)));
 
   // Performance data depends on the selected date range / country, so the
@@ -498,45 +515,53 @@ export async function useProjectData(
 
   const [overviewResult, queriesResult, pagesResult, sitemapsResult] =
     await Promise.all([
-      useAsyncData(
-        overviewKey,
-        () =>
-          $fetch<ProjectOverviewData>(
-            `/api/projects/${projectId}/overview${filterQuery.value}`,
-            fetchOptions,
-          ),
-        { default: () => null, watch: [filterQuery] },
-      ),
-      useAsyncData(
-        queriesKey,
-        () =>
-          $fetch<{ queries: QueryRow[] }>(
-            `/api/projects/${projectId}/queries${filterQuery.value}`,
-            fetchOptions,
-          ),
-        { default: () => ({ queries: [] }), watch: [filterQuery] },
-      ),
-      useAsyncData(
-        pagesKey,
-        () =>
-          $fetch<{ pages: ProjectPageListItem[]; summary: PagesSummary }>(
-            `/api/projects/${projectId}/pages${filterQuery.value}`,
-            fetchOptions,
-          ),
-        {
-          default: () => ({ pages: [], summary: emptyPagesSummary() }),
-          watch: [filterQuery],
-        },
-      ),
-      useAsyncData(
-        `project-data:${projectId}:sitemaps`,
-        () =>
-          $fetch<{ sitemaps: SitemapRow[] }>(
-            `/api/projects/${projectId}/sitemaps`,
-            fetchOptions,
-          ),
-        { default: () => ({ sitemaps: [] }) },
-      ),
+      requestedFeeds.has("overview")
+        ? useAsyncData(
+            overviewKey,
+            () =>
+              $fetch<ProjectOverviewData>(
+                `/api/projects/${projectId}/overview${filterQuery.value}`,
+                fetchOptions,
+              ),
+            { default: () => null, watch: [filterQuery] },
+          )
+        : null,
+      requestedFeeds.has("queries")
+        ? useAsyncData(
+            queriesKey,
+            () =>
+              $fetch<{ queries: QueryRow[] }>(
+                `/api/projects/${projectId}/queries${filterQuery.value}`,
+                fetchOptions,
+              ),
+            { default: () => ({ queries: [] }), watch: [filterQuery] },
+          )
+        : null,
+      requestedFeeds.has("pages")
+        ? useAsyncData(
+            pagesKey,
+            () =>
+              $fetch<{ pages: ProjectPageListItem[]; summary: PagesSummary }>(
+                `/api/projects/${projectId}/pages${filterQuery.value}`,
+                fetchOptions,
+              ),
+            {
+              default: () => ({ pages: [], summary: emptyPagesSummary() }),
+              watch: [filterQuery],
+            },
+          )
+        : null,
+      requestedFeeds.has("sitemaps")
+        ? useAsyncData(
+            `project-data:${projectId}:sitemaps`,
+            () =>
+              $fetch<{ sitemaps: SitemapRow[] }>(
+                `/api/projects/${projectId}/sitemaps`,
+                fetchOptions,
+              ),
+            { default: () => ({ sitemaps: [] }) },
+          )
+        : null,
     ]);
 
   const project = computed(
@@ -544,7 +569,7 @@ export async function useProjectData(
   );
 
   const performanceSummary = computed(() => {
-    const overview = overviewResult.data.value;
+    const overview = overviewResult?.data.value ?? null;
     if (overview) {
       return {
         clicks: overview.totalClicks,
@@ -569,24 +594,41 @@ export async function useProjectData(
       ...NO_COMPARISON,
     };
   });
-  const loadedPages = computed(() =>
-    pagesResult.data.value.pages.filter(hasPageCuid),
+  const loadedPages = computed<ProjectPageListItem[]>(() =>
+    pagesResult ? pagesResult.data.value.pages.filter(hasPageCuid) : [],
   );
 
   return {
     project,
     projects,
     performanceSummary,
-    queries: computed(() => queriesResult.data.value.queries),
+    queries: computed<QueryRow[]>(
+      () => queriesResult?.data.value.queries ?? [],
+    ),
     pages: loadedPages,
     pagesSummary: computed(() =>
-      normalizePagesSummary(pagesResult.data.value.summary, loadedPages.value),
+      pagesResult
+        ? normalizePagesSummary(
+            pagesResult.data.value.summary,
+            loadedPages.value,
+          )
+        : emptyPagesSummary(),
     ),
-    sitemaps: computed(() => sitemapsResult.data.value.sitemaps),
-    overview: computed(() => overviewResult.data.value),
+    sitemaps: computed<SitemapRow[]>(
+      () => sitemapsResult?.data.value.sitemaps ?? [],
+    ),
+    overview: computed<ProjectOverviewData | null>(
+      () => overviewResult?.data.value ?? null,
+    ),
     projectsStatus,
-    queriesStatus: computed((): SectionStatus => queriesResult.status.value),
-    pagesStatus: computed((): SectionStatus => pagesResult.status.value),
-    sitemapsStatus: computed((): SectionStatus => sitemapsResult.status.value),
+    queriesStatus: computed(
+      (): SectionStatus => queriesResult?.status.value ?? "idle",
+    ),
+    pagesStatus: computed(
+      (): SectionStatus => pagesResult?.status.value ?? "idle",
+    ),
+    sitemapsStatus: computed(
+      (): SectionStatus => sitemapsResult?.status.value ?? "idle",
+    ),
   };
 }
