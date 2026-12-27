@@ -29,6 +29,7 @@ const QUERY_LOOKUP_CHUNK = 1000;
 
 /**
  * Every `keyword_queries` row for a project. Consumed by
+ * `getProjectKeywordQueriesByNormalizedQuery` in
  * server/services/gsc/keyword-queries-refresh.ts. Performance read paths
  * should use scoped lookups (`listByNormalizedQueries`,
  * `findByCuidOrNormalizedQueries`, `cuidsByNormalizedQueries`, or
@@ -243,29 +244,38 @@ export async function upsertUnassignedIdentity(
 
 // ---- GSC keyword-query refresh (relocated from server/utils/project-keyword-queries.ts) ----
 
+export type KeywordQueryDateRange = {
+  startDate?: string;
+  endDate?: string;
+};
+
 export type AggregatedKeywordQueryRow = {
   query: string;
   firstSeenDate: string;
   lastSeenDate: string;
 };
 
-export type AggregatedKeywordQueryPageRow = AggregatedKeywordQueryRow & {
-  pageId: number | null;
-  pageUrl: string;
-  clicks: number;
-  impressions: number;
-  position: number;
-};
-
 /**
  * Per-query first/last-seen dates across `gsc_daily_query` for the given
- * properties. Consumed by the keyword-queries refresh service
+ * properties, optionally bounded to `[startDate, endDate]` for TimescaleDB
+ * chunk exclusion. Consumed by the keyword-queries refresh service
  * (server/services/gsc/keyword-queries-refresh.ts).
  */
 export async function aggregateQueryDatesByProperties(
   propertyIds: number[],
+  range?: KeywordQueryDateRange,
 ): Promise<AggregatedKeywordQueryRow[]> {
   if (propertyIds.length === 0) return [];
+
+  const predicates: SQL[] = [
+    inArray(gscDailyQuery.projectGscPropertyId, propertyIds),
+  ];
+  if (range?.startDate !== undefined) {
+    predicates.push(gte(gscDailyQuery.date, range.startDate));
+  }
+  if (range?.endDate !== undefined) {
+    predicates.push(lte(gscDailyQuery.date, range.endDate));
+  }
 
   return (await db
     .select({
@@ -274,40 +284,45 @@ export async function aggregateQueryDatesByProperties(
       lastSeenDate: sql<string>`MAX(${gscDailyQuery.date})`,
     })
     .from(gscDailyQuery)
-    .where(inArray(gscDailyQuery.projectGscPropertyId, propertyIds))
+    .where(predicates.length === 1 ? predicates[0]! : and(...predicates))
     .groupBy(sql`${gscDailyQuery.query}`)
     .execute()) as AggregatedKeywordQueryRow[];
 }
 
 /**
- * Per-(query, pageUrl) first/last-seen dates and summed metrics across
- * `gsc_daily_query_page` for the given properties — the candidate rows the
- * refresh derives each query's strongest target page from. Consumed by the
- * keyword-queries refresh service.
+ * Per-query first/last-seen dates across `gsc_daily_query_page` for the given
+ * properties, optionally bounded to `[startDate, endDate]`. Groups by `query`
+ * only (omitting `page_url` and clicks/impressions/position/page_id
+ * aggregates) because `upsertKeywordQueriesChunk` never writes
+ * `targetPageId`/`targetPageUrl`. Consumed by the keyword-queries refresh
+ * service.
  */
 export async function aggregateQueryPageDatesByProperties(
   propertyIds: number[],
-): Promise<AggregatedKeywordQueryPageRow[]> {
+  range?: KeywordQueryDateRange,
+): Promise<AggregatedKeywordQueryRow[]> {
   if (propertyIds.length === 0) return [];
+
+  const predicates: SQL[] = [
+    inArray(gscDailyQueryPage.projectGscPropertyId, propertyIds),
+  ];
+  if (range?.startDate !== undefined) {
+    predicates.push(gte(gscDailyQueryPage.date, range.startDate));
+  }
+  if (range?.endDate !== undefined) {
+    predicates.push(lte(gscDailyQueryPage.date, range.endDate));
+  }
 
   return (await db
     .select({
       query: sql<string>`${gscDailyQueryPage.query}`,
       firstSeenDate: sql<string>`MIN(${gscDailyQueryPage.date})`,
       lastSeenDate: sql<string>`MAX(${gscDailyQueryPage.date})`,
-      pageId: sql<number | null>`MAX(${gscDailyQueryPage.pageId})`,
-      pageUrl: sql<string>`${gscDailyQueryPage.pageUrl}`,
-      clicks: sql<number>`SUM(${gscDailyQueryPage.clicks})`,
-      impressions: sql<number>`SUM(${gscDailyQueryPage.impressions})`,
-      position: sql<number>`
-        SUM(${gscDailyQueryPage.position} * CASE WHEN ${gscDailyQueryPage.impressions} > 0 THEN ${gscDailyQueryPage.impressions} ELSE 1 END) * 1.0 /
-        NULLIF(SUM(CASE WHEN ${gscDailyQueryPage.impressions} > 0 THEN ${gscDailyQueryPage.impressions} ELSE 1 END), 0)
-      `,
     })
     .from(gscDailyQueryPage)
-    .where(inArray(gscDailyQueryPage.projectGscPropertyId, propertyIds))
-    .groupBy(sql`${gscDailyQueryPage.query}`, sql`${gscDailyQueryPage.pageUrl}`)
-    .execute()) as AggregatedKeywordQueryPageRow[];
+    .where(predicates.length === 1 ? predicates[0]! : and(...predicates))
+    .groupBy(sql`${gscDailyQueryPage.query}`)
+    .execute()) as AggregatedKeywordQueryRow[];
 }
 
 export type KeywordQueryUpsertRow = {
@@ -319,13 +334,16 @@ export type KeywordQueryUpsertRow = {
 
 /**
  * Upserts a chunk of `keyword_queries` rows keyed on `(projectId,
- * normalizedQuery)`. Deliberately does not touch `targetPageId` /
- * `targetPageUrl` on either insert or the conflict update — those columns
- * are user-owned via the keyword-target-pages feature, and this GSC refresh
- * path must never derive or overwrite a user's target-page assignment (see
- * server/repositories/__tests__/keyword-query.repo.test.ts, relocated from
- * server/utils/__tests__/project-keyword-queries.test.ts's
- * "refreshProjectKeywordQueriesFromGsc source contract" case).
+ * normalizedQuery)`, widening `firstSeenDate`/`lastSeenDate` monotonically
+ * (NULL-safe `LEAST`/`GREATEST`) and preserving the earliest-seen `query`
+ * casing so bounded date-window refreshes never shrink history or clobber
+ * earlier casing.
+ *
+ * Deliberately does not touch `targetPageId` / `targetPageUrl` on either
+ * insert or the conflict update — those columns are user-owned via the
+ * keyword-target-pages feature, and this GSC refresh path must never derive
+ * or overwrite a user's target-page assignment (see
+ * server/repositories/__tests__/keyword-query.repo.test.ts).
  */
 export async function upsertKeywordQueriesChunk(
   projectId: number,
@@ -350,9 +368,26 @@ export async function upsertKeywordQueriesChunk(
         keywordQueries.normalizedQuery,
       ] as never,
       set: {
-        query: sql.raw(`EXCLUDED.query`),
-        firstSeenDate: sql.raw(`EXCLUDED.first_seen_date`),
-        lastSeenDate: sql.raw(`EXCLUDED.last_seen_date`),
+        query: sql`
+          CASE
+            WHEN ${keywordQueries.firstSeenDate} IS NULL
+              OR EXCLUDED.first_seen_date < ${keywordQueries.firstSeenDate}
+            THEN EXCLUDED.query
+            ELSE ${keywordQueries.query}
+          END
+        `,
+        firstSeenDate: sql`
+          LEAST(
+            COALESCE(${keywordQueries.firstSeenDate}, EXCLUDED.first_seen_date),
+            EXCLUDED.first_seen_date
+          )
+        `,
+        lastSeenDate: sql`
+          GREATEST(
+            COALESCE(${keywordQueries.lastSeenDate}, EXCLUDED.last_seen_date),
+            EXCLUDED.last_seen_date
+          )
+        `,
         updatedAt: sql`now()`,
       },
     })
