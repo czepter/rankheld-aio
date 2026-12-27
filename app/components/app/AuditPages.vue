@@ -350,10 +350,14 @@ const chipClass = (on: boolean | undefined) => [
         <span v-else-if="!pages.length">{{ $t("audit.pages.none") }}</span>
         <span v-else>
           {{
-            $t("audit.pages.shown", {
-              shown: formatCount(pages.length),
-              total: formatCount(total),
-            })
+            $t(
+              "audit.pages.shown",
+              {
+                shown: formatCount(pages.length),
+                total: formatCount(total),
+              },
+              total,
+            )
           }}
         </span>
         <RhButton
