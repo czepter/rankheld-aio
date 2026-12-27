@@ -5,7 +5,7 @@ import { registerMcpClient } from "#server/utils/mcp/oauth";
 
 export default defineEventHandler(async (event) => {
   try {
-    const body = await readBody(event);
+    const body = (await readBody(event)) ?? {};
     const verifiedOrigin = matchKnownOrigin(
       getHeader(event, "origin") ?? getHeader(event, "referer"),
       body?.redirect_uris,

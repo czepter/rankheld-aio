@@ -111,7 +111,7 @@ export function createPostgresMcpOAuthStore(): McpOAuthStore {
       return row ? toCodeRecord(row) : null;
     },
     async markAuthorizationCodeUsed(codeHash, usedAt) {
-      await mcpOauthRepo.markAuthorizationCodeUsed(codeHash, usedAt);
+      return mcpOauthRepo.markAuthorizationCodeUsed(codeHash, usedAt);
     },
     async createRefreshToken(input) {
       const row = await mcpOauthRepo.insertRefreshToken(input);
@@ -121,8 +121,8 @@ export function createPostgresMcpOAuthStore(): McpOAuthStore {
       const row = await mcpOauthRepo.findRefreshTokenByHash(tokenHash);
       return row ? toRefreshTokenRecord(row) : null;
     },
-    async rotateRefreshToken(tokenHash, rotatedAt) {
-      await mcpOauthRepo.rotateRefreshToken(tokenHash, rotatedAt);
+    async rotateRefreshToken(tokenHash, rotatedAt, nextToken) {
+      return mcpOauthRepo.rotateRefreshToken(tokenHash, rotatedAt, nextToken);
     },
     async revokeRefreshTokenFamily(familyId, revokedAt) {
       await mcpOauthRepo.revokeRefreshTokenFamily(familyId, revokedAt);

@@ -1,3 +1,5 @@
+import type { H3Event } from "h3";
+
 import {
   BACKLINKS_NOT_ACTIVATED_CODE,
   BACKLINKS_NOT_ENABLED_CODE,
@@ -224,4 +226,50 @@ export function toSafeMcpServiceError(error: unknown): SafeMcpError | null {
     "ServiceError with an unmapped status; degrading to a generic client message",
   );
   return { statusCode: 500, message: GENERIC_MESSAGE };
+}
+
+/**
+ * Shared HTTP error handler for `/api/mcp` GET, POST, and DELETE endpoints.
+ *
+ * - `ServiceError` instances are mapped through `toSafeMcpServiceError` so
+ *   server-internal messages never leak.
+ * - Intentional 4xx errors (e.g. `McpHttpError` 401 with `WWW-Authenticate`,
+ *   or h3 4xx errors) pass through with their status code, headers, and
+ *   message intact.
+ * - Any unexpected error (including 5xx errors and infrastructure errors like
+ *   Redis/Postgres failures carrying hosts or ports) is logged server-side and
+ *   converted to a fixed generic 500 response.
+ */
+export function handleMcpRouteError(event: H3Event, error: unknown): never {
+  const safe = toSafeMcpServiceError(error);
+  if (safe) {
+    throw createError({ statusCode: safe.statusCode, message: safe.message });
+  }
+
+  const typed = error as Partial<{
+    statusCode: number;
+    message: string;
+    headers: Record<string, string>;
+  }> | null;
+  const statusCode =
+    typeof typed?.statusCode === "number" ? typed.statusCode : undefined;
+
+  if (statusCode !== undefined && statusCode >= 400 && statusCode < 500) {
+    for (const [key, value] of Object.entries(typed?.headers ?? {})) {
+      setHeader(event, key, value);
+    }
+    throw createError({
+      statusCode,
+      message: typed?.message ?? "Invalid request.",
+    });
+  }
+
+  log.error(
+    { err: error, statusCode },
+    "Unexpected error handling MCP HTTP request",
+  );
+  throw createError({
+    statusCode: 500,
+    message: GENERIC_MESSAGE,
+  });
 }
