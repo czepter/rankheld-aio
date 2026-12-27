@@ -346,7 +346,7 @@ export function logSseEvent(
   projectId: number,
   metadata: Record<string, unknown> = {},
 ): void {
-  structuredLog("info", `SSE event: ${eventType}`, {
+  structuredLog("debug", `SSE event: ${eventType}`, {
     projectId,
     eventType,
     ...metadata,

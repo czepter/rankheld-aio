@@ -134,6 +134,18 @@ export type AiSweepSummary = {
 };
 
 /**
+ * Cheap pre-check for the five-minute sweep cron: true when either a result
+ * row is still pending (including unposted rows with `providerTaskId: null`
+ * that still need to time out or recover via `tasks_ready`) or a run is still
+ * in `running` state (so an open run with zero pending rows is still closed by
+ * the sweep).
+ */
+export async function hasActiveAiVisibilitySweepWork(): Promise<boolean> {
+  if (await resultRepo.hasPending()) return true;
+  return runRepo.hasRunning();
+}
+
+/**
  * Recovers task ids for pending rows whose `task_post` response was lost
  * (timeout or dropped connection), by matching exact tags against each
  * engine's free `tasks_ready` endpoint. Only engines with at least one

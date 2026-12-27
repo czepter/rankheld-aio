@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { captureLogs, type LogCapture } from "#server/test/log-capture";
 
 let capturedProcessor:
   | ((job: {
@@ -138,9 +140,64 @@ describe("queue job option policy", () => {
 });
 
 describe("worker queue audit instrumentation", () => {
+  let logs: LogCapture | null = null;
+
   beforeEach(() => {
     capturedProcessor = null;
     recordWorkerTaskEventMock.mockClear();
+  });
+
+  afterEach(() => {
+    logs?.restore();
+    logs = null;
+  });
+
+  it("logs job started at debug level while keeping job completed at info and job failed at error", async () => {
+    logs = captureLogs();
+    const { createWorker } = await import("./queues");
+
+    createWorker(
+      "page-status-check",
+      vi.fn(async () => ({ ok: true })),
+      1,
+    );
+    await capturedProcessor?.({ id: "ok-1", data: {} });
+
+    createWorker(
+      "page-status-check",
+      vi.fn(async () => {
+        throw new Error("boom");
+      }),
+      1,
+    );
+    await expect(
+      capturedProcessor?.({ id: "fail-1", data: {} }),
+    ).rejects.toThrow("boom");
+
+    expect(logs.at("debug")).toContainEqual(
+      expect.objectContaining({
+        level: "debug",
+        jobId: "ok-1",
+        msg: "job started",
+      }),
+    );
+    expect(
+      logs.at("info").filter((line) => line.msg === "job started"),
+    ).toHaveLength(0);
+    expect(logs.at("info")).toContainEqual(
+      expect.objectContaining({
+        level: "info",
+        jobId: "ok-1",
+        msg: "job completed",
+      }),
+    );
+    expect(logs.at("error")).toContainEqual(
+      expect.objectContaining({
+        level: "error",
+        jobId: "fail-1",
+        msg: "job failed",
+      }),
+    );
   });
 
   it("records started and completed audit events for queue jobs", async () => {
