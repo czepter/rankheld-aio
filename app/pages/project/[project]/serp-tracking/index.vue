@@ -106,10 +106,11 @@ const blocksRequest = useSectionResource<SerpBlockOverview>(
   filterQueryString,
 );
 const trendRequest = useSerpTrend(projectId, serpDateFilters);
+const boardQueryString = computed(() => `${filterQueryString.value}&matrix=0`);
 const boardRequest = await useSectionResource<CompetitorBoard>(
   projectId,
   "competitors/board",
-  filterQueryString,
+  boardQueryString,
 );
 
 /* Both requests have defaults that read as "nothing there", so only `status`

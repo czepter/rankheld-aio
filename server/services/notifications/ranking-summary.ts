@@ -299,11 +299,16 @@ export async function loadWeekHeadline(
   const [trend, trendBefore, board] = await Promise.all([
     getProjectSerpTrend(projectId, domain, window.startDate, window.endDate),
     getProjectSerpTrend(projectId, domain, prior.startDate, prior.endDate),
-    buildCompetitorBoard(projectId, rootUrl, {
-      startDate: window.startDate,
-      endDate: window.endDate,
-      compare: "previous",
-    }),
+    buildCompetitorBoard(
+      projectId,
+      rootUrl,
+      {
+        startDate: window.startDate,
+        endDate: window.endDate,
+        compare: "previous",
+      },
+      { includeMatrix: false },
+    ),
   ]);
   /* Without a measurement the board sends 0, which is no visibility of 0 %. */
   const own =

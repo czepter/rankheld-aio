@@ -23,6 +23,7 @@ import {
   summarizeCompareSites,
 } from "./competitor-block-presence";
 import { SERP_CARRY_LOOKBACK_DAYS } from "./carry-forward";
+import { firstRankByDomain } from "./competitor-board";
 import { normalizeDomain } from "./competitors";
 import type { DateItemsWithKeywordRow } from "#server/repositories/serp-ranking.repo";
 import {
@@ -175,6 +176,9 @@ function rankRows(
   rows: readonly DateItemsWithKeywordRow[],
   domains: readonly string[],
   coverage: CoverageOf,
+  domainCache: Map<string, string> | undefined = domains.length > 0
+    ? new Map<string, string>()
+    : undefined,
 ): DayRanks[] {
   return rows.map((row) => {
     const items = toItems(row.items);
@@ -183,9 +187,11 @@ function rankRows(
       ...row,
       resultCount: items.length,
     });
+    const byDomain =
+      domains.length > 0 ? firstRankByDomain(items, domainCache) : null;
     const ranks = new Map<string, number | null>();
     for (const domain of domains) {
-      const rank = rankFor(items, domain).position;
+      const rank = byDomain?.get(domain) ?? null;
       if (rank !== null || complete) ranks.set(domain, rank);
     }
     return {
@@ -393,11 +399,18 @@ export async function buildCompetitorDetail(
       keywords,
       domain,
     });
-  const ranked = rankRows(carryRows, allParticipantDomains, coverage);
+  const domainCache = new Map<string, string>();
+  const ranked = rankRows(
+    carryRows,
+    allParticipantDomains,
+    coverage,
+    domainCache,
+  );
   const rankedBefore = rankRows(
     comparisonCarryRows,
     allParticipantDomains,
     comparisonCoverage,
+    domainCache,
   );
   const withGapsOf = (domain: string) =>
     buildDomainDaysWithGaps({
