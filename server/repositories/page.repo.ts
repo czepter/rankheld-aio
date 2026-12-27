@@ -170,6 +170,14 @@ export async function findByProjectAndCuid(
   return rows[0] ?? null;
 }
 
+export const PAGE_DISCOVERY_BATCH_SIZE = 1_000;
+
+export type UpsertedPageRow = {
+  id: number;
+  url: string;
+  inserted: boolean;
+};
+
 /**
  * ADDITIVE (sub-project 5): a single project page by exact url match. Moved
  * verbatim from the identical `db.query.pages.findFirst({ where: and(eq(
@@ -186,6 +194,32 @@ export async function findByProjectAndUrl(
     .where(and(eq(pages.projectId, projectId), eq(pages.url, url)))
     .limit(1);
   return rows[0] ?? null;
+}
+
+/**
+ * Bulk lookup of project pages by exact URL, chunked by
+ * `PAGE_DISCOVERY_BATCH_SIZE` to stay well under Postgres's bind-parameter
+ * limit.
+ */
+export async function findByProjectAndUrls(
+  projectId: number,
+  urls: string[],
+): Promise<PageRow[]> {
+  if (urls.length === 0) return [];
+  const result: PageRow[] = [];
+  for (let i = 0; i < urls.length; i += PAGE_DISCOVERY_BATCH_SIZE) {
+    const rows = await db
+      .select()
+      .from(pages)
+      .where(
+        and(
+          eq(pages.projectId, projectId),
+          inArray(pages.url, urls.slice(i, i + PAGE_DISCOVERY_BATCH_SIZE)),
+        ),
+      );
+    result.push(...rows);
+  }
+  return result;
 }
 
 export async function listRefsByUrls(
@@ -234,6 +268,38 @@ export async function insertPageIfAbsent(values: NewPageInsert): Promise<void> {
 }
 
 /**
+ * Bulk-inserts newly discovered pages, chunked by `PAGE_DISCOVERY_BATCH_SIZE`.
+ * Uses `ON CONFLICT (project_id, url) DO UPDATE SET last_seen_date =
+ * excluded.last_seen_date` so a concurrent worker inserting the same URL
+ * between read and write still yields the row's `id`, preserves its original
+ * `first_seen_date`, and reports `inserted: false` via `(xmax = 0)`. Callers
+ * must deduplicate `values` on `(projectId, url)`.
+ */
+export async function upsertPagesBatch(
+  values: NewPageInsert[],
+): Promise<UpsertedPageRow[]> {
+  if (values.length === 0) return [];
+  const result: UpsertedPageRow[] = [];
+  for (let i = 0; i < values.length; i += PAGE_DISCOVERY_BATCH_SIZE) {
+    const written = await db
+      .insert(pages)
+      .values(values.slice(i, i + PAGE_DISCOVERY_BATCH_SIZE))
+      .onConflictDoUpdate({
+        target: [pages.projectId, pages.url],
+        set: { lastSeenDate: sql`excluded.last_seen_date` },
+      })
+      .returning({
+        id: pages.id,
+        url: pages.url,
+        // `xmax` is 0 for a row this statement inserted.
+        inserted: sql<boolean>`(xmax = 0)`,
+      });
+    result.push(...written);
+  }
+  return result;
+}
+
+/**
  * ADDITIVE (sub-project 5): updates `lastSeenDate` for an already-discovered
  * page. Moved verbatim from the identical `db.update(pages).set({
  * lastSeenDate }).where(eq(pages.id, existingPage.id))` call in
@@ -248,6 +314,30 @@ export async function updateLastSeenDate(
     .set({ lastSeenDate })
     .where(eq(pages.id, pageId))
     .execute();
+}
+
+/**
+ * Bulk-updates `lastSeenDate` for already-discovered pages, chunked by
+ * `PAGE_DISCOVERY_BATCH_SIZE`.
+ */
+export async function updateLastSeenDateBatch(
+  projectId: number,
+  pageIds: number[],
+  lastSeenDate: string,
+): Promise<void> {
+  if (pageIds.length === 0) return;
+  for (let i = 0; i < pageIds.length; i += PAGE_DISCOVERY_BATCH_SIZE) {
+    await db
+      .update(pages)
+      .set({ lastSeenDate })
+      .where(
+        and(
+          eq(pages.projectId, projectId),
+          inArray(pages.id, pageIds.slice(i, i + PAGE_DISCOVERY_BATCH_SIZE)),
+        ),
+      )
+      .execute();
+  }
 }
 
 /**

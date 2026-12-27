@@ -920,12 +920,22 @@ export async function scheduleMonthlyCloudCwv() {
         // Get all projects
         const allProjects = await listAllProjects();
         let queued = 0;
+        let skipped = 0;
         let failed = 0;
 
         log.info({ projects: allProjects.length }, "fanning out");
 
-        // Queue a scheduled CWV job for each project
+        // Queue a scheduled CWV job for each project with CWV enabled
         for (const project of allProjects) {
+          if (!project.cwvEnabled) {
+            log.debug(
+              { projectId: project.id },
+              "skipped project with CWV disabled",
+            );
+            skipped++;
+            continue;
+          }
+
           try {
             const jobId = `cwv-scheduled-cron-${project.id}-${Date.now()}`;
             await queues.cwvScheduled.add(jobId, {
@@ -977,7 +987,7 @@ export async function scheduleMonthlyCloudCwv() {
           cronExpression: MONTHLY_CWV_CRON,
           triggeredBy: "monthly-cron",
           status: failed > 0 ? "failure" : "success",
-          summary: { projects: allProjects.length, queued, failed },
+          summary: { projects: allProjects.length, queued, skipped, failed },
         });
       } catch (error) {
         log.error({ err: error }, "cron trigger failed");

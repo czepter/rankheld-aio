@@ -11,6 +11,7 @@ import { missingRow, toJobError } from "../lib/job-failures";
 import { componentLogger } from "#server/infra/logger";
 import { jobLogger } from "../lib/job-logger";
 
+import { isBrowserlessConfigured } from "../lib/browserless";
 import {
   durationOf,
   eventMetrics,
@@ -60,6 +61,30 @@ export async function processCwvScheduled(job: CwvScheduledJob) {
       // Dead-letter: a deleted project never comes back, and this runs on a
       // monthly cron -- a retrying job would outlive the project itself.
       throw missingRow(`Project ${projectId} not found`);
+    }
+
+    if (!project.cwvEnabled) {
+      log.info("CWV disabled for project; skipping the monthly CWV run");
+      return {
+        status: "skipped",
+        reason: "cwv-disabled",
+        projectId,
+        pagesProcessed: 0,
+        pagesFailed: 0,
+        cwvRuns: [],
+      };
+    }
+
+    if (!isBrowserlessConfigured()) {
+      log.info("Browserless is not configured; skipping the monthly CWV run");
+      return {
+        status: "skipped",
+        reason: "browserless-not-configured",
+        projectId,
+        pagesProcessed: 0,
+        pagesFailed: 0,
+        cwvRuns: [],
+      };
     }
 
     // Sample pages from this project
