@@ -34,6 +34,8 @@ import {
   loadKeywordGroupsWithRules,
   loadKeywordQueryCandidates,
   matchGroupQueries,
+  type KeywordGroupRecord,
+  type KeywordQueryCandidate,
 } from "#server/services/groups/keyword-group-shared";
 import { loadPageGroupsWithRules } from "#server/services/groups/page-group-metrics";
 import { findMatchingPageGroupPages } from "#server/services/groups/page-group-presentation";
@@ -119,6 +121,19 @@ export type BingListOptions = {
   offset?: number;
 };
 
+export async function loadContextForProject(
+  project: ProjectRow,
+): Promise<SiteContext | null> {
+  const row = await bingSiteRepo.findByProjectIdWithConnection(project.id);
+  if (!row) return null;
+  return {
+    project,
+    site: row.site,
+    connection: row.connection,
+    reauthRequired: gateOfBingSite(row) === "reauth",
+  };
+}
+
 export async function loadContext(
   userId: Actor,
   projectCuid: string,
@@ -128,14 +143,7 @@ export async function loadContext(
     projectCuid,
     "project.read",
   );
-  const row = await bingSiteRepo.findByProjectIdWithConnection(project.id);
-  if (!row) return null;
-  return {
-    project,
-    site: row.site,
-    connection: row.connection,
-    reauthRequired: gateOfBingSite(row) === "reauth",
-  };
+  return loadContextForProject(project);
 }
 
 /**
@@ -993,23 +1001,37 @@ export async function listBingGroups(
 /**
  * Per normalized query the Bing sums over the bounds, and the candidate set
  * group rules run over: the project's queries plus the ones only Bing reports.
+ * Callers scanning multiple windows may pass `preloadedCandidates` to avoid
+ * repeated `keyword_queries` dumps while still unioning each window's own
+ * Bing-only queries, or pass `{ includeUniverse: false }` when only `sums` is
+ * consumed.
  */
 export async function collectBingQuerySums(
   siteId: number,
   projectId: number,
   bounds: WeeklyBounds,
   cap = BULK_ROW_CAP,
+  preloadedCandidates?: readonly KeywordQueryCandidate[],
+  options?: { includeUniverse?: boolean },
 ): Promise<{
   sums: Map<string, MemberSums>;
-  universe: Awaited<ReturnType<typeof loadKeywordQueryCandidates>>;
+  universe: KeywordQueryCandidate[];
 }> {
-  const [bingRows, candidates] = await Promise.all([
-    listQueriesIn(siteId, bounds, cap),
-    loadKeywordQueryCandidates(projectId),
-  ]);
+  const includeUniverse = options?.includeUniverse ?? true;
+  const [bingRows, candidates] = includeUniverse
+    ? await Promise.all([
+        listQueriesIn(siteId, bounds, cap),
+        preloadedCandidates !== undefined
+          ? Promise.resolve(preloadedCandidates)
+          : loadKeywordQueryCandidates(projectId),
+      ])
+    : [await listQueriesIn(siteId, bounds, cap), [] as const];
   const sums = new Map<string, MemberSums>();
   for (const row of bingRows) {
     addToSums(sums, normalizeProjectKeywordQuery(row.query), row);
+  }
+  if (!includeUniverse) {
+    return { sums, universe: [] };
   }
   /* Group rules can match a query only Bing reports, so the candidate set is
      the project's queries plus Bing's. */
@@ -1033,14 +1055,16 @@ export async function buildQueryGroupRows(
   siteId: number,
   projectId: number,
   bounds: WeeklyBounds,
-  groups: Awaited<ReturnType<typeof loadKeywordGroupsWithRules>>,
+  groups: readonly KeywordGroupRecord[],
   cap = BULK_ROW_CAP,
+  preloadedCandidates?: readonly KeywordQueryCandidate[],
 ): Promise<BingGroupRow[]> {
   const { sums, universe } = await collectBingQuerySums(
     siteId,
     projectId,
     bounds,
     cap,
+    preloadedCandidates,
   );
   return groups.map((group) => {
     const { matched } = matchGroupQueries(group, universe);
