@@ -192,11 +192,14 @@ export async function getSearchPerformanceQueryInsights(
   ];
   const chances = chanceRowsAgainst(candidates, means, OPPORTUNITY_LIMIT);
 
-  const keywordRows = chances.length
-    ? await keywordQueryRepo.listByProjectId(project.id)
-    : [];
-  const ids = new Map(
-    keywordRows.map((row) => [row.normalizedQuery, row.cuid]),
+  const normalizedChanceQueries = Array.from(
+    new Set(chances.map((row) => normalizeProjectKeywordQuery(row.query))),
   );
+  const ids = normalizedChanceQueries.length
+    ? await keywordQueryRepo.cuidsByNormalizedQueries(
+        project.id,
+        normalizedChanceQueries,
+      )
+    : new Map<string, string>();
   return toResult(buckets, chances, ids, scannedFrom);
 }

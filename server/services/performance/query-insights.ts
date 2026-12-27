@@ -128,12 +128,17 @@ export async function getProjectQueryInsights(
 
   // Only the ~25 opportunity rows need an identity, so the lookup happens
   // after the aggregation rather than joining keyword_queries into it.
-  const keywordQueryRows = opportunities.length
-    ? await keywordQueryRepo.listByProjectId(project.id)
-    : [];
-  const idByNormalizedQuery = new Map(
-    keywordQueryRows.map((row) => [row.normalizedQuery, row.cuid]),
+  const normalizedOpportunityQueries = Array.from(
+    new Set(
+      opportunities.map((row) => normalizeProjectKeywordQuery(row.query)),
+    ),
   );
+  const idByNormalizedQuery = normalizedOpportunityQueries.length
+    ? await keywordQueryRepo.cuidsByNormalizedQueries(
+        project.id,
+        normalizedOpportunityQueries,
+      )
+    : new Map<string, string>();
 
   return {
     positionBuckets,

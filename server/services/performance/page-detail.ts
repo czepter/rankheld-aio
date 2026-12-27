@@ -223,10 +223,6 @@ export async function getProjectPageDetail(
 
   const propertyRows = await gscPropertyRepo.findByProjectIds([project.id]);
   const propertyIds = propertyRows.map((p) => p.id);
-  const keywordQueryRows = await keywordQueryRepo.listByProjectId(project.id);
-  const keywordQueryByNormalizedQuery = new Map(
-    keywordQueryRows.map((row) => [row.normalizedQuery, row]),
-  );
 
   if (propertyIds.length === 0) {
     const detail = aggregateProjectPageDetail([], [], [], []);
@@ -315,6 +311,21 @@ export async function getProjectPageDetail(
       ...(comparisonUnassignedQueryRows as unknown as DailyProjectPageQueryRow[]),
     ],
   );
+  const normalizedDetailQueries = detail.queries.map((query) =>
+    query.query === UNASSIGNED_KEYWORD_QUERY
+      ? UNASSIGNED_KEYWORD_NORMALIZED_QUERY
+      : normalizeProjectKeywordQuery(query.query),
+  );
+  const keywordQueryRows = normalizedDetailQueries.length
+    ? await keywordQueryRepo.listByNormalizedQueries(
+        project.id,
+        normalizedDetailQueries,
+      )
+    : [];
+  const keywordQueryByNormalizedQuery = new Map(
+    keywordQueryRows.map((row) => [row.normalizedQuery, row]),
+  );
+
   const targetPageById = new Map(pageIdentities.map((page) => [page.id, page]));
   const queries = detail.queries.map((query) => {
     const keywordQuery = keywordQueryByNormalizedQuery.get(

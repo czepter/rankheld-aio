@@ -98,8 +98,19 @@ export async function getProjectQueryDetail(
     };
   }
 
-  const keywordQueryRows = await keywordQueryRepo.listByProjectId(project.id);
   const rawQueryText = decodeRouteParam(keywordQueryId);
+  const normalizedRawQuery = normalizeProjectKeywordQuery(rawQueryText);
+  const normalizedLookupQueries =
+    rawQueryText === UNASSIGNED_KEYWORD_QUERY
+      ? [UNASSIGNED_KEYWORD_NORMALIZED_QUERY, normalizedRawQuery]
+      : [normalizedRawQuery];
+  const keywordQueryRows = await keywordQueryRepo.findByCuidOrNormalizedQueries(
+    project.id,
+    {
+      cuid: keywordQueryId,
+      normalizedQueries: normalizedLookupQueries,
+    },
+  );
   const unassignedKeywordQuery = keywordQueryRows.find(
     (row) => row.normalizedQuery === UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
   );
@@ -108,10 +119,7 @@ export async function getProjectQueryDetail(
     (rawQueryText === UNASSIGNED_KEYWORD_QUERY
       ? unassignedKeywordQuery
       : undefined) ??
-    keywordQueryRows.find(
-      (row) =>
-        row.normalizedQuery === normalizeProjectKeywordQuery(rawQueryText),
-    );
+    keywordQueryRows.find((row) => row.normalizedQuery === normalizedRawQuery);
   const isUnassignedKeyword =
     keywordQuery?.normalizedQuery === UNASSIGNED_KEYWORD_NORMALIZED_QUERY ||
     rawQueryText === UNASSIGNED_KEYWORD_QUERY;

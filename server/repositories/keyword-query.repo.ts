@@ -1,4 +1,16 @@
-import { and, asc, desc, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  lte,
+  ne,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
@@ -13,11 +25,14 @@ import {
 
 export type KeywordQueryRow = typeof keywordQueries.$inferSelect;
 
+const QUERY_LOOKUP_CHUNK = 1000;
+
 /**
  * Every `keyword_queries` row for a project. Consumed by
- * server/services/performance/overview.ts to build a
- * normalizedQuery -> row map (cuid/firstSeenDate/lastSeenDate for the
- * unassigned synthetic row and each real top query).
+ * server/services/gsc/keyword-queries-refresh.ts. Performance read paths
+ * should use scoped lookups (`listByNormalizedQueries`,
+ * `findByCuidOrNormalizedQueries`, `cuidsByNormalizedQueries`, or
+ * `earliestFirstSeenDate`) instead of loading the entire table.
  */
 export async function listByProjectId(
   projectId: number,
@@ -26,6 +41,89 @@ export async function listByProjectId(
     .select()
     .from(keywordQueries)
     .where(eq(keywordQueries.projectId, projectId));
+}
+
+/**
+ * `keyword_queries` rows for a project matching any of `normalizedQueries`,
+ * chunked by 1,000 so lookups hit `keyword_queries_project_normalized_unique`
+ * without exceeding parameter limits or scanning the full project table.
+ * Returns `[]` without querying when `normalizedQueries` is empty.
+ */
+export async function listByNormalizedQueries(
+  projectId: number,
+  normalizedQueries: readonly string[],
+): Promise<KeywordQueryRow[]> {
+  const unique = Array.from(new Set(normalizedQueries));
+  if (unique.length === 0) return [];
+
+  const result: KeywordQueryRow[] = [];
+  for (let start = 0; start < unique.length; start += QUERY_LOOKUP_CHUNK) {
+    const chunk = unique.slice(start, start + QUERY_LOOKUP_CHUNK);
+    const rows = await db
+      .select()
+      .from(keywordQueries)
+      .where(
+        and(
+          eq(keywordQueries.projectId, projectId),
+          inArray(keywordQueries.normalizedQuery, chunk),
+        ),
+      );
+    result.push(...rows);
+  }
+  return result;
+}
+
+/**
+ * Looks up candidate `keyword_queries` rows for a single query-detail request
+ * by `cuid` and/or a small list of `normalizedQueries` (hitting
+ * `keyword_queries_cuid_unique` and
+ * `keyword_queries_project_normalized_unique`). Callers apply their own
+ * precedence over the 0–3 returned rows.
+ */
+export async function findByCuidOrNormalizedQueries(
+  projectId: number,
+  lookup: {
+    cuid?: string;
+    normalizedQueries?: readonly string[];
+  },
+): Promise<KeywordQueryRow[]> {
+  const uniqueNormalized = Array.from(new Set(lookup.normalizedQueries ?? []));
+  const predicates: SQL[] = [];
+
+  if (lookup.cuid !== undefined && lookup.cuid.length > 0) {
+    predicates.push(eq(keywordQueries.cuid, lookup.cuid));
+  }
+  if (uniqueNormalized.length > 0) {
+    predicates.push(inArray(keywordQueries.normalizedQuery, uniqueNormalized));
+  }
+
+  if (predicates.length === 0) return [];
+
+  const match = predicates.length === 1 ? predicates[0]! : or(...predicates)!;
+
+  return db
+    .select()
+    .from(keywordQueries)
+    .where(and(eq(keywordQueries.projectId, projectId), match));
+}
+
+/**
+ * Earliest non-null `first_seen_date` across all `keyword_queries` rows for
+ * the project (including the synthetic unassigned row, matching the
+ * project-wide `historyStart` check in `queries-list.ts`). Returns `null` when
+ * the project has no rows with a `first_seen_date`.
+ */
+export async function earliestFirstSeenDate(
+  projectId: number,
+): Promise<string | null> {
+  const [row] = await db
+    .select({
+      earliest: sql<string | null>`MIN(${keywordQueries.firstSeenDate})`,
+    })
+    .from(keywordQueries)
+    .where(eq(keywordQueries.projectId, projectId));
+
+  return row?.earliest ? String(row.earliest) : null;
 }
 
 export type FirstSeenDailyCountRow = {
@@ -330,8 +428,6 @@ export async function listByTargetPageIds(
   return rows.map((row) => ({ pageId: row.pageId!, query: row.query }));
 }
 
-const FIRST_SEEN_LOOKUP_CHUNK = 1000;
-
 /**
  * First seen date per normalized query, for the given queries only (the
  * synthetic "unassigned" row is left out). Queries the project does not know
@@ -345,12 +441,9 @@ export async function firstSeenByNormalizedQueries(
   for (
     let start = 0;
     start < normalizedQueries.length;
-    start += FIRST_SEEN_LOOKUP_CHUNK
+    start += QUERY_LOOKUP_CHUNK
   ) {
-    const chunk = normalizedQueries.slice(
-      start,
-      start + FIRST_SEEN_LOOKUP_CHUNK,
-    );
+    const chunk = normalizedQueries.slice(start, start + QUERY_LOOKUP_CHUNK);
     const rows = await db
       .select({
         query: keywordQueries.normalizedQuery,
