@@ -156,7 +156,7 @@ export async function getProjectMovers(
   /* ── OnPage: LCP regressions between the two newest runs of a page ────── */
   const [pageRows, cwvRuns] = await Promise.all([
     pageRepo.listByProjectId(project.id),
-    cwvRunRepo.listByProjectIdOrderedByCapturedAtDesc(project.id),
+    cwvRunRepo.listLatestTwoLcpByProjectId(project.id),
   ]);
   const urlByPageId = new Map(pageRows.map((page) => [page.id, page.url]));
   const cuidByPageId = new Map(pageRows.map((page) => [page.id, page.cuid]));

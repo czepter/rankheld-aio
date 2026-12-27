@@ -74,9 +74,7 @@ export async function getCwvReport(
     "project.read",
   );
 
-  const runRows = await cwvRunRepo.listByProjectIdOrderedByCapturedAtDesc(
-    project.id,
-  );
+  const runRows = await cwvRunRepo.listLatestVitalsByProjectId(project.id);
   const projectPages = await pageRepo.listByProjectId(project.id);
 
   const pageUrlById = new Map<number, string>();

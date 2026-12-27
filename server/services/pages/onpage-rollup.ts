@@ -47,8 +47,7 @@ export async function buildOnpageDailySnapshot(
     pageRows,
   );
 
-  const cwvRuns =
-    await cwvRunRepo.listByProjectIdOrderedByCapturedAtDesc(projectId);
+  const cwvRuns = await cwvRunRepo.listLatestVitalsByProjectId(projectId);
   const latestRunByPageId = new Map<number, (typeof cwvRuns)[number]>();
   for (const run of cwvRuns) {
     if (!latestRunByPageId.has(run.pageId))
