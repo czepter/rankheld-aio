@@ -6,7 +6,13 @@ import * as projectSitemapRepo from "#server/repositories/project-sitemap.repo";
 import { splitDateRangeIntoWindows } from "#server/utils/date-window";
 
 import type { GscPropertyWithProject } from "#server/repositories/gsc-property.repo";
-import type { PageRow } from "#server/repositories/page.repo";
+import type {
+  NewPageInsert,
+  PageRow,
+  UpsertedPageRow,
+} from "#server/repositories/page.repo";
+
+export type { UpsertedPageRow } from "#server/repositories/page.repo";
 
 /**
  * Thin service wrappers for server/workers/processors/page-discovery.ts.
@@ -73,6 +79,18 @@ export async function findPageByUrl(
   return pageRepo.findByProjectAndUrl(projectId, url);
 }
 
+/**
+ * Bulk-loads existing pages for `(projectId, urls)` as a `url -> PageRow` map
+ * so discovery avoids per-URL lookups.
+ */
+export async function findPagesByUrls(
+  projectId: number,
+  urls: string[],
+): Promise<Map<string, PageRow>> {
+  const rows = await pageRepo.findByProjectAndUrls(projectId, urls);
+  return new Map(rows.map((row) => [row.url, row]));
+}
+
 export async function createPage(values: {
   projectId: number;
   url: string;
@@ -82,11 +100,25 @@ export async function createPage(values: {
   await pageRepo.insertPage(values);
 }
 
+export async function upsertDiscoveredPages(
+  values: NewPageInsert[],
+): Promise<UpsertedPageRow[]> {
+  return pageRepo.upsertPagesBatch(values);
+}
+
 export async function touchPageLastSeen(
   pageId: number,
   lastSeenDate: string,
 ): Promise<void> {
   await pageRepo.updateLastSeenDate(pageId, lastSeenDate);
+}
+
+export async function touchPagesLastSeen(
+  projectId: number,
+  pageIds: number[],
+  lastSeenDate: string,
+): Promise<void> {
+  await pageRepo.updateLastSeenDateBatch(projectId, pageIds, lastSeenDate);
 }
 
 /**
