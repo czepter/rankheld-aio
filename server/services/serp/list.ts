@@ -85,6 +85,111 @@ type BuildTrackedKeywordDtosOptions = {
 };
 
 /**
+ * Minimal tracked-keyword position shape for callers that only need rank,
+ * delta, and URL matching (e.g. single-page detail) without competitors,
+ * groups, volumes, locations, or page resolution.
+ */
+export type TrackedKeywordBasicPosition = {
+  id: string;
+  keyword: string;
+  position: number | null;
+  change: number | null;
+  rankingUrl: string | null;
+  targetPageUrl: string | null;
+};
+
+/**
+ * Loads measured days per unit in `[sinceDate, today]`, newest first, with own
+ * positions completed and list coverage attached. Shared by both the full DTO
+ * listing and the slim basic-position listing so `pickLatestTwo` behaves
+ * identically across both.
+ */
+async function loadRankingRowsByKeyword(
+  projectId: number,
+  domain: string,
+  serpKeywordIds: number[],
+  sinceDate: string,
+): Promise<Map<number, RankingRow[]>> {
+  // Measured days per unit in the window, newest first (the query orders by
+  // date descending, and a unit has at most one row per day). Only what the
+  // listing shows of a day is read: the own position, never the top 100.
+  const summaryRows = await serpOwnPositionRepo.listSummariesSince(
+    serpKeywordIds,
+    ownPositionDomain(domain),
+    sinceDate,
+    projectId,
+  );
+  const newestDate = summaryRows.reduce(
+    (newest, row) => (row.date > newest ? row.date : newest),
+    sinceDate,
+  );
+  const [storedRows, { coverage }] = await Promise.all([
+    completeOwnPositions(summaryRows, domain, projectId),
+    loadCoverage(projectId, serpKeywordIds, sinceDate, newestDate),
+  ]);
+  const rowsByKeyword = new Map<number, RankingRow[]>();
+  for (const row of storedRows) {
+    const rankingRow: RankingRow = {
+      ...row,
+      coverage: coverage(row),
+    };
+    const rows = rowsByKeyword.get(row.serpKeywordId);
+    if (rows) rows.push(rankingRow);
+    else rowsByKeyword.set(row.serpKeywordId, [rankingRow]);
+  }
+  return rowsByKeyword;
+}
+
+/**
+ * Slim tracked-keyword positions (active and inactive, newest first — matching
+ * `listTrackedKeywordDtos`) for callers like `getProjectPageDetail` that only
+ * match keywords to a page and show position, delta, and URLs.
+ *
+ * Skips keyword groups, tracked competitors, top-100 SERP JSONB items,
+ * duplicate `pages` reads, `serp_keywords` metadata, search volumes, and
+ * DataForSEO locations.
+ */
+export async function listTrackedKeywordBasicPositions(
+  projectId: number,
+  domain: string,
+): Promise<TrackedKeywordBasicPosition[]> {
+  const tracked =
+    await trackedKeywordRepo.listByProjectOrderedByCreatedAtDesc(projectId);
+  if (tracked.length === 0) return [];
+
+  const serpKeywordIds = [...new Set(tracked.map((t) => t.serpKeywordId))];
+  const rowsByKeyword = await loadRankingRowsByKeyword(
+    projectId,
+    domain,
+    serpKeywordIds,
+    serpRankingRepo.recentRankingsLowerBound(),
+  );
+
+  return tracked.map((row) => {
+    const ranking = pickLatestTwo(
+      rowsByKeyword.get(row.serpKeywordId) ?? [],
+      row,
+    );
+    const currentOwn = ranking.current?.own ?? null;
+    const currentRank = currentOwn?.rank ?? null;
+    const previousRank = ranking.previous?.own.rank ?? null;
+    const change =
+      currentRank !== null && previousRank !== null
+        ? previousRank - currentRank
+        : null;
+
+    return {
+      id: row.cuid,
+      keyword: row.keyword,
+      position: currentRank,
+      change,
+      rankingUrl: currentOwn?.url ?? null,
+      targetPageUrl: row.targetPageUrl ?? null,
+    };
+  });
+}
+
+/**
  * Build tracked-keyword DTOs for a project: the shared SERP is joined per
  * project by matching the project's own domain against the top-100. Position &
  * change are derived from the latest two measured days. Relocated from
@@ -127,38 +232,12 @@ export async function buildTrackedKeywordDtos(
   const keywordRows = await serpKeywordRepo.findByIds(serpKeywordIds);
   const keywordById = new Map(keywordRows.map((k) => [k.id, k]));
 
-  // Measured days per unit in the window, newest first (the query orders by
-  // date descending, and a unit has at most one row per day). Only what the
-  // listing shows of a day is read: the own position, never the top 100.
-  const storedRows = await completeOwnPositions(
-    await serpOwnPositionRepo.listSummariesSince(
-      serpKeywordIds,
-      ownPositionDomain(domain),
-      options.sinceDate,
-      projectId,
-    ),
+  const rowsByKeyword = await loadRankingRowsByKeyword(
+    projectId,
     domain,
-    projectId,
-  );
-  const { coverage } = await loadCoverage(
-    projectId,
     serpKeywordIds,
     options.sinceDate,
-    storedRows.reduce(
-      (newest, row) => (row.date > newest ? row.date : newest),
-      options.sinceDate,
-    ),
   );
-  const rankingRows: RankingRow[] = storedRows.map((row) => ({
-    ...row,
-    coverage: coverage(row),
-  }));
-  const rowsByKeyword = new Map<number, RankingRow[]>();
-  for (const row of rankingRows) {
-    const rows = rowsByKeyword.get(row.serpKeywordId) ?? [];
-    rows.push(row);
-    rowsByKeyword.set(row.serpKeywordId, rows);
-  }
   const pick = await options.pick(serpKeywordIds);
   const pairs = tracked.map(
     (row) =>
