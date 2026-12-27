@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CanonicalPageMetricRow } from "#server/repositories/page-group.repo";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import { fetchCanonicalPageGroupMetricRows } from "../page-group-metrics";
+import { buildPageGroupSummary } from "../page-group-presentation";
 
 const {
   listProjectGscPropertyIdsMock,
@@ -156,7 +157,7 @@ describe("fetchCanonicalPageGroupMetricRows", () => {
     expect(result[0]?.change).toBe(0);
   });
 
-  it("returns 0 when the previous 7-day window has no data (matching pages-list)", async () => {
+  it("returns null when the previous 7-day window has no data", async () => {
     listByProjectIdMock.mockResolvedValue([
       makePageIdentity(4, "page-new", "https://example.com/new/"),
     ]);
@@ -182,10 +183,10 @@ describe("fetchCanonicalPageGroupMetricRows", () => {
     });
 
     expect(result).toHaveLength(1);
-    expect(result[0]?.change).toBe(0);
+    expect(result[0]?.change).toBeNull();
   });
 
-  it("returns 0 when the recent 7-day window has no data (matching pages-list)", async () => {
+  it("returns null when the recent 7-day window has no data", async () => {
     listByProjectIdMock.mockResolvedValue([
       makePageIdentity(5, "page-gone", "https://example.com/gone/"),
     ]);
@@ -211,7 +212,50 @@ describe("fetchCanonicalPageGroupMetricRows", () => {
     });
 
     expect(result).toHaveLength(1);
-    expect(result[0]?.change).toBe(0);
+    expect(result[0]?.change).toBeNull();
+  });
+
+  it("averages only pages with data in both windows, keeping real zeros", async () => {
+    // improved +2, worse -1, unchanged 0, no previous window, no recent window
+    const windows = [
+      ["500", "100", "700", "100"],
+      ["600", "100", "500", "100"],
+      ["400", "100", "400", "100"],
+      ["400", "100", "0", "0"],
+      ["0", "0", "400", "100"],
+    ] as const;
+    listByProjectIdMock.mockResolvedValue(
+      windows.map((_, i) =>
+        makePageIdentity(i + 1, `page-${i}`, `https://example.com/${i}/`),
+      ),
+    );
+    canonicalPageMetricRowsMock.mockResolvedValue(
+      windows.map(([recent, recentWeight, previous, previousWeight], i) => ({
+        pageId: i + 1,
+        pageUrl: `https://example.com/${i}/`,
+        clicks: 10 - i,
+        impressions: 100,
+        position: 5,
+        recentWeightedPositionTotal: recent,
+        recentWeightTotal: recentWeight,
+        previousWeightedPositionTotal: previous,
+        previousWeightTotal: previousWeight,
+      })),
+    );
+
+    const pages = await fetchCanonicalPageGroupMetricRows({
+      projectId: 42,
+      filters: FILTERS,
+      now: NOW,
+    });
+    const group = { id: 1, cuid: "g", name: "G", rules: [] };
+    const summaryOf = (matched: typeof pages) =>
+      buildPageGroupSummary({ group, matched, capped: false }).change;
+
+    expect(pages.map((page) => page.change)).toEqual([2, -1, 0, null, null]);
+    expect(summaryOf(pages)).toBe(0.33);
+    expect(summaryOf(pages.slice(2))).toBe(0);
+    expect(summaryOf(pages.slice(3))).toBeNull();
   });
 
   it("merges equivalent canonical page variants before computing position change", async () => {

@@ -78,6 +78,24 @@ jobs:
             echo 'EOF'
           } >> "$GITHUB_OUTPUT"
 
+      # Boots the image before anything is pushed: an image whose start command
+      # fails must not reach a tag. The publish step below reuses these layers.
+      - name: Build image for the start test
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          target: runtime
+          platforms: ${{ matrix.platform }}
+          load: true
+          tags: rankheld-smoke
+          build-args: |
+            SENTRY_RELEASE=${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.arch }}
+
+      - name: Start test
+        run: scripts/smoke-image.sh rankheld-smoke
+
       - name: Build and publish Docker images
         uses: docker/build-push-action@v7
         with:

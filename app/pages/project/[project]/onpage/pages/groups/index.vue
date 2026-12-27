@@ -10,7 +10,6 @@ import {
 import {
   barPercent,
   emptyRowsText,
-  knownChange,
   largest,
   positionSortValue,
   readyCount,
@@ -151,7 +150,7 @@ const groupRows = computed(() =>
     impressions: formatInt(group.impressions),
     ctr: formatPct(group.ctr),
     position: formatOptionalPosition(group.position),
-    trend: knownChange(group.change),
+    trend: group.change,
     to: groupPath(group),
   })),
 );
