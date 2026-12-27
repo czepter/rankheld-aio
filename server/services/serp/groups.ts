@@ -1,6 +1,6 @@
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import { avgPosition } from "~~/shared/utils/serp-position";
-import { listTrackedKeywordDtos } from "./list";
+import { listTrackedKeywordBasicPositions } from "./list";
 import {
   loadTrackedKeywordGroupsWithRules,
   resolveTrackedKeywordGroup,
@@ -36,16 +36,32 @@ export async function listTrackedKeywordGroupDtos(
 
   if (groups.length === 0) return [];
 
-  const dtos = await listTrackedKeywordDtos(projectId, domain);
-  const positionByCuid = new Map(dtos.map((d) => [d.id, d.position]));
-  const changeByCuid = new Map(dtos.map((d) => [d.id, d.change]));
+  const membersByGroupId = new Map<
+    number,
+    trackedKeywordRepo.TrackedKeywordRow[]
+  >();
+  const groupedTracked: trackedKeywordRepo.TrackedKeywordRow[] = [];
+  for (const row of trackedRows) {
+    const resolved = resolveTrackedKeywordGroup(
+      row.normalizedKeyword,
+      row.groupId,
+      groups,
+    );
+    if (!resolved) continue;
+    groupedTracked.push(row);
+    const list = membersByGroupId.get(resolved.id);
+    if (list) list.push(row);
+    else membersByGroupId.set(resolved.id, [row]);
+  }
+
+  const positions = await listTrackedKeywordBasicPositions(projectId, domain, {
+    trackedRows: groupedTracked,
+  });
+  const positionByCuid = new Map(positions.map((d) => [d.id, d.position]));
+  const changeByCuid = new Map(positions.map((d) => [d.id, d.change]));
 
   return groups.map((group) => {
-    const members = trackedRows.filter(
-      (row) =>
-        resolveTrackedKeywordGroup(row.normalizedKeyword, row.groupId, groups)
-          ?.id === group.id,
-    );
+    const members = membersByGroupId.get(group.id) ?? [];
     const position = avgPosition(
       members.map((m) => positionByCuid.get(m.cuid) ?? null),
     );

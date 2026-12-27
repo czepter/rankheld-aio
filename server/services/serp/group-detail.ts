@@ -1,17 +1,19 @@
+import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
 import * as trackedKeywordGroupRepo from "#server/repositories/tracked-keyword-group.repo";
 import { ServiceError } from "#server/services/errors";
 import { requireProjectAccess } from "#server/services/projects/access";
 import { projectDomain } from "./constants";
-import { listTrackedKeywordDtos } from "./list";
+import { buildTrackedKeywordDtos, pickLatestTwo } from "./list";
 import type { TrackedKeywordDto } from "~~/shared/types/serp-rankings";
 
 /**
  * Relocated from the previously-inline logic in
  * server/api/projects/[cuid]/tracked-keyword-groups/[groupId].get.ts (Task 5
  * of the sub-project 4 plan), database calls routed through repositories.
- * `listTrackedKeywordDtos` already resolves each keyword's group (manual pin
- * OR rule match) via `resolveTrackedKeywordGroup`, so membership here is just
- * a filter on the resolved `groupId` — no need to duplicate the resolution.
+ * `buildTrackedKeywordDtos` with `groupCuid` resolves every keyword's group
+ * (manual pin OR rule match) and project-wide `firstTrackedDay` first, then
+ * scopes all downstream SERP, coverage, competitor, volume, and location reads
+ * to this group's units.
  */
 export async function getTrackedKeywordGroupDetail(
   userId: string,
@@ -30,14 +32,19 @@ export async function getTrackedKeywordGroupDetail(
   );
   if (!group) throw new ServiceError(404, "Tracked keyword group not found");
 
-  const dtos = await listTrackedKeywordDtos(
+  const built = await buildTrackedKeywordDtos(
     project.id,
     projectDomain(project.rootUrl ?? ""),
+    {
+      sinceDate: serpRankingRepo.recentRankingsLowerBound(),
+      pick: () => pickLatestTwo,
+      groupCuid: group.cuid,
+    },
   );
 
   return {
     id: group.cuid,
     name: group.name,
-    keywords: dtos.filter((d) => d.groupId === group.cuid),
+    keywords: built.map((entry) => entry.dto),
   };
 }

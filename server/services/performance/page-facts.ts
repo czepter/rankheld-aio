@@ -7,7 +7,7 @@ import * as pageRepo from "#server/repositories/page.repo";
 import { getPageLighthouse } from "#server/services/cwv/lighthouse-detail";
 import { ServiceError } from "#server/services/errors";
 import { getPageGoogleIndex } from "#server/services/performance/google-index";
-import { loadTrackedMarkets } from "#server/services/performance/serp-tracking";
+import { listTrackedKeywordBasicPositions } from "#server/services/serp/list";
 import { projectDomain } from "#server/services/serp/constants";
 import { requireProjectAccess } from "#server/services/projects/access";
 import { getPageCheck } from "#server/services/website-check/page-detail";
@@ -64,10 +64,11 @@ export async function getPageFacts(
         )
       : Promise.resolve([]),
     page ? getPageGoogleIndex(page) : Promise.resolve(null),
-    loadTrackedMarkets({
-      id: project.id,
-      domain: projectDomain(project.rootUrl),
-    }),
+    listTrackedKeywordBasicPositions(
+      project.id,
+      projectDomain(project.rootUrl),
+      { activeOnly: true },
+    ),
   ]);
 
   return {
@@ -95,17 +96,16 @@ export async function getPageFacts(
       coverageState: googleIndex.coverageState,
       lastCrawlTime: googleIndex.lastCrawlTime,
     },
-    keywords: tracked.markets.flatMap((market) => {
-      const device = market.desktop;
-      if (!device?.rankingUrl || !same(device.rankingUrl, page?.url ?? url)) {
+    keywords: tracked.flatMap((entry) => {
+      if (!entry.rankingUrl || !same(entry.rankingUrl, page?.url ?? url)) {
         return [];
       }
       return [
         {
-          id: device.id,
-          keyword: market.keyword,
-          position: device.position,
-          change: device.change,
+          id: entry.id,
+          keyword: entry.keyword,
+          position: entry.position,
+          change: entry.change,
         },
       ];
     }),
