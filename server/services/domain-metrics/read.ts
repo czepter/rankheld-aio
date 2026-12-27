@@ -151,12 +151,17 @@ export async function readDomain(
       )
     : null;
   const withLinks = args.withBacklinks && args.withLinks;
-  const lost = withLinks
+  // An unindexed domain (`found: false` / 40102) has no rows in DataForSEO's
+  // backlinks index at all — skip the lost/spam calls ($0.048 saved). Do NOT
+  // skip when `found: true` and `backlinks === 0`: a domain that just lost all
+  // its backlinks still has `is_lost` rows for 100%-link-loss alerts.
+  const fetchLinks = withLinks && (summary === null || summary.data.found);
+  const lost = fetchLinks
     ? await paid((options) =>
         fetchBacklinkLinks(ctx.links, links.lost, options),
       )
     : null;
-  const spam = withLinks
+  const spam = fetchLinks
     ? await paid((options) =>
         fetchBacklinkLinks(ctx.links, links.spam, options),
       )
@@ -173,7 +178,7 @@ export async function readDomain(
     referringDomains: whole(figures?.referringDomains),
     backlinks: whole(figures?.backlinks),
     spamScore: whole(figures?.backlinksSpamScore),
-    lostLinks: lost ? watched(lost.data.rows) : null,
-    spamLinks: spam ? watched(spam.data.rows) : null,
+    lostLinks: withLinks ? (lost ? watched(lost.data.rows) : []) : null,
+    spamLinks: withLinks ? (spam ? watched(spam.data.rows) : []) : null,
   };
 }

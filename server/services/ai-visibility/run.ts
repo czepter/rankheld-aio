@@ -126,7 +126,7 @@ async function postEngine(args: EngineRun): Promise<void> {
           }));
         },
         async record(result) {
-          // Unconfirmed: no ids; the rows wait and run into the timeout.
+          // Unconfirmed: no ids; the sweep recovers them by tag via tasks_ready.
           if (result.unconfirmed) return;
           const now = new Date();
           for (const [index, row] of rows.entries()) {

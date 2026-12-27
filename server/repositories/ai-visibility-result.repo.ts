@@ -1,4 +1,14 @@
-import { and, asc, desc, eq, inArray, isNotNull, lt, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  sql,
+} from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
@@ -37,6 +47,28 @@ export async function setTaskId(
     .update(aiVisibilityResults)
     .set({ providerTaskId })
     .where(eq(aiVisibilityResults.id, id));
+}
+
+/**
+ * Binds a recovered provider task id to a pending row that has none yet.
+ * False when another sweep or the post response already bound or closed it.
+ */
+export async function bindProviderTaskId(
+  id: number,
+  providerTaskId: string,
+): Promise<boolean> {
+  const rows = await db
+    .update(aiVisibilityResults)
+    .set({ providerTaskId })
+    .where(
+      and(
+        eq(aiVisibilityResults.id, id),
+        isNull(aiVisibilityResults.providerTaskId),
+        eq(aiVisibilityResults.state, "pending"),
+      ),
+    )
+    .returning({ id: aiVisibilityResults.id });
+  return rows.length > 0;
 }
 
 /**
@@ -115,6 +147,25 @@ export async function listAwaiting(postedBefore: Date, limit: number) {
       and(
         eq(aiVisibilityResults.state, "pending"),
         isNotNull(aiVisibilityResults.providerTaskId),
+        lt(aiVisibilityResults.postedAt, postedBefore),
+      ),
+    )
+    .orderBy(asc(aiVisibilityResults.postedAt))
+    .limit(limit);
+}
+
+/** Pending rows whose `task_post` response never returned a provider task id. */
+export async function listPendingUnconfirmed(
+  postedBefore: Date,
+  limit: number,
+): Promise<AiVisibilityResultRow[]> {
+  return db
+    .select()
+    .from(aiVisibilityResults)
+    .where(
+      and(
+        eq(aiVisibilityResults.state, "pending"),
+        isNull(aiVisibilityResults.providerTaskId),
         lt(aiVisibilityResults.postedAt, postedBefore),
       ),
     )
