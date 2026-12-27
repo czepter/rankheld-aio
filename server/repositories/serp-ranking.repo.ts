@@ -414,6 +414,90 @@ export type DateItemsWithKeywordRow = {
 };
 
 /**
+ * Single newest visible measured day per technical unit on/after `sinceDate`,
+ * projecting only the organic `items` and `seResultsCount` needed for
+ * competitor summaries and coverage checks (dropping `featureItems`,
+ * `aiOverviewSections`, `features`, `itemTypes`, `refinementChips`, and
+ * provider metadata).
+ *
+ * Uses `DISTINCT ON (serp_keyword_id)` ordered `(serp_keyword_id, date DESC)`
+ * to hit `serp_rankings_keyword_date_idx`. `visibleTo` runs in `WHERE` before
+ * `DISTINCT ON`, so a spend-withheld newest day falls back to the newest
+ * visible day rather than hiding the unit. Returns `[]` without querying when
+ * `serpKeywordIds` is empty.
+ */
+export async function listLatestItemsBySerpKeywordIds(
+  serpKeywordIds: number[],
+  sinceDate: string,
+  visibleToProject?: number,
+): Promise<DateItemsWithKeywordRow[]> {
+  if (serpKeywordIds.length === 0) return [];
+  const rows = await db
+    .selectDistinctOn([serpRankings.serpKeywordId], {
+      serpKeywordId: serpRankings.serpKeywordId,
+      date: serpRankings.date,
+      items: serpRankings.items,
+      seResultsCount: serpRankings.seResultsCount,
+    })
+    .from(serpRankings)
+    .where(
+      and(
+        visibleTo(
+          visibleToProject,
+          serpRankings.serpKeywordId,
+          serpRankings.date,
+        ),
+        inArray(serpRankings.serpKeywordId, serpKeywordIds),
+        gte(serpRankings.date, sinceDate),
+      ),
+    )
+    .orderBy(serpRankings.serpKeywordId, desc(serpRankings.date));
+  return cutToViewer(visibleToProject, rows);
+}
+
+export type DateFeatureItemsRow = {
+  date: string;
+  featureItems: unknown;
+};
+
+/**
+ * Non-empty `feature_items` arrays across recent measured days on/after
+ * `sinceDate`, newest first, without loading the much larger organic `items`
+ * or `ai_overview_sections` JSONB columns. Consumed by `latestCompareSitesName`,
+ * which scans earlier days when the newest SERP lacks a `compare_sites` block
+ * (so this deliberately does not use `DISTINCT ON`). `serp-viewer.ts` never
+ * cuts `featureItems`, so no viewer cut is applied. Returns `[]` without
+ * querying when `serpKeywordIds` is empty.
+ */
+export async function listRecentFeatureItemsBySerpKeywordIds(
+  serpKeywordIds: number[],
+  sinceDate: string,
+  visibleToProject?: number,
+): Promise<DateFeatureItemsRow[]> {
+  if (serpKeywordIds.length === 0) return [];
+  return db
+    .select({
+      date: serpRankings.date,
+      featureItems: serpRankings.featureItems,
+    })
+    .from(serpRankings)
+    .where(
+      and(
+        visibleTo(
+          visibleToProject,
+          serpRankings.serpKeywordId,
+          serpRankings.date,
+        ),
+        inArray(serpRankings.serpKeywordId, serpKeywordIds),
+        gte(serpRankings.date, sinceDate),
+        isNotNull(serpRankings.featureItems),
+        sql`case when jsonb_typeof(${serpRankings.featureItems}) = 'array' then jsonb_array_length(${serpRankings.featureItems}) > 0 else false end`,
+      ),
+    )
+    .orderBy(desc(serpRankings.date));
+}
+
+/**
  * Same shape as listDateItemsBySerpKeywordIdsSinceDate but bounded on BOTH
  * sides (needed for a comparison window, which ends before "today") and
  * keyed with serpKeywordId so callers can aggregate per-keyword within the
