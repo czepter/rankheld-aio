@@ -48,10 +48,11 @@ const mocks = vi.hoisted(() => ({
   keywordFirstSeenDailyCounts: vi.fn(),
   keywordFirstSeenByNormalizedQueries: vi.fn(),
   pageListByProjectId: vi.fn(),
+  pageFindByProjectAndIdentifiers: vi.fn(),
   pageFirstSeenDailyCounts: vi.fn(),
   unassignedDailySumByDateRange: vi.fn(),
   fetchReachTotals: vi.fn(),
-  listTrackedKeywordDtos: vi.fn(),
+  listTrackedKeywordMovements: vi.fn(),
   cwvListLatestTwoLcpByProjectId: vi.fn(),
   bingSiteFindByProjectIdWithConnection: vi.fn(),
   bingTrafficCoverage: vi.fn(),
@@ -100,6 +101,7 @@ vi.mock("#server/repositories/keyword-query.repo", () => ({
 
 vi.mock("#server/repositories/page.repo", () => ({
   listByProjectId: mocks.pageListByProjectId,
+  findByProjectAndIdentifiers: mocks.pageFindByProjectAndIdentifiers,
   firstSeenDailyCounts: mocks.pageFirstSeenDailyCounts,
 }));
 
@@ -112,7 +114,7 @@ vi.mock("#server/services/performance/overview-reach", () => ({
 }));
 
 vi.mock("#server/services/serp/list", () => ({
-  listTrackedKeywordDtos: mocks.listTrackedKeywordDtos,
+  listTrackedKeywordMovements: mocks.listTrackedKeywordMovements,
 }));
 
 vi.mock("#server/repositories/cwv-run.repo", () => ({
@@ -298,8 +300,9 @@ describe("getProjectTopQueries / getProjectMovers slim path (9a)", () => {
     mocks.pageListByProjectId.mockResolvedValue([
       makePageRow(1, "https://example.com/a", "Page A", "2025-01-01"),
     ]);
+    mocks.pageFindByProjectAndIdentifiers.mockResolvedValue([]);
     mocks.cwvListLatestTwoLcpByProjectId.mockResolvedValue([]);
-    mocks.listTrackedKeywordDtos.mockResolvedValue([]);
+    mocks.listTrackedKeywordMovements.mockResolvedValue([]);
     mocks.keywordListByNormalizedQueries.mockImplementation(
       async (_projectId: number, keys: readonly string[]) => {
         const out: KeywordQueryRow[] = [];
@@ -427,18 +430,122 @@ describe("getProjectTopQueries / getProjectMovers slim path (9a)", () => {
       },
     ]);
 
-    // Total getProjectMovers DB calls (excluding listTrackedKeywordDtos):
-    // 1 requireProjectAccess (down from 2) + 4 GSC queries (down from 21) + 1 pageRepo (down from 2) + 1 cwvRunRepo = 7
+    // Total getProjectMovers DB calls (excluding listTrackedKeywordMovements):
+    // 1 requireProjectAccess + 4 GSC queries + 1 cwvRunRepo + 0 pageRepo (no LCP swings!) = 6
     expect(mocks.requireProjectAccess).toHaveBeenCalledTimes(1);
     expect(mocks.gscPropertyFindByProjectIds).toHaveBeenCalledTimes(1);
     expect(mocks.unassignedDailySumByDateRange).toHaveBeenCalledTimes(1);
     expect(mocks.gscDailyQueryTopQueriesByDateRange).toHaveBeenCalledTimes(1);
     expect(mocks.keywordListByNormalizedQueries).toHaveBeenCalledTimes(1);
-    expect(mocks.pageListByProjectId).toHaveBeenCalledTimes(1);
+    expect(mocks.listTrackedKeywordMovements).toHaveBeenCalledTimes(1);
+    expect(mocks.pageListByProjectId).not.toHaveBeenCalled();
+    expect(mocks.pageFindByProjectAndIdentifiers).not.toHaveBeenCalled();
     expect(mocks.cwvListLatestTwoLcpByProjectId).toHaveBeenCalledTimes(1);
     expect(mocks.gscDailyAggregateChunked).not.toHaveBeenCalled();
     expect(mocks.gscDailyPageAggregatedByDateRange).not.toHaveBeenCalled();
     expect(mocks.fetchReachTotals).not.toHaveBeenCalled();
+  });
+
+  it("runs cwv_runs in Wave 1 and fetches <= 4 pages via findByProjectAndIdentifiers (0 when no LCP swings)", async () => {
+    mocks.gscDailyQueryTopQueriesByDateRange.mockResolvedValue([]);
+    mocks.unassignedDailySumByDateRange.mockResolvedValue({
+      clicks: 0,
+      impressions: 0,
+    });
+
+    // Case 1: 6 pages with LCP swings (>= 0.5s) + 1 wobble (< 0.5s).
+    // Only the top 4 regressions by delta may be requested via findByProjectAndIdentifiers.
+    const allPages = Array.from({ length: 7 }, (_, idx) =>
+      makePageRow(
+        idx + 1,
+        `https://example.com/p-${idx + 1}`,
+        `Page ${idx + 1}`,
+        "2025-01-01",
+      ),
+    );
+    mocks.pageFindByProjectAndIdentifiers.mockImplementation(
+      async (_projectId: number, ids: number[]) =>
+        allPages.filter((p) => ids.includes(p.id)),
+    );
+
+    let wave1InFlight = 0;
+    let cwvOverlappedWave1 = false;
+
+    mocks.listTrackedKeywordMovements.mockImplementation(async () => {
+      wave1InFlight += 1;
+      await new Promise((r) => setTimeout(r, 20));
+      wave1InFlight -= 1;
+      return [];
+    });
+    mocks.cwvListLatestTwoLcpByProjectId.mockImplementation(async () => {
+      if (wave1InFlight > 0) cwvOverlappedWave1 = true;
+      wave1InFlight += 1;
+      await new Promise((r) => setTimeout(r, 10));
+      wave1InFlight -= 1;
+      return [
+        // page 1: +0.6s
+        { pageId: 1, lcp: 2.6, capturedAt: new Date("2026-04-28T00:00:00Z") },
+        { pageId: 1, lcp: 2.0, capturedAt: new Date("2026-04-20T00:00:00Z") },
+        // page 2: +2.4s (top 1)
+        { pageId: 2, lcp: 4.4, capturedAt: new Date("2026-04-28T00:00:00Z") },
+        { pageId: 2, lcp: 2.0, capturedAt: new Date("2026-04-20T00:00:00Z") },
+        // page 3: -1.5s (improvement, ranks 6th when sorted desc)
+        { pageId: 3, lcp: 2.0, capturedAt: new Date("2026-04-28T00:00:00Z") },
+        { pageId: 3, lcp: 3.5, capturedAt: new Date("2026-04-20T00:00:00Z") },
+        // page 4: +1.8s (top 2)
+        { pageId: 4, lcp: 3.8, capturedAt: new Date("2026-04-28T00:00:00Z") },
+        { pageId: 4, lcp: 2.0, capturedAt: new Date("2026-04-20T00:00:00Z") },
+        // page 5: +1.2s (top 3)
+        { pageId: 5, lcp: 3.2, capturedAt: new Date("2026-04-28T00:00:00Z") },
+        { pageId: 5, lcp: 2.0, capturedAt: new Date("2026-04-20T00:00:00Z") },
+        // page 6: +0.9s (top 4)
+        { pageId: 6, lcp: 2.9, capturedAt: new Date("2026-04-28T00:00:00Z") },
+        { pageId: 6, lcp: 2.0, capturedAt: new Date("2026-04-20T00:00:00Z") },
+        // page 7: +0.3s wobble (filtered out)
+        { pageId: 7, lcp: 2.3, capturedAt: new Date("2026-04-28T00:00:00Z") },
+        { pageId: 7, lcp: 2.0, capturedAt: new Date("2026-04-20T00:00:00Z") },
+      ];
+    });
+
+    const { movers } = await getProjectMovers(
+      USER_ID,
+      PROJECT_CUID,
+      FILTERS,
+      FIXED_NOW,
+    );
+
+    expect(cwvOverlappedWave1).toBe(true);
+    expect(mocks.pageListByProjectId).not.toHaveBeenCalled();
+    expect(mocks.pageFindByProjectAndIdentifiers).toHaveBeenCalledTimes(1);
+    expect(mocks.pageFindByProjectAndIdentifiers).toHaveBeenCalledWith(
+      PROJECT_ID,
+      [2, 4, 5, 6],
+      [],
+    );
+    expect(movers.map((m) => [m.key, m.label, m.delta, m.path])).toEqual([
+      ["onpage-lcp-2", "https://example.com/p-2", 2.4, "/onpage/pages/page_2"],
+      ["onpage-lcp-4", "https://example.com/p-4", 1.8, "/onpage/pages/page_4"],
+      ["onpage-lcp-5", "https://example.com/p-5", 1.2, "/onpage/pages/page_5"],
+      ["onpage-lcp-6", "https://example.com/p-6", 0.9, "/onpage/pages/page_6"],
+    ]);
+
+    // Case 2: Only sub-0.5s wobble -> 0 page queries
+    vi.clearAllMocks();
+    mocks.listTrackedKeywordMovements.mockResolvedValue([]);
+    mocks.cwvListLatestTwoLcpByProjectId.mockResolvedValue([
+      { pageId: 7, lcp: 2.3, capturedAt: new Date("2026-04-28T00:00:00Z") },
+      { pageId: 7, lcp: 2.0, capturedAt: new Date("2026-04-20T00:00:00Z") },
+    ]);
+
+    const { movers: noSwings } = await getProjectMovers(
+      USER_ID,
+      PROJECT_CUID,
+      FILTERS,
+      FIXED_NOW,
+    );
+    expect(noSwings).toEqual([]);
+    expect(mocks.pageListByProjectId).not.toHaveBeenCalled();
+    expect(mocks.pageFindByProjectAndIdentifiers).not.toHaveBeenCalled();
   });
 
   it("preserves #10 query displacement when high unassignedClicks enters the top 10", async () => {
