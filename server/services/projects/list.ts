@@ -1,3 +1,5 @@
+import pLimit from "p-limit";
+
 import * as gscDailyRepo from "#server/repositories/gsc-daily.repo";
 import * as onpageDailyRepo from "#server/repositories/onpage-daily.repo";
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
@@ -7,7 +9,10 @@ import * as teamRepo from "#server/repositories/team.repo";
 import * as trackedCompetitorRepo from "#server/repositories/tracked-competitor.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import * as userRepo from "#server/repositories/user.repo";
-import { getProjectSyncStatuses } from "#server/services/projects/sync-status";
+import {
+  getProjectSyncStatuses,
+  getProjectSyncStatusesForProperties,
+} from "#server/services/projects/sync-status";
 import { ownersWithAiVisibility } from "#server/services/settings/ai-visibility-gate";
 import {
   listAnalyticsAccess,
@@ -32,6 +37,15 @@ const METRICS_WINDOW_DAYS = 30;
  * stale count presented as current.
  */
 const SIGNALS_WINDOW_DAYS = 30;
+
+/**
+ * Max concurrent `gsc_daily` hypertable scans issued by `listProjectsForUser`.
+ * Matches `REACH_QUERY_CONCURRENCY` in `overview-reach.ts`: keeping at most
+ * two hypertable Append-scans in flight prevents transient Postgres
+ * `53200 out_of_memory` failures under load while still overlapping the
+ * third scan behind whichever of the first two finishes sooner.
+ */
+const GSC_DAILY_QUERY_CONCURRENCY = 2;
 
 /**
  * What needs attention on this property, from the newest `onpage_daily`
@@ -125,35 +139,76 @@ export async function listProjectsForUser(
   userId: string,
   now: Date = new Date(),
 ): Promise<ProjectListItem[]> {
+  // Wave 1: membership-scoped project list (early return if empty).
   const userProjects = await projectRepo.listForMember(userId);
 
   if (userProjects.length === 0) return [];
 
   const projectIds = userProjects.map((project) => project.id);
-
-  const syncStatuses = await getProjectSyncStatuses(projectIds, now);
-
-  const propertyRows = await gscPropertyRepo.findByProjectIds(projectIds);
-  const propertyIds = propertyRows.map((row) => row.id);
+  const ownerIds = userProjects.map((project) => project.userId);
+  const uniqueOwnerIds = [...new Set(ownerIds)];
 
   const today = now.toISOString().split("T")[0] as string;
   const sinceIsoDate = subtractDaysIso(today, METRICS_WINDOW_DAYS);
-
-  const dailyProjectMetrics = await gscDailyRepo.sumMetricsByPropertyIds(
-    propertyIds,
-    sinceIsoDate,
-  );
-
-  /* Daily clicks of both 28-day windows, batched over all properties. */
   const windowStart = subtractDaysIso(today, CARD_WINDOW_DAYS * 2 - 1);
   const currentStart = subtractDaysIso(today, CARD_WINDOW_DAYS - 1);
-  const [dailyRows, keywordCounts, pageCounts, competitorCounts] =
-    await Promise.all([
-      gscDailyRepo.sumByPropertyAndDate(propertyIds, windowStart, today),
-      trackedKeywordRepo.countActiveGroupedByProject(projectIds),
-      pageRepo.countGroupedByProject(projectIds),
-      trackedCompetitorRepo.countGroupedByProject(projectIds),
-    ]);
+  const signalsSinceIsoDate = subtractDaysIso(today, SIGNALS_WINDOW_DAYS);
+
+  // Wave 2: all non-hypertable projectIds/userId reads in parallel.
+  const [
+    propertyRows,
+    keywordCounts,
+    pageCounts,
+    competitorCounts,
+    signalRows,
+    analyticsByProject,
+    teamsEnabled,
+    aiVisibilityOwners,
+  ] = await Promise.all([
+    gscPropertyRepo.findByProjectIds(projectIds),
+    trackedKeywordRepo.countActiveGroupedByProject(projectIds),
+    pageRepo.countGroupedByProject(projectIds),
+    trackedCompetitorRepo.countGroupedByProject(projectIds),
+    onpageDailyRepo.findLatestSignalsByProjectIds(
+      projectIds,
+      signalsSinceIsoDate,
+    ),
+    listAnalyticsAccess(userId, projectIds),
+    isTeamsEnabled(),
+    ownersWithAiVisibility(userId, ownerIds),
+  ]);
+
+  const propertyIds = propertyRows.map((row) => row.id);
+  const limitGscDaily = pLimit(GSC_DAILY_QUERY_CONCURRENCY);
+
+  // Wave 3: propertyIds-dependent + teamsEnabled-gated reads in parallel,
+  // with the 3 gsc_daily hypertable scans capped at concurrency 2.
+  const [
+    syncStatuses,
+    dailyProjectMetrics,
+    dailyRows,
+    ownTeamRows,
+    ownerNameRows,
+  ] = await Promise.all([
+    getProjectSyncStatusesForProperties(projectIds, propertyRows, now, {
+      runGscDaily: limitGscDaily,
+    }),
+    propertyIds.length > 0
+      ? limitGscDaily(() =>
+          gscDailyRepo.sumMetricsByPropertyIds(propertyIds, sinceIsoDate),
+        )
+      : Promise.resolve([]),
+    propertyIds.length > 0
+      ? limitGscDaily(() =>
+          gscDailyRepo.sumByPropertyAndDate(propertyIds, windowStart, today),
+        )
+      : Promise.resolve([]),
+    teamsEnabled ? teamRepo.listForUser(userId) : Promise.resolve([]),
+    teamsEnabled
+      ? userRepo.findNamesByIds(uniqueOwnerIds)
+      : Promise.resolve([]),
+  ]);
+
   const projectOfProperty = new Map(
     propertyRows.map((row) => [row.id, row.projectId]),
   );
@@ -195,11 +250,6 @@ export async function listProjectsForUser(
     };
   };
 
-  const signalRows = await onpageDailyRepo.findLatestSignalsByProjectIds(
-    projectIds,
-    subtractDaysIso(today, SIGNALS_WINDOW_DAYS),
-  );
-
   const signalsByProject = new Map(
     signalRows.map((row) => [
       row.projectId,
@@ -231,32 +281,17 @@ export async function listProjectsForUser(
     });
   }
 
-  const analyticsByProject = await listAnalyticsAccess(userId, projectIds);
-
-  const teamsEnabled = await isTeamsEnabled();
-  const aiVisibilityOwners = await ownersWithAiVisibility(
-    userId,
-    userProjects.map((project) => project.userId),
-  );
   const ownTeams = new Map(
-    (teamsEnabled ? await teamRepo.listForUser(userId) : []).map(({ team }) => [
+    ownTeamRows.map(({ team }) => [
       team.id,
       { cuid: team.cuid, name: team.name },
     ]),
   );
   const ownerNames = teamsEnabled
-    ? new Map(
-        (
-          await userRepo.findNamesByIds([
-            ...new Set(userProjects.map((project) => project.userId)),
-          ])
-        ).map((row) => [row.id, row.name]),
-      )
+    ? new Map(ownerNameRows.map((row) => [row.id, row.name]))
     : null;
   const ownerKeys = new Map(
-    [...new Set(userProjects.map((project) => project.userId))].map(
-      (ownerId, index) => [ownerId, `owner-${index + 1}`],
-    ),
+    uniqueOwnerIds.map((ownerId, index) => [ownerId, `owner-${index + 1}`]),
   );
 
   return userProjects.map((project) => {
