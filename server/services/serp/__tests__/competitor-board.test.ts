@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as serpMeasurementRepo from "#server/repositories/serp-measurement.repo";
+import * as serpOwnPositionRepo from "#server/repositories/serp-own-position.repo";
+import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
+import * as trackedCompetitorRepo from "#server/repositories/tracked-competitor.repo";
+import * as depthService from "#server/services/serp/depth";
 import {
   buildCompetitorBoard,
   firstRankByDomain,
+  getOwnDomainVisibilityDays,
   rankRows,
 } from "../competitor-board";
 import type { CoverageMeasurement } from "../coverage";
@@ -43,6 +49,28 @@ const state = vi.hoisted(() => ({
   }[],
   currentMeasurements: [] as CoverageMeasurement[],
   comparisonMeasurements: [] as CoverageMeasurement[],
+  allRankings: null as
+    | {
+        serpKeywordId: number;
+        date: string;
+        items: { rank: number; domain: string; url: string; title: string }[];
+        seResultsCount: number | null;
+        featureItems?: unknown[];
+      }[]
+    | null,
+  allMeasurements: null as CoverageMeasurement[] | null,
+  ownPositionRows: [] as {
+    serpKeywordId: number;
+    date: string;
+    resultCount: number;
+    seResultsCount: number | null;
+    own: {
+      rank: number | null;
+      url: string | null;
+      title: string | null;
+      duplicateUrls: string[];
+    };
+  }[],
 }));
 
 vi.mock("#server/repositories/tracked-keyword.repo", () => ({
@@ -57,24 +85,48 @@ vi.mock("#server/repositories/serp-keyword.repo", () => ({
 }));
 vi.mock("#server/repositories/serp-ranking.repo", () => ({
   listDateItemsAndFeatureItemsBySerpKeywordIdsInRange: vi.fn(
-    async () => state.currentRows,
+    async (_ids: number[], from: string, to: string) =>
+      state.allRankings
+        ? state.allRankings
+            .filter((r) => r.date >= from && r.date <= to)
+            .map((r) => ({ ...r, featureItems: r.featureItems ?? [] }))
+        : state.currentRows,
   ),
-  listDateItemsBySerpKeywordIdsInRange: vi.fn(async () => state.comparisonRows),
-  listItemsByUnitDates: vi.fn(async () => []),
+  listDateItemsBySerpKeywordIdsInRange: vi.fn(
+    async (_ids: number[], from: string, to: string) =>
+      state.allRankings
+        ? state.allRankings
+            .filter((r) => r.date >= from && r.date <= to)
+            .map(({ featureItems: _f, ...rest }) => rest)
+        : state.comparisonRows,
+  ),
+  listItemsByUnitDates: vi.fn(
+    async (pairs: readonly { serpKeywordId: number; date: string }[]) => {
+      if (!state.allRankings) return [];
+      const wanted = new Set(pairs.map((p) => `${p.serpKeywordId}|${p.date}`));
+      return state.allRankings
+        .filter((r) => wanted.has(`${r.serpKeywordId}|${r.date}`))
+        .map(({ featureItems: _f, ...rest }) => rest);
+    },
+  ),
 }));
 vi.mock("#server/repositories/serp-keyword-frequency-change.repo", () => ({
   listSince: vi.fn(async () => []),
 }));
 vi.mock("#server/repositories/serp-measurement.repo", () => ({
-  listByUnitsInRange: vi.fn(
-    async (_ids: number[], _from: string, to: string) =>
-      to >= "2026-03-01"
+  listByUnitsInRange: vi.fn(async (_ids: number[], from: string, to: string) =>
+    state.allMeasurements
+      ? state.allMeasurements.filter((m) => m.date >= from && m.date <= to)
+      : to >= "2026-03-01"
         ? state.currentMeasurements
         : state.comparisonMeasurements,
   ),
 }));
 vi.mock("#server/repositories/serp-own-position.repo", () => ({
-  listRange: vi.fn(async () => []),
+  listRange: vi.fn(
+    async (_ids: number[], _domain: string, from: string, to: string) =>
+      state.ownPositionRows.filter((r) => r.date >= from && r.date <= to),
+  ),
 }));
 vi.mock("#server/services/serp/depth", () => ({
   serpDepthOfProject: vi.fn(async () => 100),
@@ -88,6 +140,7 @@ vi.mock("#server/services/serp/own-positions", () => ({
 }));
 
 beforeEach(() => {
+  vi.clearAllMocks();
   state.tracked = [];
   state.competitors = [];
   state.keywordRows = [];
@@ -96,6 +149,9 @@ beforeEach(() => {
   state.comparisonRows = [];
   state.currentMeasurements = [];
   state.comparisonMeasurements = [];
+  state.allRankings = null;
+  state.allMeasurements = null;
+  state.ownPositionRows = [];
 });
 
 describe("firstRankByDomain and rankRows", () => {
@@ -402,6 +458,9 @@ describe("buildCompetitorBoard", () => {
   it("reports meta.lastMeasuredAt as null when no current-window rows exist, regardless of includeMatrix", async () => {
     seedBoardFixture();
     state.currentRows = [];
+    // Clear comparison rows inside the 31d carry lookback so no row can carry
+    // forward into the current window.
+    state.comparisonRows = [];
     const filters = {
       startDate: "2026-03-01",
       endDate: "2026-03-05",
@@ -421,5 +480,328 @@ describe("buildCompetitorBoard", () => {
     expect(slim.ranking).toEqual(full.ranking);
     expect(slim.series).toEqual(full.series);
     expect(slim.ownOnDay).toEqual(full.ownOnDay);
+  });
+
+  it("deduplicates overlapping lookback rows and coverage on compare: 'previous'", async () => {
+    seedBoardFixture();
+    // Move all data into range-filtered store so Query 1 and Query 2 only return
+    // rows within their requested bounds. Include a weekly keyword measured on
+    // 2026-02-27 (inside comparison window & 31d lookback) that carries forward
+    // onto 2026-03-02, plus compare_sites featureItems inside the current window.
+    state.allRankings = [
+      {
+        serpKeywordId: 1,
+        date: "2026-02-26",
+        items: state.comparisonRows[0]!.items,
+        seResultsCount: 500,
+        featureItems: [],
+      },
+      {
+        serpKeywordId: 2,
+        date: "2026-02-27",
+        items: state.comparisonRows[1]!.items,
+        seResultsCount: 500,
+        featureItems: [
+          {
+            type: "compare_sites",
+            domain: "rival-a.de",
+            rank: 1,
+          },
+        ],
+      },
+      {
+        serpKeywordId: 3,
+        date: "2026-02-26",
+        items: state.comparisonRows[2]!.items,
+        seResultsCount: 500,
+        featureItems: [],
+      },
+      {
+        serpKeywordId: 1,
+        date: "2026-03-02",
+        items: state.currentRows[0]!.items,
+        seResultsCount: 500,
+        featureItems: [
+          {
+            type: "compare_sites",
+            domain: "rival-a.de",
+            rank: 1,
+          },
+        ],
+      },
+      {
+        serpKeywordId: 3,
+        date: "2026-03-02",
+        items: state.currentRows[2]!.items,
+        seResultsCount: 500,
+        featureItems: [],
+      },
+    ];
+    state.allMeasurements = [
+      {
+        serpKeywordId: 1,
+        date: "2026-03-04",
+        status: "failed",
+        depthRequested: 100,
+        depthFetched: null,
+      },
+    ];
+
+    const filters = {
+      startDate: "2026-03-01",
+      endDate: "2026-03-05",
+      compare: "previous" as const,
+    };
+
+    const board = await buildCompetitorBoard(1, "https://own-site.de", filters);
+
+    // Query 1 (items + featureItems) starts at filters.startDate (no 31d overlap!).
+    expect(
+      serpRankingRepo.listDateItemsAndFeatureItemsBySerpKeywordIdsInRange,
+    ).toHaveBeenCalledTimes(1);
+    expect(
+      serpRankingRepo.listDateItemsAndFeatureItemsBySerpKeywordIdsInRange,
+    ).toHaveBeenCalledWith([1, 2, 3], "2026-03-01", "2026-03-05", 1);
+
+    // Query 2 (items only) covers [comparisonLookbackStart, comparisonRange.endDate].
+    expect(
+      serpRankingRepo.listDateItemsBySerpKeywordIdsInRange,
+    ).toHaveBeenCalledTimes(1);
+    expect(
+      serpRankingRepo.listDateItemsBySerpKeywordIdsInRange,
+    ).toHaveBeenCalledWith([1, 2, 3], "2026-01-24", "2026-02-28", 1);
+
+    // Single merged coverage query & single depth lookup.
+    expect(serpMeasurementRepo.listByUnitsInRange).toHaveBeenCalledTimes(1);
+    expect(serpMeasurementRepo.listByUnitsInRange).toHaveBeenCalledWith(
+      [1, 2, 3],
+      "2026-01-24",
+      "2026-03-05",
+      1,
+    );
+    expect(depthService.serpDepthOfProject).toHaveBeenCalledTimes(1);
+
+    // Weekly keyword 2 carried forward from 2026-02-27 (reused from Query 2)
+    // onto 2026-03-02 (all 3 keywords counted) and 2026-03-04 (advancing lastMeasuredAt).
+    expect(board.meta.asOf).toBe("2026-03-02");
+    expect(board.meta.lastMeasuredAt).toBe("2026-03-04");
+    const own = board.ranking.find((r) => r.own)!;
+    expect(own.keywordCount).toBe(3);
+    expect(own.visibility).not.toBeNull();
+    expect(own.visibilityDelta).not.toBeNull();
+    // compare_sites counts ONLY current-window featureItems (2026-03-02: 2 rows, 1 hit),
+    // never lookback rows (2026-02-27).
+    const rivalA = board.ranking.find((r) => r.domain === "rival-a.de")!;
+    expect(rivalA.compareSites).toEqual({
+      compareSitesDays: 1,
+      measuredDays: 2,
+    });
+  });
+
+  it("keeps 2 bounded coverage queries and 1 depth call on disjoint compare: 'year'", async () => {
+    seedBoardFixture();
+    state.allRankings = [
+      {
+        serpKeywordId: 1,
+        date: "2025-03-10",
+        items: state.comparisonRows[0]!.items,
+        seResultsCount: 500,
+      },
+      {
+        serpKeywordId: 1,
+        date: "2026-03-10",
+        items: state.currentRows[0]!.items,
+        seResultsCount: 500,
+      },
+    ];
+    state.allMeasurements = [];
+
+    const filters = {
+      startDate: "2026-03-01",
+      endDate: "2026-03-28",
+      compare: "year" as const,
+    };
+    await buildCompetitorBoard(1, "https://own-site.de", filters);
+
+    // Disjoint windows: Query 1 keeps full lookbackStart; 2 bounded coverage queries; 1 depth lookup.
+    expect(
+      serpRankingRepo.listDateItemsAndFeatureItemsBySerpKeywordIdsInRange,
+    ).toHaveBeenCalledWith([1, 2, 3], "2026-01-29", "2026-03-28", 1);
+    expect(
+      serpRankingRepo.listDateItemsBySerpKeywordIdsInRange,
+    ).toHaveBeenCalledWith([1, 2, 3], "2025-01-29", "2025-03-28", 1);
+    expect(serpMeasurementRepo.listByUnitsInRange).toHaveBeenCalledTimes(2);
+    expect(serpMeasurementRepo.listByUnitsInRange).toHaveBeenNthCalledWith(
+      1,
+      [1, 2, 3],
+      "2026-01-29",
+      "2026-03-28",
+      1,
+    );
+    expect(serpMeasurementRepo.listByUnitsInRange).toHaveBeenNthCalledWith(
+      2,
+      [1, 2, 3],
+      "2025-01-29",
+      "2025-03-28",
+      1,
+    );
+    expect(depthService.serpDepthOfProject).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves featureItems across [startDate, endDate] on >365d compare: 'year'", async () => {
+    seedBoardFixture();
+    // Window >365d: 2025-01-01..2026-03-05 -> comparison 2024-01-01..2025-03-05.
+    // comparisonRange.endDate (2025-03-05) >= filters.startDate (2025-01-01), so
+    // Query 1 must NOT shift past comparisonRange.endDate or featureItems on
+    // 2025-02-01 would be lost.
+    state.allRankings = [
+      {
+        serpKeywordId: 1,
+        date: "2025-02-01",
+        items: state.currentRows[0]!.items,
+        seResultsCount: 500,
+        featureItems: [
+          {
+            type: "compare_sites",
+            domain: "rival-a.de",
+            rank: 1,
+          },
+        ],
+      },
+      {
+        serpKeywordId: 1,
+        date: "2026-02-01",
+        items: state.currentRows[0]!.items,
+        seResultsCount: 500,
+        featureItems: [],
+      },
+    ];
+    state.allMeasurements = [];
+
+    const board = await buildCompetitorBoard(1, "https://own-site.de", {
+      startDate: "2025-01-01",
+      endDate: "2026-03-05",
+      compare: "year",
+    });
+
+    expect(
+      serpRankingRepo.listDateItemsAndFeatureItemsBySerpKeywordIdsInRange,
+    ).toHaveBeenCalledWith([1, 2, 3], "2024-12-01", "2026-03-05", 1);
+    // Coverage ranges still overlap so measurements merge into 1 call.
+    expect(serpMeasurementRepo.listByUnitsInRange).toHaveBeenCalledTimes(1);
+    expect(depthService.serpDepthOfProject).toHaveBeenCalledTimes(1);
+
+    const rivalA = board.ranking.find((r) => r.domain === "rival-a.de")!;
+    expect(rivalA.compareSites).toEqual({
+      compareSitesDays: 1,
+      measuredDays: 2,
+    });
+  });
+
+  it("reuses overlapping lookback slice on 340d compare: 'year' without dropping featureItems", async () => {
+    seedBoardFixture();
+    // 2025-04-01..2026-03-10 -> lookbackStart = 2025-03-01; comparison = 2024-04-01..2025-03-10.
+    // comparisonRange.endDate (2025-03-10) is inside [lookbackStart, filters.startDate).
+    state.allRankings = [
+      {
+        serpKeywordId: 2,
+        date: "2025-03-05",
+        items: state.comparisonRows[1]!.items,
+        seResultsCount: 500,
+      },
+      {
+        serpKeywordId: 1,
+        date: "2025-04-02",
+        items: state.currentRows[0]!.items,
+        seResultsCount: 500,
+        featureItems: [
+          {
+            type: "compare_sites",
+            domain: "rival-a.de",
+            rank: 1,
+          },
+        ],
+      },
+    ];
+    state.allMeasurements = [];
+
+    const board = await buildCompetitorBoard(1, "https://own-site.de", {
+      startDate: "2025-04-01",
+      endDate: "2026-03-10",
+      compare: "year",
+    });
+
+    // Query 1 starts at comparisonRange.endDate + 1 (2025-03-11), still covering
+    // all of [2025-04-01, 2026-03-10] with featureItems.
+    expect(
+      serpRankingRepo.listDateItemsAndFeatureItemsBySerpKeywordIdsInRange,
+    ).toHaveBeenCalledWith([1, 2, 3], "2025-03-11", "2026-03-10", 1);
+    expect(serpMeasurementRepo.listByUnitsInRange).toHaveBeenCalledTimes(1);
+    expect(depthService.serpDepthOfProject).toHaveBeenCalledTimes(1);
+
+    const rivalA = board.ranking.find((r) => r.domain === "rival-a.de")!;
+    expect(rivalA.compareSites).toEqual({
+      compareSitesDays: 1,
+      measuredDays: 1,
+    });
+  });
+});
+
+describe("getOwnDomainVisibilityDays", () => {
+  it("computes exact-domain visibility without loading competitors or top-100 JSONB on normal days", async () => {
+    state.tracked = [
+      { cuid: "kw_1", keyword: "hochzeit", serpKeywordId: 1, active: true },
+    ];
+    state.keywordRows = [
+      {
+        id: 1,
+        keyword: "hochzeit",
+        normalizedKeyword: "hochzeit",
+        locationCode: 2276,
+        languageCode: "de",
+        fetchFrequency: "high",
+      },
+    ];
+    state.volumeRows = [
+      {
+        normalizedKeyword: "hochzeit",
+        locationCode: 2276,
+        languageCode: "de",
+        searchVolume: 1000,
+      },
+    ];
+    state.ownPositionRows = [
+      {
+        serpKeywordId: 1,
+        date: "2026-03-02",
+        resultCount: 100,
+        seResultsCount: 1000,
+        own: {
+          rank: 3,
+          url: "https://www.own-site.de/hochzeit",
+          title: "Own",
+          duplicateUrls: [],
+        },
+      },
+    ];
+    state.allMeasurements = [];
+
+    const result = await getOwnDomainVisibilityDays(1, "https://own-site.de", {
+      startDate: "2026-03-01",
+      endDate: "2026-03-05",
+    });
+
+    expect(result.hasAnyMeasurement).toBe(true);
+    expect(result.days.get("2026-03-02")?.rankedCount).toBe(1);
+    expect(result.days.get("2026-03-02")?.visibility).toBeGreaterThan(0);
+    expect(trackedCompetitorRepo.listByProject).not.toHaveBeenCalled();
+    expect(
+      serpRankingRepo.listDateItemsAndFeatureItemsBySerpKeywordIdsInRange,
+    ).not.toHaveBeenCalled();
+    expect(
+      serpRankingRepo.listDateItemsBySerpKeywordIdsInRange,
+    ).not.toHaveBeenCalled();
+    expect(serpRankingRepo.listItemsByUnitDates).not.toHaveBeenCalled();
+    expect(serpOwnPositionRepo.listRange).toHaveBeenCalledTimes(1);
   });
 });

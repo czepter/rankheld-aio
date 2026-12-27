@@ -4,7 +4,7 @@ import * as serpOwnPositionRepo from "#server/repositories/serp-own-position.rep
 import * as serpRankingRepo from "#server/repositories/serp-ranking.repo";
 import * as trackedCompetitorRepo from "#server/repositories/tracked-competitor.repo";
 import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
-import { subtractDaysIso } from "#server/utils/date-window";
+import { addDaysIso, subtractDaysIso } from "#server/utils/date-window";
 import { getProjectPerformanceComparisonDateRange } from "#server/utils/project-performance-filters";
 import {
   competitorGapScore,
@@ -23,6 +23,7 @@ import {
 } from "./competitor-block-presence";
 import { normalizeDomain } from "./competitors";
 import {
+  loadComparisonCoverage,
   loadCoverage,
   type CoverageMeasurement,
   type CoverageOf,
@@ -32,6 +33,7 @@ import {
   buildDomainDays,
   buildDomainDaysWithGaps,
   type DayRanks,
+  type DomainDay,
 } from "./domain-days";
 import { competitorGapReasons } from "./gap-reasons";
 import { projectDomain } from "./constants";
@@ -351,16 +353,32 @@ export async function buildCompetitorBoard(
     comparisonRange.startDate,
     SERP_CARRY_LOOKBACK_DAYS,
   );
+  // Reuse the comparison query's rows for the overlapping part of the current
+  // lookback only when the comparison window ends strictly before the current
+  // window (so `featureItems` are never dropped for any day inside
+  // `[filters.startDate, filters.endDate]`).
+  const canReuseComparisonLookback =
+    comparisonRange.endDate >= lookbackStart &&
+    comparisonRange.endDate < filters.startDate;
+  const currentQueryStart = canReuseComparisonLookback
+    ? addDaysIso(comparisonRange.endDate, 1)
+    : lookbackStart;
   const [
     rows,
     comparisonRows,
     frequencyChanges,
-    { coverage, measurementDepth, measurements },
-    { coverage: comparisonCoverage, measurements: comparisonMeasurements },
+    {
+      measurementDepth,
+      current: { coverage, measurements },
+      comparison: {
+        coverage: comparisonCoverage,
+        measurements: comparisonMeasurements,
+      },
+    },
   ] = await Promise.all([
     serpRankingRepo.listDateItemsAndFeatureItemsBySerpKeywordIdsInRange(
       serpKeywordIds,
-      lookbackStart,
+      currentQueryStart,
       filters.endDate,
       projectId,
     ),
@@ -375,12 +393,11 @@ export async function buildCompetitorBoard(
       serpKeywordIds,
       comparisonRange.startDate,
     ),
-    loadCoverage(projectId, serpKeywordIds, lookbackStart, filters.endDate),
-    loadCoverage(
+    loadComparisonCoverage(
       projectId,
       serpKeywordIds,
-      comparisonLookbackStart,
-      comparisonRange.endDate,
+      { from: lookbackStart, to: filters.endDate },
+      { from: comparisonLookbackStart, to: comparisonRange.endDate },
     ),
   ]);
 
@@ -390,7 +407,18 @@ export async function buildCompetitorBoard(
   const domainList = participants.map((participant) => participant.domain);
 
   const domainCache = new Map<string, string>();
-  const rankedCurrent = rankRows(rows, domainList, coverage, domainCache);
+  const rankedComparison = rankRows(
+    comparisonRows,
+    domainList,
+    comparisonCoverage,
+    domainCache,
+  );
+  const rankedCurrent = canReuseComparisonLookback
+    ? [
+        ...rankedComparison.filter((row) => row.date >= lookbackStart),
+        ...rankRows(rows, domainList, coverage, domainCache),
+      ]
+    : rankRows(rows, domainList, coverage, domainCache);
   const carriedCurrentRows = carryForwardRankings({
     rows: rankedCurrent,
     measurements,
@@ -444,7 +472,7 @@ export async function buildCompetitorBoard(
   );
   const previous = daysOf(
     comparisonRange,
-    rankRows(comparisonRows, domainList, comparisonCoverage, domainCache),
+    rankedComparison,
     comparisonMeasurements,
   );
 
@@ -609,6 +637,142 @@ export type VisibilityShare = {
   ranked: boolean;
 };
 
+export type OwnDomainVisibilityDays = {
+  days: Map<string, DomainDay | null>;
+  gaps: Map<string, SerpGapReason[]>;
+  hasAnyMeasurement: boolean;
+};
+
+async function loadOwnDomainDays(
+  projectId: number,
+  rootUrl: string,
+  startDate: string,
+  endDate: string,
+  active: readonly {
+    cuid: string;
+    keyword: string;
+    serpKeywordId: number;
+  }[],
+) {
+  const { serpKeywordIds, keywordRows, keywords } =
+    await loadKeywordMeta(active);
+
+  const ownDomain = rootUrl ? normalizeDomain(rootUrl) : "";
+  const positionDomain = ownPositionDomain(projectDomain(rootUrl));
+  const lookbackStart = subtractDaysIso(startDate, SERP_CARRY_LOOKBACK_DAYS);
+  const [days, frequencyChanges, { coverage, measurements }] =
+    await Promise.all([
+      serpOwnPositionRepo
+        .listRange(
+          serpKeywordIds,
+          positionDomain,
+          lookbackStart,
+          endDate,
+          projectId,
+        )
+        .then((found) =>
+          completeOwnPositions(found, positionDomain, projectId),
+        ),
+      serpKeywordFrequencyChangeRepo.listSince(serpKeywordIds, startDate),
+      loadCoverage(projectId, serpKeywordIds, lookbackStart, endDate),
+    ]);
+
+  const sourceKey = (row: { serpKeywordId: number; date: string }) =>
+    `${row.serpKeywordId}|${row.date}`;
+  /* The best hit is a subdomain's: the domain itself may stand further down. */
+  const onSubdomain = (row: (typeof days)[number]) =>
+    row.own.url !== null && normalizeDomain(row.own.url) !== ownDomain;
+  const subdomainDays = days.filter(onSubdomain);
+  const exactRanks =
+    subdomainDays.length > 0
+      ? new Map(
+          (
+            await serpRankingRepo.listItemsByUnitDates(
+              subdomainDays.map(({ serpKeywordId, date }) => ({
+                serpKeywordId,
+                date,
+              })),
+              projectId,
+            )
+          ).map((row) => [
+            sourceKey(row),
+            rankFor(toItems(row.items), ownDomain),
+          ]),
+        )
+      : new Map<string, number | null>();
+  const ownRows = days.map((row) => {
+    const rank = onSubdomain(row)
+      ? (exactRanks.get(sourceKey(row)) ?? null)
+      : row.own.rank;
+    const { complete, checkedDepth } = coverage(row);
+    return {
+      serpKeywordId: row.serpKeywordId,
+      date: row.date,
+      ranks: new Map(rank !== null || complete ? [[ownDomain, rank]] : []),
+      checkedDepth,
+    };
+  });
+  const figures = {
+    measurements,
+    frequencyChanges,
+    keywords,
+  };
+  const { days: own, gaps: ownGaps } = buildDomainDaysWithGaps({
+    ...figures,
+    rows: ownRows,
+    units: keywordRows,
+    startDate,
+    endDate,
+    domain: ownDomain,
+  });
+
+  return {
+    ownDomain,
+    keywordRows,
+    days,
+    frequencyChanges,
+    coverage,
+    measurements,
+    figures,
+    own,
+    ownGaps,
+  };
+}
+
+/**
+ * Own-domain-only exact-domain visibility per measured day across
+ * `[startDate, endDate]`. Backed by `serp_own_positions`, falling back to
+ * `serp_rankings.items` only on subdomain-hit days — no competitor queries and
+ * no top-100 JSONB scans on normal projects.
+ */
+export async function getOwnDomainVisibilityDays(
+  projectId: number,
+  rootUrl: string,
+  range: { startDate: string; endDate: string },
+): Promise<OwnDomainVisibilityDays> {
+  const tracked = await trackedKeywordRepo.listByProject(projectId);
+  const active = tracked.filter((entry) => entry.active);
+  if (active.length === 0) {
+    return {
+      days: new Map(),
+      gaps: new Map(),
+      hasAnyMeasurement: false,
+    };
+  }
+  const { own, ownGaps } = await loadOwnDomainDays(
+    projectId,
+    rootUrl,
+    range.startDate,
+    range.endDate,
+    active,
+  );
+  return {
+    days: own,
+    gaps: ownGaps,
+    hasAnyMeasurement: own.size > 0,
+  };
+}
+
 /**
  * The board's visibility figures without its comparison window and without a
  * top 100 per keyword and day:
@@ -643,75 +807,17 @@ export async function getVisibilityFigures(
   ]);
   const active = tracked.filter((entry) => entry.active);
   if (active.length === 0) return nothing;
-  const { serpKeywordIds, keywordRows, keywords } =
-    await loadKeywordMeta(active);
-
-  const ownDomain = rootUrl ? normalizeDomain(rootUrl) : "";
-  const positionDomain = ownPositionDomain(projectDomain(rootUrl));
-  const [days, frequencyChanges, { coverage, measurements }] =
-    await Promise.all([
-      serpOwnPositionRepo
-        .listRange(
-          serpKeywordIds,
-          positionDomain,
-          subtractDaysIso(startDate, SERP_CARRY_LOOKBACK_DAYS),
-          endDate,
-          projectId,
-        )
-        .then((found) =>
-          completeOwnPositions(found, positionDomain, projectId),
-        ),
-      serpKeywordFrequencyChangeRepo.listSince(serpKeywordIds, startDate),
-      loadCoverage(
-        projectId,
-        serpKeywordIds,
-        subtractDaysIso(startDate, SERP_CARRY_LOOKBACK_DAYS),
-        endDate,
-      ),
-    ]);
-
-  const sourceKey = (row: { serpKeywordId: number; date: string }) =>
-    `${row.serpKeywordId}|${row.date}`;
-  /* The best hit is a subdomain's: the domain itself may stand further down. */
-  const onSubdomain = (row: (typeof days)[number]) =>
-    row.own.url !== null && normalizeDomain(row.own.url) !== ownDomain;
-  const subdomainDays = days.filter(onSubdomain);
-  const exactRanks = new Map(
-    (
-      await serpRankingRepo.listItemsByUnitDates(
-        subdomainDays.map(({ serpKeywordId, date }) => ({
-          serpKeywordId,
-          date,
-        })),
-        projectId,
-      )
-    ).map((row) => [sourceKey(row), rankFor(toItems(row.items), ownDomain)]),
-  );
-  const ownRows = days.map((row) => {
-    const rank = onSubdomain(row)
-      ? (exactRanks.get(sourceKey(row)) ?? null)
-      : row.own.rank;
-    const { complete, checkedDepth } = coverage(row);
-    return {
-      serpKeywordId: row.serpKeywordId,
-      date: row.date,
-      ranks: new Map(rank !== null || complete ? [[ownDomain, rank]] : []),
-      checkedDepth,
-    };
-  });
-  const figures = {
-    measurements,
+  const {
+    ownDomain,
+    keywordRows,
+    days,
     frequencyChanges,
-    keywords,
-  };
-  const { days: own, gaps: ownGaps } = buildDomainDaysWithGaps({
-    ...figures,
-    rows: ownRows,
-    units: keywordRows,
-    startDate,
-    endDate,
-    domain: ownDomain,
-  });
+    coverage,
+    measurements,
+    figures,
+    own,
+    ownGaps,
+  } = await loadOwnDomainDays(projectId, rootUrl, startDate, endDate, active);
   if (own.size === 0) return nothing;
   const ownByDay = new Map(
     [...own].map(([date, day]) => [date, day?.visibility ?? null]),
