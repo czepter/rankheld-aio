@@ -2,6 +2,7 @@ import {
   fetchCanonicalPageGroupMetricRows,
   fetchPageGroupTrendRows,
   loadPageGroupByCuid,
+  loadPageGroupMetricsContext,
 } from "#server/services/groups/page-group-metrics";
 import {
   buildPageGroupDetail,
@@ -47,14 +48,17 @@ export default defineEventHandler(
       });
     }
 
+    const preloaded = await loadPageGroupMetricsContext(project.id);
     const [pages, comparisonPages] = await Promise.all([
       fetchCanonicalPageGroupMetricRows({
         projectId: project.id,
         filters,
+        preloaded,
       }),
       fetchCanonicalPageGroupMetricRows({
         projectId: project.id,
         filters: comparisonFilters,
+        preloaded,
       }),
     ]);
     const { matched, capped } = findMatchingPageGroupPages(group, pages);
@@ -66,6 +70,7 @@ export default defineEventHandler(
       projectId: project.id,
       filters,
       pages: matched,
+      preloaded,
     });
     const pageRows = toPageGroupPageRows(matched);
     const detail = buildPageGroupDetail({

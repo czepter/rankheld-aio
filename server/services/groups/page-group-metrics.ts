@@ -5,6 +5,7 @@ import {
   aggregateProjectPages,
   createProjectPageCanonicalResolver,
   type DailyProjectPagePerformanceRow,
+  type ProjectPageCanonicalResolver,
   type ProjectPageIdentity,
 } from "#server/utils/project-pages";
 import type { PageGroupTrendPoint } from "~~/shared/types/page-groups";
@@ -37,6 +38,46 @@ export type PageGroupPageMetricRow = PageGroupMatchCandidate & {
   position: number | null;
   change?: number | null;
 };
+
+export type PageGroupMetricsContext = {
+  propertyIds: number[];
+  pageIdentities: ProjectPageIdentity[];
+  canonicalResolver?: ProjectPageCanonicalResolver;
+};
+
+/**
+ * Loads the shared GSC property IDs, project page identities, and pre-indexed
+ * canonical resolver once so callers executing multiple page-group metric and
+ * trend reads avoid repeating `gsc_properties` lookups, full `pages` table
+ * dumps, and O(N) URL resolver construction. Short-circuits before reading
+ * `pages` when the project has no GSC properties.
+ */
+export async function loadPageGroupMetricsContext(
+  projectId: number,
+): Promise<PageGroupMetricsContext> {
+  const propertyIds = await pageGroupRepo.listProjectGscPropertyIds(projectId);
+  if (propertyIds.length === 0) {
+    return { propertyIds: [], pageIdentities: [] };
+  }
+
+  const pageIdentityRows = await pageRepo.listByProjectId(projectId);
+  const pageIdentities: ProjectPageIdentity[] = pageIdentityRows.map(
+    (page) => ({
+      id: page.id,
+      cuid: page.cuid,
+      url: page.url,
+      title: page.title,
+      canonicalUrl: page.canonicalUrl,
+      statusCode: page.statusCode,
+    }),
+  );
+
+  return {
+    propertyIds,
+    pageIdentities,
+    canonicalResolver: createProjectPageCanonicalResolver(pageIdentities),
+  };
+}
 
 /**
  * The recent (last 7 days) / previous (days 7-14) change-window boundaries.
@@ -107,23 +148,15 @@ export async function fetchCanonicalPageGroupMetricRows(args: {
   projectId: number;
   filters: ProjectPerformanceRequestFilters;
   now?: Date;
+  preloaded?: PageGroupMetricsContext;
 }): Promise<PageGroupPageMetricRow[]> {
-  const { projectId, filters, now = new Date() } = args;
+  const { projectId, filters, now = new Date(), preloaded } = args;
 
-  const [propertyIds, pageIdentityRows] = await Promise.all([
-    pageGroupRepo.listProjectGscPropertyIds(projectId),
-    pageRepo.listByProjectId(projectId),
-  ]);
-  const pageIdentities: ProjectPageIdentity[] = pageIdentityRows.map(
-    (page) => ({
-      id: page.id,
-      cuid: page.cuid,
-      url: page.url,
-      title: page.title,
-      canonicalUrl: page.canonicalUrl,
-      statusCode: page.statusCode,
-    }),
-  );
+  const {
+    propertyIds,
+    pageIdentities,
+    canonicalResolver: preloadedResolver,
+  } = preloaded ?? (await loadPageGroupMetricsContext(projectId));
 
   if (propertyIds.length === 0) return [];
 
@@ -143,7 +176,8 @@ export async function fetchCanonicalPageGroupMetricRows(args: {
   const pageIdentityByUrl = new Map(
     pageIdentities.map((page) => [page.url, page]),
   );
-  const canonicalResolver = createProjectPageCanonicalResolver(pageIdentities);
+  const canonicalResolver =
+    preloadedResolver ?? createProjectPageCanonicalResolver(pageIdentities);
   const trendBuckets = new Map<
     string,
     {
@@ -254,29 +288,22 @@ export async function fetchPageGroupTrendRows(args: {
   projectId: number;
   filters: ProjectPerformanceRequestFilters;
   pages: readonly PageGroupPageMetricRow[];
+  preloaded?: PageGroupMetricsContext;
 }): Promise<PageGroupTrendPoint[]> {
   if (args.pages.length === 0) return [];
 
-  const [propertyIds, pageIdentityRows] = await Promise.all([
-    pageGroupRepo.listProjectGscPropertyIds(args.projectId),
-    pageRepo.listByProjectId(args.projectId),
-  ]);
+  const {
+    propertyIds,
+    pageIdentities,
+    canonicalResolver: preloadedResolver,
+  } = args.preloaded ?? (await loadPageGroupMetricsContext(args.projectId));
   if (propertyIds.length === 0) return [];
 
-  const pageIdentities: ProjectPageIdentity[] = pageIdentityRows.map(
-    (page) => ({
-      id: page.id,
-      cuid: page.cuid,
-      url: page.url,
-      title: page.title,
-      canonicalUrl: page.canonicalUrl,
-      statusCode: page.statusCode,
-    }),
-  );
   const pageIdentityByCuid = new Map(
     pageIdentities.map((page) => [page.cuid, page]),
   );
-  const canonicalResolver = createProjectPageCanonicalResolver(pageIdentities);
+  const canonicalResolver =
+    preloadedResolver ?? createProjectPageCanonicalResolver(pageIdentities);
   const equivalentPages = args.pages.flatMap((page) => {
     const identity = pageIdentityByCuid.get(page.id);
     return identity ? canonicalResolver.resolveEquivalent(identity) : [];
