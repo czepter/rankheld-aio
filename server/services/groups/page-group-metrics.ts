@@ -3,8 +3,7 @@ import * as pageRepo from "#server/repositories/page.repo";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import {
   aggregateProjectPages,
-  resolveCanonicalProjectPageIdentity,
-  resolveEquivalentProjectPageIdentities,
+  createProjectPageCanonicalResolver,
   type DailyProjectPagePerformanceRow,
   type ProjectPageIdentity,
 } from "#server/utils/project-pages";
@@ -144,6 +143,7 @@ export async function fetchCanonicalPageGroupMetricRows(args: {
   const pageIdentityByUrl = new Map(
     pageIdentities.map((page) => [page.url, page]),
   );
+  const canonicalResolver = createProjectPageCanonicalResolver(pageIdentities);
   const trendBuckets = new Map<
     string,
     {
@@ -161,7 +161,7 @@ export async function fetchCanonicalPageGroupMetricRows(args: {
           pageIdentityByUrl.get(row.pageUrl))
         : pageIdentityByUrl.get(row.pageUrl);
     const canonicalIdentity = matchedIdentity
-      ? resolveCanonicalProjectPageIdentity(matchedIdentity, pageIdentities)
+      ? canonicalResolver.resolveCanonical(matchedIdentity)
       : null;
     const trendKey = canonicalIdentity?.url ?? row.pageUrl;
 
@@ -276,11 +276,10 @@ export async function fetchPageGroupTrendRows(args: {
   const pageIdentityByCuid = new Map(
     pageIdentities.map((page) => [page.cuid, page]),
   );
+  const canonicalResolver = createProjectPageCanonicalResolver(pageIdentities);
   const equivalentPages = args.pages.flatMap((page) => {
     const identity = pageIdentityByCuid.get(page.id);
-    return identity
-      ? resolveEquivalentProjectPageIdentities(identity, pageIdentities)
-      : [];
+    return identity ? canonicalResolver.resolveEquivalent(identity) : [];
   });
   const pageIds = [...new Set(equivalentPages.map((page) => page.id))];
   const pageUrls = [...new Set(equivalentPages.map((page) => page.url))];
