@@ -122,6 +122,30 @@ export async function allByPropertyIdDesc(
 }
 
 /**
+ * The newest sync job row per `kind` for a property, returned newest-id first.
+ * Uses `DISTINCT ON (kind)` ordered `(kind, id DESC)` inside a subquery with an
+ * outer `ORDER BY id DESC` so:
+ * - Only one row per distinct `kind` (≤15 rows) is shipped instead of full job
+ *   history.
+ * - No `kind IN (...)` filter drops legacy bare-level kinds (e.g. `"daily"`).
+ * - Outer `ORDER BY id DESC` breaks cross-kind ties by newest `id` (e.g. a
+ *   newer `"gsc-backfill:daily"` beats an older legacy bare `"daily"` row, even
+ *   though `"daily" < "gsc-backfill:daily"` lexicographically).
+ */
+export async function latestPerKindByPropertyId(
+  projectGscPropertyId: number,
+): Promise<SyncJobRow[]> {
+  const latest = db
+    .selectDistinctOn([syncJobs.kind])
+    .from(syncJobs)
+    .where(eq(syncJobs.projectGscPropertyId, projectGscPropertyId))
+    .orderBy(syncJobs.kind, desc(syncJobs.id))
+    .as("latest");
+
+  return db.select().from(latest).orderBy(desc(latest.id)).execute();
+}
+
+/**
  * ADDITIVE (server/utils/project-gsc-sync split): the newest sync job row
  * for a property+kind — moved verbatim from `getLatestProjectSyncJob`'s
  * `db.select().from(syncJobs).where(and(eq(propertyId), eq(kind))).orderBy(desc(id)).limit(1)`.
