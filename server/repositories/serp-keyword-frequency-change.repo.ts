@@ -4,21 +4,41 @@ import { db } from "#server/db";
 import { serpKeywordFrequencyChanges } from "#server/db/schema.postgres";
 import type { SerpFrequencyChange } from "~~/shared/utils/serp-fetch-frequency";
 
+export type NewSerpKeywordFrequencyChange = {
+  serpKeywordId: number;
+  previousFrequency: string;
+  fetchFrequency: string;
+};
+
 /**
  * Stamped with the wall clock, not the transaction start: the caller holds the
  * unit's row lock, so the order of the stamps is the order of the switches.
  */
 export async function insert(
-  change: {
-    serpKeywordId: number;
-    previousFrequency: string;
-    fetchFrequency: string;
-  },
+  change: NewSerpKeywordFrequencyChange,
   executor: Omit<typeof db, "$client"> = db,
 ): Promise<void> {
   await executor
     .insert(serpKeywordFrequencyChanges)
     .values({ ...change, changedAt: sql`clock_timestamp()` });
+}
+
+/**
+ * Batch sibling of `insert`: writes all cadence switches in a single multi-row
+ * INSERT stamped with `clock_timestamp()`. No-ops without querying when
+ * `changes` is empty.
+ */
+export async function insertMany(
+  changes: readonly NewSerpKeywordFrequencyChange[],
+  executor: Omit<typeof db, "$client"> = db,
+): Promise<void> {
+  if (changes.length === 0) return;
+  await executor.insert(serpKeywordFrequencyChanges).values(
+    changes.map((change) => ({
+      ...change,
+      changedAt: sql`clock_timestamp()`,
+    })),
+  );
 }
 
 /**
