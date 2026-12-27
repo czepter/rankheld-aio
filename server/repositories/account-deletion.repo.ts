@@ -1,4 +1,4 @@
-import { and, eq, inArray, lt, ne, notExists, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, ne, notExists, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { accountDeletions, user } from "#server/db/schema.postgres";
@@ -100,8 +100,8 @@ export async function listStaleUserIds(before: Date): Promise<string[]> {
 }
 
 /**
- * Which of these accounts may not spend: the user row is gone, or its deletion
- * is not finished.
+ * Which of these accounts may not spend: the user row is gone, the account is
+ * banned, or its deletion is not finished.
  */
 export async function listBlockedSpenders(
   userIds: readonly string[],
@@ -113,6 +113,7 @@ export async function listBlockedSpenders(
     .where(
       and(
         inArray(user.id, [...userIds]),
+        isNull(user.bannedAt),
         notExists(
           db
             .select({ one: sql`1` })
