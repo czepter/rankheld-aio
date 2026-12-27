@@ -1,4 +1,13 @@
-import { and, asc, desc, eq, getTableColumns, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  getTableColumns,
+  ne,
+  sql,
+} from "drizzle-orm";
 
 import { db } from "#server/db";
 import { recommendationRules } from "#server/db/schema.postgres";
@@ -60,4 +69,19 @@ export async function listByProject(
       desc(recommendationRules.count),
       asc(recommendationRules.ruleKey),
     );
+}
+
+/** Count of non-"tidy" ("fix") rules for a project; matches `toRule` section mapping. */
+export async function countFixByProject(projectId: number): Promise<number> {
+  const [row] = await db
+    .select({ total: count() })
+    .from(recommendationRules)
+    .where(
+      and(
+        eq(recommendationRules.projectId, projectId),
+        ne(recommendationRules.section, "tidy"),
+      ),
+    );
+
+  return Number(row?.total ?? 0);
 }

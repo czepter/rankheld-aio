@@ -176,12 +176,23 @@ export async function getProjectRecommendations(
   };
 }
 
-/** Sidebar badge: fix rows plus open cards. */
+/** Sidebar badge: fix rows plus open cards (capped at MAX_OPEN_CARDS). */
 export async function getProjectRecommendationsCount(
   actor: Actor,
   projectCuid: string,
 ): Promise<RecommendationsCountResponse> {
-  const report = await getProjectRecommendations(actor, projectCuid);
+  const project = await requireProjectAccess(
+    actor,
+    projectCuid,
+    "project.read",
+  );
 
-  return { count: report.rules.fix.length + report.cards.length };
+  const [fixRuleCount, openCardCount] = await withDbRetry(() =>
+    Promise.all([
+      ruleRepo.countFixByProject(project.id),
+      cardRepo.countOpen(project.id),
+    ]),
+  );
+
+  return { count: fixRuleCount + Math.min(openCardCount, MAX_OPEN_CARDS) };
 }
