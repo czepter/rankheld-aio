@@ -4,6 +4,7 @@ import * as trackedKeywordRepo from "#server/repositories/tracked-keyword.repo";
 import {
   isSerpFetchFrequency,
   maxSerpFetchFrequency,
+  type SerpFetchFrequency,
 } from "~~/shared/utils/serp-fetch-frequency";
 import { normalizeSerpKeyword } from "~~/shared/utils/serp-keyword-normalize";
 import { ServiceError } from "#server/services/errors";
@@ -122,6 +123,45 @@ export async function recomputeSerpKeywordFrequency(
   const resolved = maxSerpFetchFrequency(frequencies);
 
   await serpKeywordRepo.updateFetchFrequency(serpKeywordId, resolved);
+}
+
+/**
+ * Batched sibling of `recomputeSerpKeywordFrequency`: resolves and persists
+ * `MAX(fetch_frequency)` across active `tracked_keywords` rows for every unit
+ * in `serpKeywordIds` in O(1) DB round trips. Units with 0 active rows are
+ * skipped so paused units keep their last cadence without logging a switch.
+ */
+export async function recomputeSerpKeywordFrequencies(
+  serpKeywordIds: Iterable<number>,
+): Promise<void> {
+  const uniqueIds = [...new Set(serpKeywordIds)];
+  if (uniqueIds.length === 0) return;
+
+  const rows =
+    await trackedKeywordRepo.listActiveFetchFrequenciesBySerpKeywordIds(
+      uniqueIds,
+    );
+
+  const frequenciesByUnit = new Map<number, SerpFetchFrequency[]>();
+  for (const row of rows) {
+    if (!isSerpFetchFrequency(row.fetchFrequency)) continue;
+    const list = frequenciesByUnit.get(row.serpKeywordId);
+    if (list) {
+      list.push(row.fetchFrequency);
+    } else {
+      frequenciesByUnit.set(row.serpKeywordId, [row.fetchFrequency]);
+    }
+  }
+
+  const desired = new Map<number, SerpFetchFrequency>();
+  for (const [serpKeywordId, frequencies] of frequenciesByUnit) {
+    // A paused unit (absent from `frequenciesByUnit`) is not measured; falling
+    // back to the default would log a switch on every pause and reactivation.
+    desired.set(serpKeywordId, maxSerpFetchFrequency(frequencies));
+  }
+
+  if (desired.size === 0) return;
+  await serpKeywordRepo.updateFetchFrequencies(desired);
 }
 
 /**

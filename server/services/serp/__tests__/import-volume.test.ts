@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   upsertSearchVolume: vi.fn(async () => {}),
+  upsertSearchVolumes: vi.fn(async () => {}),
   recordWorkerTaskEvent: vi.fn(async () => {}),
 }));
 
@@ -9,6 +10,7 @@ vi.mock("#server/db", () => ({ db: {} }));
 vi.mock("#server/repositories/serp-keyword.repo", () => ({
   selectPendingVolumeUnits: vi.fn(),
   upsertSearchVolume: mocks.upsertSearchVolume,
+  upsertSearchVolumes: mocks.upsertSearchVolumes,
 }));
 vi.mock("#server/services/observability/worker-task-audit", () => ({
   recordWorkerTaskEvent: mocks.recordWorkerTaskEvent,
@@ -22,7 +24,7 @@ describe("importVolumeResult", () => {
     vi.clearAllMocks();
   });
 
-  it("writes monthly null sentinels for keywords omitted from a 20000 result", async () => {
+  it("writes returned rows and monthly null sentinels in a single batch call on 20000", async () => {
     const payload = {
       tasks: [
         {
@@ -62,9 +64,9 @@ describe("importVolumeResult", () => {
       skipped: 0,
       omitted: 2,
     });
-    expect(mocks.upsertSearchVolume).toHaveBeenCalledTimes(3);
-    expect(mocks.upsertSearchVolume).toHaveBeenNthCalledWith(
-      1,
+    expect(mocks.upsertSearchVolume).not.toHaveBeenCalled();
+    expect(mocks.upsertSearchVolumes).toHaveBeenCalledTimes(1);
+    expect(mocks.upsertSearchVolumes).toHaveBeenCalledWith([
       expect.objectContaining({
         normalizedKeyword: "seo tool",
         locationCode: 2276,
@@ -75,9 +77,6 @@ describe("importVolumeResult", () => {
         competition: "MEDIUM",
         fetchedAt: expect.any(Date),
       }),
-    );
-    expect(mocks.upsertSearchVolume).toHaveBeenNthCalledWith(
-      2,
       expect.objectContaining({
         normalizedKeyword: "obscure niche",
         locationCode: 2276,
@@ -91,9 +90,6 @@ describe("importVolumeResult", () => {
         monthlySearches: null,
         fetchedAt: expect.any(Date),
       }),
-    );
-    expect(mocks.upsertSearchVolume).toHaveBeenNthCalledWith(
-      3,
       expect.objectContaining({
         normalizedKeyword: "no volume term",
         locationCode: 2276,
@@ -107,10 +103,10 @@ describe("importVolumeResult", () => {
         monthlySearches: null,
         fetchedAt: expect.any(Date),
       }),
-    );
+    ]);
   });
 
-  it("records monthly null sentinels on 40102 (No Search Results) to stop daily re-billing", async () => {
+  it("records monthly null sentinels on 40102 (No Search Results) in one batch call", async () => {
     const payload = {
       tasks: [
         {
@@ -137,22 +133,31 @@ describe("importVolumeResult", () => {
       skipped: 0,
       omitted: 2,
     });
-    expect(mocks.upsertSearchVolume).toHaveBeenCalledTimes(2);
-    for (const keyword of ["ultra specific longtail", "brand new query"]) {
-      expect(mocks.upsertSearchVolume).toHaveBeenCalledWith(
-        expect.objectContaining({
-          normalizedKeyword: keyword,
-          locationCode: 2840,
-          languageCode: "en",
-          searchVolume: null,
-          competition: null,
-          competitionIndex: null,
-          cpc: null,
-          monthlySearches: null,
-          fetchedAt: expect.any(Date),
-        }),
-      );
-    }
+    expect(mocks.upsertSearchVolumes).toHaveBeenCalledTimes(1);
+    expect(mocks.upsertSearchVolumes).toHaveBeenCalledWith([
+      expect.objectContaining({
+        normalizedKeyword: "ultra specific longtail",
+        locationCode: 2840,
+        languageCode: "en",
+        searchVolume: null,
+        competition: null,
+        competitionIndex: null,
+        cpc: null,
+        monthlySearches: null,
+        fetchedAt: expect.any(Date),
+      }),
+      expect.objectContaining({
+        normalizedKeyword: "brand new query",
+        locationCode: 2840,
+        languageCode: "en",
+        searchVolume: null,
+        competition: null,
+        competitionIndex: null,
+        cpc: null,
+        monthlySearches: null,
+        fetchedAt: expect.any(Date),
+      }),
+    ]);
     expect(mocks.recordWorkerTaskEvent).toHaveBeenCalledWith(
       expect.objectContaining({
         eventType: "completed",
@@ -161,6 +166,115 @@ describe("importVolumeResult", () => {
         summary: { rows: 0, upserted: 2, skipped: 0, omitted: 2 },
       }),
     );
+  });
+
+  it("deduplicates returned rows sharing a normalized key (last-write-wins) and lets returned rows beat omitted sentinels", async () => {
+    const payload = {
+      tasks: [
+        {
+          id: "vol-dup",
+          status_code: 20000,
+          status_message: "Ok.",
+          data: {
+            api: "keywords_data",
+            function: "search_volume",
+            location_code: 2276,
+            language_code: "de",
+            keywords: ["SEO Tool", "seo  tool", "only omitted"],
+          },
+          result: [
+            {
+              keyword: "SEO Tool",
+              search_volume: 100,
+              cpc: 1.0,
+              competition_index: 10,
+              competition: "LOW",
+              low_top_of_page_bid: 0.5,
+              high_top_of_page_bid: 1.5,
+              monthly_searches: [],
+            },
+            {
+              keyword: "seo  tool",
+              search_volume: 250,
+              cpc: 2.0,
+              competition_index: 20,
+              competition: "MEDIUM",
+              low_top_of_page_bid: 0.8,
+              high_top_of_page_bid: 2.2,
+              monthly_searches: [],
+            },
+            {
+              keyword: "   ",
+              search_volume: 999,
+            },
+          ],
+        },
+      ],
+    };
+
+    const result = await importVolumeResult(payload);
+
+    expect(result).toEqual({
+      rows: 3,
+      upserted: 2,
+      skipped: 1,
+      omitted: 1,
+    });
+    expect(mocks.upsertSearchVolumes).toHaveBeenCalledTimes(1);
+    expect(mocks.upsertSearchVolumes).toHaveBeenCalledWith([
+      expect.objectContaining({
+        normalizedKeyword: "seo tool",
+        searchVolume: 250,
+        cpc: 2.0,
+        competition: "MEDIUM",
+      }),
+      expect.objectContaining({
+        normalizedKeyword: "only omitted",
+        searchVolume: null,
+      }),
+    ]);
+  });
+
+  it("passes 1,000 volume keywords to upsertSearchVolumes in a single service call", async () => {
+    const keywords = Array.from({ length: 1_000 }, (_, i) => `keyword ${i}`);
+    const payload = {
+      tasks: [
+        {
+          id: "vol-1000",
+          status_code: 20000,
+          status_message: "Ok.",
+          data: {
+            api: "keywords_data",
+            function: "search_volume",
+            location_code: 2276,
+            language_code: "de",
+            keywords,
+          },
+          result: keywords.slice(0, 800).map((keyword, idx) => ({
+            keyword,
+            search_volume: idx + 1,
+            cpc: 1.5,
+            competition_index: 30,
+            competition: "LOW",
+            low_top_of_page_bid: 0.5,
+            high_top_of_page_bid: 1.5,
+            monthly_searches: [],
+          })),
+        },
+      ],
+    };
+
+    const result = await importVolumeResult(payload);
+
+    expect(result).toEqual({
+      rows: 800,
+      upserted: 1_000,
+      skipped: 0,
+      omitted: 200,
+    });
+    expect(mocks.upsertSearchVolumes).toHaveBeenCalledTimes(1);
+    const passedRows = mocks.upsertSearchVolumes.mock.calls[0]![0];
+    expect(passedRows).toHaveLength(1_000);
   });
 
   it("writes nothing for in-queue or errored status codes like 40602 or 40501", async () => {
@@ -187,6 +301,7 @@ describe("importVolumeResult", () => {
       omitted: 0,
       notReady: { statusCode: 40602, statusMessage: "Task In Queue." },
     });
+    expect(mocks.upsertSearchVolumes).not.toHaveBeenCalled();
     expect(mocks.upsertSearchVolume).not.toHaveBeenCalled();
   });
 });

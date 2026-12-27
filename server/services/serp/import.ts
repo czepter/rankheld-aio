@@ -447,8 +447,7 @@ export async function importVolumeResult(payload: unknown): Promise<{
 
   const now = new Date();
   const rows = parseVolumePayload(payload);
-  const seenKeywords = new Set<string>();
-  let upserted = 0;
+  const rowsByKey = new Map<string, serpKeywordRepo.UpsertSearchVolumeInput>();
   let skipped = 0;
   for (const row of rows) {
     if (row.locationCode === null || row.languageCode === null) {
@@ -464,8 +463,8 @@ export async function importVolumeResult(payload: unknown): Promise<{
       skipped += 1;
       continue;
     }
-    seenKeywords.add(normalizedKeyword);
-    await serpKeywordRepo.upsertSearchVolume({
+    const key = `${normalizedKeyword}|${row.locationCode}|${row.languageCode}`;
+    rowsByKey.set(key, {
       normalizedKeyword,
       locationCode: row.locationCode,
       languageCode: row.languageCode,
@@ -478,7 +477,6 @@ export async function importVolumeResult(payload: unknown): Promise<{
       monthlySearches: row.monthlySearches,
       fetchedAt: now,
     });
-    upserted += 1;
   }
 
   let omitted = 0;
@@ -489,8 +487,10 @@ export async function importVolumeResult(payload: unknown): Promise<{
     const request = parseVolumeTaskRequest(payload);
     if (request.locationCode !== null && request.languageCode !== null) {
       for (const normalizedKeyword of request.keywords) {
-        if (seenKeywords.has(normalizedKeyword)) continue;
-        await serpKeywordRepo.upsertSearchVolume({
+        const key = `${normalizedKeyword}|${request.locationCode}|${request.languageCode}`;
+        // Returned rows win over omitted sentinels.
+        if (rowsByKey.has(key)) continue;
+        rowsByKey.set(key, {
           normalizedKeyword,
           locationCode: request.locationCode,
           languageCode: request.languageCode,
@@ -503,11 +503,16 @@ export async function importVolumeResult(payload: unknown): Promise<{
           monthlySearches: null,
           fetchedAt: now,
         });
-        upserted += 1;
         omitted += 1;
       }
     }
   }
+
+  const toUpsert = [...rowsByKey.values()];
+  if (toUpsert.length > 0) {
+    await serpKeywordRepo.upsertSearchVolumes(toUpsert);
+  }
+  const upserted = toUpsert.length;
 
   await recordWorkerTaskEvent({
     source: "api",

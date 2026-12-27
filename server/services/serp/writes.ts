@@ -6,7 +6,10 @@ import {
   type SerpFetchFrequency,
 } from "~~/shared/utils/serp-fetch-frequency";
 import { withOwnerLock } from "./budget";
-import { recomputeSerpKeywordFrequency } from "./keyword-units";
+import {
+  recomputeSerpKeywordFrequencies,
+  recomputeSerpKeywordFrequency,
+} from "./keyword-units";
 import { assertMeasurementQuota } from "./measurement-quota";
 
 /**
@@ -138,40 +141,23 @@ async function applyTrackedKeywordUpdate(
 }
 
 /**
- * Upper bound on how many ids a single bulk-* request may carry. Each id in
- * `bulkUpdateTrackedKeywords` costs one SELECT + one UPDATE, plus a
- * recompute when `active` changes — i.e. up to ~4 sequential DB round trips
- * per id, all inside one request/response cycle (see that function's doc
- * comment for why this isn't Promise.all or a single set-based UPDATE like
- * `bulkUpdateTrackedKeywordFetchFrequency`). 200 keeps the worst case
- * (toggling `active` on every row) at roughly 800 round trips — noticeably
- * slower than instant, but well short of a gateway timeout — while staying
- * far above what a manual multi-select in the UI would realistically target
- * in one action. `toggleAllVisible` on a large, unfiltered project can
- * exceed this; the adapters reject that with 400 rather than accept a
- * request that would otherwise time out and roll the whole batch back.
+ * Upper bound on how many ids a single bulk-* request may carry. Kept as a
+ * request-size guardrail at the adapter layer even after batching bulk writes
+ * to O(1) DB round trips.
  */
 export { MAX_BULK_TRACKED_KEYWORD_IDS } from "~~/shared/utils/tracked-keyword-bulk";
 
 /**
- * Applies one patch across many tracked keywords. Delegates per-keyword to
- * updateTrackedKeyword so ownership checks, group-pin semantics and any
- * re-enqueue side effects stay in exactly one place — bulk is a loop with a
- * count, not a second write path. Keywords the project doesn't own are
- * skipped, not fatal: a stale client selection must not fail the whole
- * batch.
+ * Applies one patch across many tracked keywords in O(1) DB round trips.
+ * Keywords the project doesn't own are silently excluded by the project-scoped
+ * WHERE predicate: a stale client selection must not fail the whole batch.
  *
- * Deduplicates `cuids` before looping — the UI happens to only ever supply a
- * unique selection today, but this function has no other way to guarantee
- * that, and a duplicate would otherwise inflate `updated` and redo the same
- * writes for no reason.
- *
- * The whole batch runs under the owner lock, in one transaction, like the
- * other tracking writes.
- *
- * Sequential, not Promise.all: these writes touch shared group-resolution
- * state and the batch is at most a few hundred rows (bounded by
- * MAX_BULK_TRACKED_KEYWORD_IDS at the adapter layer).
+ * Deduplicates `cuids` before running. Resolves `targetPageId` / `groupId`
+ * once upfront (returning `{ updated: 0 }` if the referenced page or group
+ * does not belong to the project, matching `applyTrackedKeywordUpdate`),
+ * updates all matching rows in one statement, and recomputes affected
+ * technical units' resolved cadence in one batched transaction when `active`
+ * or `fetchFrequency` changed.
  */
 export async function bulkUpdateTrackedKeywords(
   projectId: number,
@@ -183,17 +169,72 @@ export async function bulkUpdateTrackedKeywords(
   },
 ): Promise<{ updated: number }> {
   const uniqueCuids = [...new Set(cuids)];
+  if (uniqueCuids.length === 0) return { updated: 0 };
 
   return withOwnerLock(projectId, async () => {
     await assertPatchWithinQuota(projectId, uniqueCuids, {
       active: patch.active,
     });
-    let updated = 0;
-    for (const cuid of uniqueCuids) {
-      const result = await applyTrackedKeywordUpdate(projectId, cuid, patch);
-      if (result.ok) updated += 1;
+
+    const update: trackedKeywordRepo.TrackedKeywordPatch = {};
+
+    if (patch.active !== undefined) {
+      update.active = patch.active;
     }
-    return { updated };
+
+    if (patch.targetPageId !== undefined) {
+      if (patch.targetPageId === null) {
+        update.targetPageId = null;
+        update.targetPageUrl = null;
+      } else {
+        const page = await keywordTargetPageRepo.findTargetPageByProjectAndCuid(
+          projectId,
+          patch.targetPageId,
+        );
+        if (!page) return { updated: 0 };
+        update.targetPageId = page.id;
+        update.targetPageUrl = page.url;
+      }
+    }
+
+    if (patch.groupId !== undefined) {
+      if (patch.groupId === null) {
+        update.groupId = null;
+      } else {
+        const group = await trackedKeywordGroupRepo.findByProjectAndCuid(
+          projectId,
+          patch.groupId,
+        );
+        if (!group) return { updated: 0 };
+        update.groupId = group.id;
+      }
+    }
+
+    if (Object.keys(update).length === 0) {
+      return {
+        updated: await trackedKeywordRepo.countByProjectAndCuids(
+          projectId,
+          uniqueCuids,
+        ),
+      };
+    }
+
+    const updatedRows = await trackedKeywordRepo.bulkUpdateByProjectAndCuids(
+      projectId,
+      uniqueCuids,
+      update,
+    );
+
+    if (
+      updatedRows.length > 0 &&
+      (update.active !== undefined || update.fetchFrequency !== undefined)
+    ) {
+      await recomputeSerpKeywordFrequencies(
+        updatedRows.map((row) => row.serpKeywordId),
+      );
+    }
+
+    return { updated: updatedRows.length };
   });
 }
 
@@ -201,7 +242,8 @@ export async function bulkUpdateTrackedKeywords(
  * Relocated from `bulk-frequency.post.ts` (Task 6 of the sub-project 4
  * plan). `isSerpFetchFrequency` validation stays the adapter's job (it needs
  * to 400 before any DB write) — this service assumes `fetchFrequency` is
- * already validated and just does the bulk update + per-unit recompute.
+ * already validated and does one bulk update + one batched recompute across
+ * affected technical units.
  */
 export async function bulkUpdateTrackedKeywordFetchFrequency(
   projectId: number,
@@ -227,8 +269,8 @@ async function bulkFrequencyLocked(
     );
 
   const distinctUnits = [...new Set(updated.map((r) => r.serpKeywordId))];
-  for (const serpKeywordId of distinctUnits) {
-    await recomputeSerpKeywordFrequency(serpKeywordId);
+  if (distinctUnits.length > 0) {
+    await recomputeSerpKeywordFrequencies(distinctUnits);
   }
 
   return { updated: updated.length };

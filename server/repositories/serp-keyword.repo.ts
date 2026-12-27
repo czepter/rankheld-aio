@@ -4,6 +4,7 @@ import { db } from "#server/db";
 import { keywordSearchVolume, serpKeywords } from "#server/db/schema.postgres";
 import * as serpKeywordFrequencyChangeRepo from "#server/repositories/serp-keyword-frequency-change.repo";
 import { activeTrackingExists } from "#server/repositories/tracked-keyword.repo";
+import type { SerpFetchFrequency } from "~~/shared/utils/serp-fetch-frequency";
 
 export type SerpKeywordRow = typeof serpKeywords.$inferSelect;
 export type NewSerpKeywordRow = typeof serpKeywords.$inferInsert;
@@ -123,6 +124,71 @@ export async function updateFetchFrequency(
       },
       tx,
     );
+  });
+}
+
+/**
+ * Batched sibling of `updateFetchFrequency`: updates resolved cadences for a
+ * map of technical units inside a single transaction.
+ *
+ * Rows are locked in ascending id order (`ORDER BY id ASC FOR NO KEY UPDATE`)
+ * so concurrent bulk updates across owners touching overlapping shared
+ * `serp_keywords` cannot deadlock. Only units whose cadence actually changed
+ * are updated, grouped by target frequency (at most 3 UPDATE statements), and
+ * all cadence-switch log entries are inserted in a single batch statement.
+ *
+ * No-ops without opening a transaction when `updates` is empty.
+ */
+export async function updateFetchFrequencies(
+  updates: ReadonlyMap<number, SerpFetchFrequency>,
+): Promise<void> {
+  if (updates.size === 0) return;
+
+  const sortedIds = [...updates.keys()].sort((a, b) => a - b);
+
+  await db.transaction(async (tx) => {
+    const units = await tx
+      .select({
+        id: serpKeywords.id,
+        fetchFrequency: serpKeywords.fetchFrequency,
+      })
+      .from(serpKeywords)
+      .where(inArray(serpKeywords.id, sortedIds))
+      .orderBy(asc(serpKeywords.id))
+      .for("no key update");
+
+    const idsByFrequency = new Map<SerpFetchFrequency, number[]>();
+    const changes: serpKeywordFrequencyChangeRepo.NewSerpKeywordFrequencyChange[] =
+      [];
+
+    for (const unit of units) {
+      const next = updates.get(unit.id);
+      if (!next || unit.fetchFrequency === next) continue;
+
+      const bucket = idsByFrequency.get(next);
+      if (bucket) {
+        bucket.push(unit.id);
+      } else {
+        idsByFrequency.set(next, [unit.id]);
+      }
+
+      changes.push({
+        serpKeywordId: unit.id,
+        previousFrequency: unit.fetchFrequency,
+        fetchFrequency: next,
+      });
+    }
+
+    if (changes.length === 0) return;
+
+    for (const [fetchFrequency, ids] of idsByFrequency) {
+      await tx
+        .update(serpKeywords)
+        .set({ fetchFrequency })
+        .where(inArray(serpKeywords.id, ids));
+    }
+
+    await serpKeywordFrequencyChangeRepo.insertMany(changes, tx);
   });
 }
 
@@ -379,10 +445,12 @@ export type UpsertSearchVolumeInput = {
   fetchedAt: Date;
 };
 
+export const SEARCH_VOLUME_UPSERT_BATCH_SIZE = 500;
+
 /**
  * Upsert a `keyword_search_volume` row, keyed on the
- * `(normalizedKeyword, locationCode, languageCode)` unique index. Consumed
- * by `importVolumeResult`.
+ * `(normalizedKeyword, locationCode, languageCode)` unique index. Kept for
+ * single-row callers such as `recordEmptySearchVolumes`.
  */
 export async function upsertSearchVolume(
   row: UpsertSearchVolumeInput,
@@ -407,6 +475,52 @@ export async function upsertSearchVolume(
         fetchedAt: row.fetchedAt,
       },
     });
+}
+
+/**
+ * Batch-upsert `keyword_search_volume` rows, deduplicated on
+ * `(normalizedKeyword, locationCode, languageCode)` (last-write-wins) before
+ * chunking into statements of `SEARCH_VOLUME_UPSERT_BATCH_SIZE` (500) rows.
+ * Deduplicating up front prevents Postgres error `21000` ("ON CONFLICT DO
+ * UPDATE command cannot affect row a second time") when a payload contains
+ * multiple strings normalizing to the same unique key. No-ops with 0 queries
+ * on empty input.
+ */
+export async function upsertSearchVolumes(
+  rows: readonly UpsertSearchVolumeInput[],
+): Promise<void> {
+  if (rows.length === 0) return;
+
+  const dedupedByKey = new Map<string, UpsertSearchVolumeInput>();
+  for (const row of rows) {
+    const key = `${row.normalizedKeyword}|${row.locationCode}|${row.languageCode}`;
+    dedupedByKey.set(key, row);
+  }
+  const deduped = [...dedupedByKey.values()];
+
+  for (let i = 0; i < deduped.length; i += SEARCH_VOLUME_UPSERT_BATCH_SIZE) {
+    const batch = deduped.slice(i, i + SEARCH_VOLUME_UPSERT_BATCH_SIZE);
+    await db
+      .insert(keywordSearchVolume)
+      .values(batch)
+      .onConflictDoUpdate({
+        target: [
+          keywordSearchVolume.normalizedKeyword,
+          keywordSearchVolume.locationCode,
+          keywordSearchVolume.languageCode,
+        ],
+        set: {
+          searchVolume: sql`excluded.search_volume`,
+          cpc: sql`excluded.cpc`,
+          competitionIndex: sql`excluded.competition_index`,
+          competition: sql`excluded.competition`,
+          lowTopOfPageBid: sql`excluded.low_top_of_page_bid`,
+          highTopOfPageBid: sql`excluded.high_top_of_page_bid`,
+          monthlySearches: sql`excluded.monthly_searches`,
+          fetchedAt: sql`excluded.fetched_at`,
+        },
+      });
+  }
 }
 
 /**
