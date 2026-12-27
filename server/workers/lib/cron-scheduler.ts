@@ -663,7 +663,9 @@ export async function scheduleDailyPageDiscovery() {
 }
 
 /**
- * Schedule a cron job to check GSC freshness for all connected properties every 3 hours
+ * Schedule a cron job to check GSC freshness for all connected properties every 3 hours.
+ * Connections that need the user to reconnect (`reauthRequiredAt`) are skipped so the
+ * three-hourly fan-out does not repeatedly hit Google with known-expired credentials.
  */
 export async function scheduleGscFreshnessProbe() {
   const log = scheduleLogger("gsc-freshness-probe", GSC_FRESHNESS_PROBE_CRON);
@@ -689,10 +691,18 @@ export async function scheduleGscFreshnessProbe() {
         log.info({ properties: properties.length }, "fanning out");
 
         for (const property of properties) {
-          if (!property.gscConnection) {
+          if (
+            !property.gscConnection ||
+            property.gscConnection.reauthRequiredAt
+          ) {
             log.debug(
-              { projectGscPropertyId: property.id },
-              "skipped property without a GSC connection",
+              {
+                projectGscPropertyId: property.id,
+                reason: !property.gscConnection
+                  ? "no_connection"
+                  : "reauth_required",
+              },
+              "skipped property for GSC freshness probe",
             );
             skipped++;
             continue;
@@ -747,8 +757,8 @@ export async function scheduleGscFreshnessProbe() {
             await recordWorkerTaskEvent({
               source: "cron",
               eventType: "failed",
-              taskName: "gsc-incremental",
-              queueName: "gsc-incremental",
+              taskName: "gsc-freshness-probe",
+              queueName: "gsc-freshness-probe",
               cronExpression: GSC_FRESHNESS_PROBE_CRON,
               triggeredBy: "three-hour-cron",
               projectGscPropertyId: property.id,
