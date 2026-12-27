@@ -18,10 +18,10 @@ import {
   summarizeUnattributedProjectPageRows,
   canonicalProjectPageIdentities,
   classifyProjectPageLifecycle,
+  createProjectPageCanonicalResolver,
   filterProjectPagesByHttpStatus,
   pageIdentityKey,
   preferredPageIdentity,
-  resolveCanonicalProjectPageIdentity,
   statusBucket,
   summarizeProjectPages,
   type ProjectPageIdentity,
@@ -216,6 +216,7 @@ export async function getProjectPages(
   const pageIdentityByUrl = new Map(
     pageIdentities.map((page) => [page.url, page]),
   );
+  const canonicalResolver = createProjectPageCanonicalResolver(pageIdentities);
   const trendBuckets = new Map<string, DailyPageTrendBucket>();
 
   for (const row of typedPageRows) {
@@ -225,7 +226,7 @@ export async function getProjectPages(
           pageIdentityByUrl.get(row.pageUrl))
         : pageIdentityByUrl.get(row.pageUrl);
     const canonicalIdentity = matchedIdentity
-      ? resolveCanonicalProjectPageIdentity(matchedIdentity, pageIdentities)
+      ? canonicalResolver.resolveCanonical(matchedIdentity)
       : null;
     const trendKey = canonicalIdentity?.url ?? row.pageUrl;
 

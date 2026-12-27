@@ -1,8 +1,5 @@
 <script setup lang="ts">
-import type {
-  ProjectOverviewData,
-  ProjectPageListItem,
-} from "~/composables/useProjectData";
+import type { ProjectOverviewData } from "~/composables/useProjectData";
 import { countryWithArticle } from "~/utils/country-article";
 import {
   activeGscPeriod,
@@ -27,7 +24,6 @@ import {
 import {
   clicksPerDay,
   positionBars,
-  topPageRows,
   type QueryInsights,
 } from "~/utils/search-console-section";
 import { sectionState, type SectionState } from "~/utils/section-state";
@@ -184,7 +180,6 @@ const domainName = computed(() => displayDomain(project.value?.domain ?? ""));
 const [
   freshnessRequest,
   overviewRequest,
-  pagesRequest,
   insightsRequest,
   notesRequest,
   changesRequest,
@@ -197,11 +192,6 @@ const [
   useSectionResource<ProjectOverviewData>(
     projectId,
     "overview",
-    filterQueryString,
-  ),
-  useSectionResource<{ pages: ProjectPageListItem[] }>(
-    projectId,
-    "pages",
     filterQueryString,
   ),
   useSectionResource<QueryInsights>(
@@ -312,9 +302,6 @@ const overviewState = computed<SectionState>(() =>
       : mixedLoading.value
         ? "loading"
         : "ready",
-);
-const pagesState = computed(() =>
-  sectionState(pagesRequest.status.value, pagesRequest.data.value),
 );
 const insightsState = computed(() =>
   sectionState(insightsRequest.status.value, insightsRequest.data.value),
@@ -555,38 +542,26 @@ const barsSubtitle = computed(() => {
     : undefined;
 });
 
-/* Google lists its pages from the page request; Bing and both from the
-   overview, which already carries the combined top pages. */
+/* Every source reads its top pages from the overview response, which already
+   carries the canonicalized top pages for Google, Bing, and both combined. */
 const topPages = computed(() => {
-  if (view.value !== "google") {
-    const pages = (overview.value?.topPages ?? [])
-      .filter((page) => page.clicks > 0)
-      .slice(0, 5);
-    const first = pages[0]?.clicks ?? 0;
-    return pages.map((page) => ({
-      id: page.id,
-      url: page.url,
-      path: displayProjectRelativeUrl(page.url, domainName.value),
-      secondary: t("searchConsole.positionOf", {
-        position: page.position === null ? "—" : decimal(page.position),
-      }),
-      value: count(page.clicks),
-      pct: first > 0 ? (page.clicks / first) * 100 : 0,
-    }));
-  }
-  return pagesState.value === "ready"
-    ? topPageRows(
-        pagesRequest.data.value!.pages,
-        domainName.value,
-        t,
-        locale.value,
-      )
-    : [];
+  const pages = (overview.value?.topPages ?? [])
+    .filter((page) => page.clicks > 0)
+    .slice(0, 5);
+  const first = pages[0]?.clicks ?? 0;
+  return pages.map((page) => ({
+    id: page.id,
+    url: page.url,
+    path: displayProjectRelativeUrl(page.url, domainName.value),
+    secondary: t("searchConsole.positionOf", {
+      position: page.position === null ? "—" : decimal(page.position),
+    }),
+    value: count(page.clicks),
+    pct: first > 0 ? (page.clicks / first) * 100 : 0,
+  }));
 });
 const pagesNotice = computed(() => {
-  const state =
-    view.value === "google" ? pagesState.value : overviewState.value;
-  if (state !== "ready") return stateNotice(state);
+  if (overviewState.value !== "ready") return stateNotice(overviewState.value);
   return topPages.value.length === 0 ? t("searchConsole.noData") : null;
 });
 

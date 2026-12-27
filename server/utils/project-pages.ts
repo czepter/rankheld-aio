@@ -123,19 +123,33 @@ export function normalizeProjectPageHttpStatusFilter(
     : null;
 }
 
-export function pageIdentityKey(value: string): string | null {
+type ParsedPageUrl = {
+  identityKey: string | null;
+  rankBits: number;
+};
+
+function parsePageUrl(value: string): ParsedPageUrl {
   try {
     const url = new URL(value);
+    const isClean = url.search === "" && url.hash === "";
     const pathname = url.pathname.replace(/\/+$/, "") || "/";
+    const identityKey =
+      pathname !== "/" && !isClean
+        ? null
+        : `${url.host.toLowerCase()}${pathname}`;
+    const usesHttps = url.protocol === "https:";
+    const hasTrailingSlash = url.pathname !== "/" && url.pathname.endsWith("/");
+    const rankBits =
+      (isClean ? 4 : 0) | (usesHttps ? 2 : 0) | (hasTrailingSlash ? 1 : 0);
 
-    if (pathname !== "/" && (url.search !== "" || url.hash !== "")) {
-      return null;
-    }
-
-    return `${url.host.toLowerCase()}${pathname}`;
+    return { identityKey, rankBits };
   } catch {
-    return null;
+    return { identityKey: null, rankBits: 0 };
   }
+}
+
+export function pageIdentityKey(value: string): string | null {
+  return parsePageUrl(value).identityKey;
 }
 
 export type SitemapState = "listed" | "redirect-target-listed" | "missing";
@@ -179,40 +193,23 @@ function canonicalPageIdentityKey(page: ProjectPageIdentity) {
   );
 }
 
+function pageEquivalenceKeysList(page: ProjectPageIdentity): string[] {
+  const urlKey = pageIdentityKey(page.url);
+  const canonicalKey =
+    (page.canonicalUrl
+      ? page.canonicalUrl === page.url
+        ? urlKey
+        : pageIdentityKey(page.canonicalUrl)
+      : null) ?? urlKey;
+
+  if (!canonicalKey) return [];
+  return urlKey && urlKey !== canonicalKey
+    ? [canonicalKey, urlKey]
+    : [canonicalKey];
+}
+
 function pageEquivalenceKeys(page: ProjectPageIdentity) {
-  return new Set(
-    [canonicalPageIdentityKey(page), pageIdentityKey(page.url)].filter(
-      (key): key is string => Boolean(key),
-    ),
-  );
-}
-
-function isCleanPageUrl(value: string) {
-  try {
-    const url = new URL(value);
-    return (
-      pageIdentityKey(value) !== null && url.search === "" && url.hash === ""
-    );
-  } catch {
-    return false;
-  }
-}
-
-function hasTrailingSlash(value: string) {
-  try {
-    const url = new URL(value);
-    return url.pathname !== "/" && url.pathname.endsWith("/");
-  } catch {
-    return false;
-  }
-}
-
-function usesHttps(value: string) {
-  try {
-    return new URL(value).protocol === "https:";
-  } catch {
-    return false;
-  }
+  return new Set(pageEquivalenceKeysList(page));
 }
 
 export function preferredPageIdentity<T extends ProjectPageIdentity>(
@@ -221,25 +218,11 @@ export function preferredPageIdentity<T extends ProjectPageIdentity>(
 ): T {
   if (!current) return candidate;
 
-  const candidateIsClean = isCleanPageUrl(candidate.url);
-  const currentIsClean = isCleanPageUrl(current.url);
+  const candidateRank = parsePageUrl(candidate.url).rankBits;
+  const currentRank = parsePageUrl(current.url).rankBits;
 
-  if (candidateIsClean !== currentIsClean) {
-    return candidateIsClean ? candidate : current;
-  }
-
-  const candidateUsesHttps = usesHttps(candidate.url);
-  const currentUsesHttps = usesHttps(current.url);
-
-  if (candidateUsesHttps !== currentUsesHttps) {
-    return candidateUsesHttps ? candidate : current;
-  }
-
-  const candidateHasTrailingSlash = hasTrailingSlash(candidate.url);
-  const currentHasTrailingSlash = hasTrailingSlash(current.url);
-
-  if (candidateHasTrailingSlash !== currentHasTrailingSlash) {
-    return candidateHasTrailingSlash ? candidate : current;
+  if (candidateRank !== currentRank) {
+    return candidateRank > currentRank ? candidate : current;
   }
 
   return candidate.id < current.id ? candidate : current;
@@ -287,6 +270,197 @@ function calculatePositionChange(
   return Math.round((previousPosition - recentPosition) * 10) / 10;
 }
 
+type IndexedPageEntry<T extends ProjectPageIdentity> = {
+  page: T;
+  index: number;
+  rankBits: number;
+  keys: readonly string[];
+};
+
+function preferIndexedEntry<T extends ProjectPageIdentity>(
+  current: IndexedPageEntry<T> | undefined,
+  candidate: IndexedPageEntry<T>,
+): IndexedPageEntry<T> {
+  if (!current) return candidate;
+  if (candidate.rankBits !== current.rankBits) {
+    return candidate.rankBits > current.rankBits ? candidate : current;
+  }
+  if (candidate.page.id !== current.page.id) {
+    return candidate.page.id < current.page.id ? candidate : current;
+  }
+  return candidate.index < current.index ? candidate : current;
+}
+
+export type ProjectPageCanonicalResolver<
+  T extends ProjectPageIdentity = ProjectPageIdentity,
+> = {
+  resolveEquivalent: (selectedPage: T) => T[];
+  resolveCanonical: (selectedPage: T) => T;
+  canonicalPages: () => T[];
+};
+
+/**
+ * Pre-indexes `pageIdentities` by equivalence key and precomputes the
+ * `preferredPageIdentity` winner per key in O(N), turning repeated
+ * `resolveEquivalent`, `resolveCanonical`, and `canonicalPages` lookups from
+ * O(N) each into O(1) (or O(|variants|)) while preserving exact 1-hop
+ * key-overlap semantics and `(isClean, usesHttps, hasTrailingSlash, -id)`
+ * tie-breaking order.
+ */
+export function createProjectPageCanonicalResolver<
+  T extends ProjectPageIdentity,
+>(pageIdentities: readonly T[]): ProjectPageCanonicalResolver<T> {
+  const entries: IndexedPageEntry<T>[] = new Array(pageIdentities.length);
+  const entryByPageRef = new Map<T, IndexedPageEntry<T>>();
+  const pagesByKey = new Map<string, IndexedPageEntry<T>[]>();
+  const bestByKey = new Map<string, IndexedPageEntry<T>>();
+
+  for (let index = 0; index < pageIdentities.length; index++) {
+    const page = pageIdentities[index]!;
+    const parsedUrl = parsePageUrl(page.url);
+    const urlKey = parsedUrl.identityKey;
+    const canonicalKey =
+      (page.canonicalUrl
+        ? page.canonicalUrl === page.url
+          ? urlKey
+          : pageIdentityKey(page.canonicalUrl)
+        : null) ?? urlKey;
+
+    let keys: readonly string[];
+    if (!canonicalKey) {
+      keys = [];
+    } else if (urlKey && urlKey !== canonicalKey) {
+      keys = [canonicalKey, urlKey];
+    } else {
+      keys = [canonicalKey];
+    }
+
+    const entry: IndexedPageEntry<T> = {
+      page,
+      index,
+      rankBits: parsedUrl.rankBits,
+      keys,
+    };
+    entries[index] = entry;
+    if (!entryByPageRef.has(page)) {
+      entryByPageRef.set(page, entry);
+    }
+
+    for (const key of keys) {
+      const bucket = pagesByKey.get(key);
+      if (bucket) {
+        bucket.push(entry);
+      } else {
+        pagesByKey.set(key, [entry]);
+      }
+      bestByKey.set(key, preferIndexedEntry(bestByKey.get(key), entry));
+    }
+  }
+
+  const keysFor = (selectedPage: T): readonly string[] =>
+    entryByPageRef.get(selectedPage)?.keys ??
+    pageEquivalenceKeysList(selectedPage);
+
+  const resolveEquivalent = (selectedPage: T): T[] => {
+    const keys = keysFor(selectedPage);
+    if (keys.length === 0) return [selectedPage];
+    if (keys.length === 1) {
+      const bucket = pagesByKey.get(keys[0]!);
+      return bucket ? bucket.map((entry) => entry.page) : [];
+    }
+
+    const listA = pagesByKey.get(keys[0]!);
+    const listB = pagesByKey.get(keys[1]!);
+    if (!listA || listA.length === 0) {
+      return listB ? listB.map((entry) => entry.page) : [];
+    }
+    if (!listB || listB.length === 0) {
+      return listA.map((entry) => entry.page);
+    }
+
+    const merged: T[] = [];
+    let i = 0;
+    let j = 0;
+    while (i < listA.length && j < listB.length) {
+      const a = listA[i]!;
+      const b = listB[j]!;
+      if (a.index === b.index) {
+        merged.push(a.page);
+        i += 1;
+        j += 1;
+      } else if (a.index < b.index) {
+        merged.push(a.page);
+        i += 1;
+      } else {
+        merged.push(b.page);
+        j += 1;
+      }
+    }
+    while (i < listA.length) {
+      merged.push(listA[i]!.page);
+      i += 1;
+    }
+    while (j < listB.length) {
+      merged.push(listB[j]!.page);
+      j += 1;
+    }
+    return merged;
+  };
+
+  const resolveCanonical = (selectedPage: T): T => {
+    const keys = keysFor(selectedPage);
+    if (keys.length === 0) return selectedPage;
+
+    let best: IndexedPageEntry<T> | undefined;
+    for (const key of keys) {
+      const bucketBest = bestByKey.get(key);
+      if (bucketBest) {
+        best = preferIndexedEntry(best, bucketBest);
+      }
+    }
+    return best?.page as T;
+  };
+
+  const canonicalPages = (): T[] => {
+    const seenPageIds = new Set<number>();
+    const result: T[] = [];
+
+    for (const entry of entries) {
+      if (seenPageIds.has(entry.page.id)) continue;
+
+      if (entry.keys.length === 0) {
+        seenPageIds.add(entry.page.id);
+        result.push(entry.page);
+        continue;
+      }
+
+      let best: IndexedPageEntry<T> | undefined;
+      for (const key of entry.keys) {
+        const bucket = pagesByKey.get(key);
+        if (bucket) {
+          for (const variant of bucket) {
+            seenPageIds.add(variant.page.id);
+          }
+        }
+        const bucketBest = bestByKey.get(key);
+        if (bucketBest) {
+          best = preferIndexedEntry(best, bucketBest);
+        }
+      }
+
+      result.push(best!.page);
+    }
+
+    return result;
+  };
+
+  return {
+    resolveEquivalent,
+    resolveCanonical,
+    canonicalPages,
+  };
+}
+
 export function resolveEquivalentProjectPageIdentities(
   selectedPage: ProjectPageIdentity,
   pageIdentities: ProjectPageIdentity[],
@@ -296,7 +470,7 @@ export function resolveEquivalentProjectPageIdentities(
   if (selectedKeys.size === 0) return [selectedPage];
 
   return pageIdentities.filter((page) => {
-    for (const key of pageEquivalenceKeys(page)) {
+    for (const key of pageEquivalenceKeysList(page)) {
       if (selectedKeys.has(key)) return true;
     }
 
@@ -317,30 +491,7 @@ export function resolveCanonicalProjectPageIdentity(
 export function canonicalProjectPageIdentities(
   pageIdentities: ProjectPageIdentity[],
 ) {
-  const seenPageIds = new Set<number>();
-  const canonicalPages: ProjectPageIdentity[] = [];
-
-  for (const page of pageIdentities) {
-    if (seenPageIds.has(page.id)) continue;
-
-    const variants = resolveEquivalentProjectPageIdentities(
-      page,
-      pageIdentities,
-    );
-
-    for (const variant of variants) {
-      seenPageIds.add(variant.id);
-    }
-
-    canonicalPages.push(
-      variants.reduce<ProjectPageIdentity | undefined>(
-        preferredPageIdentity,
-        undefined,
-      )!,
-    );
-  }
-
-  return canonicalPages;
+  return createProjectPageCanonicalResolver(pageIdentities).canonicalPages();
 }
 
 /**
@@ -615,6 +766,7 @@ export function aggregateProjectPagePerformanceRows(
   const pageIdentityById = new Map(
     pageIdentities.map((page) => [page.id, page]),
   );
+  const canonicalResolver = createProjectPageCanonicalResolver(pageIdentities);
 
   for (const row of rows) {
     const matchedIdentity =
@@ -624,10 +776,7 @@ export function aggregateProjectPagePerformanceRows(
         : pageIdentityByUrl.get(row.pageUrl);
     if (!matchedIdentity) continue;
 
-    const page = resolveCanonicalProjectPageIdentity(
-      matchedIdentity,
-      pageIdentities,
-    );
+    const page = canonicalResolver.resolveCanonical(matchedIdentity);
     const existing = trendBuckets.get(page.url) ?? {
       recentWeightedPositionTotal: 0,
       recentWeightTotal: 0,

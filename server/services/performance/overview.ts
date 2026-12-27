@@ -253,6 +253,9 @@ export async function getProjectOverview(
     keywordQueryRows.map((row) => [row.normalizedQuery, row]),
   );
 
+  // Pre-aggregation cap of 50 (before canonical merging and `.slice(0, 10)`)
+  // keeps unattributed rows or canonical URL variants from starving the
+  // top-pages list shown on the Search Console overview.
   const topPages = (await gscDailyPageRepo.aggregatedPagesByDateRange(
     propertyIds,
     since,
@@ -260,7 +263,7 @@ export async function getProjectOverview(
     filters.country,
     recentSince,
     previousSince,
-    10,
+    50,
   )) as TopPage[];
 
   const pageIdentityRows = await pageRepo.listByProjectId(project.id);
