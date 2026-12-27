@@ -14,6 +14,11 @@ export default {
       carried: "Messung vom {date}",
       ownDomain: "Eigene Domain",
       noValue: "{date}: kein Wert",
+      noticeLabel: "Grund für fehlenden Wert am {date}",
+      prevDay: "Vorheriger Tag ohne Wert",
+      nextDay: "Nächster Tag ohne Wert",
+      close: "Hinweis schließen",
+      clusterLabel: "{count} Tage ohne Wert ({from}–{to})",
     },
     features: {
       compareSites: "Weitere Websites",

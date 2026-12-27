@@ -14,6 +14,11 @@ export default {
       carried: "measured {date}",
       ownDomain: "Own domain",
       noValue: "{date}: no value",
+      noticeLabel: "Reason for missing value on {date}",
+      prevDay: "Previous day without value",
+      nextDay: "Next day without value",
+      close: "Close notice",
+      clusterLabel: "{count} days without value ({from}–{to})",
     },
     features: {
       compareSites: "Similar sites",
