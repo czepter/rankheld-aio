@@ -8,6 +8,7 @@ const BASE = "/v3/ai_optimization/chat_gpt/llm_scraper";
 export const chatgptEngine: AiEngine = {
   key: "chatgpt",
   taskPostPath: `${BASE}/task_post`,
+  tasksReadyPath: `${BASE}/tasks_ready`,
   taskGetPath: (id) => `${BASE}/task_get/advanced/${id}`,
   buildTask: baseTask,
   parseResult: parseScraperResult,

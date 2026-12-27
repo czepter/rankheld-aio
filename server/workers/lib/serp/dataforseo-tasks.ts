@@ -5,7 +5,7 @@ import {
 } from "#server/services/provider/errors";
 import { toProviderError } from "#server/services/provider/transport-errors";
 
-import { extractTaskPosts } from "./dataforseo";
+import { extractTaskPosts, parseReadyTasks } from "./dataforseo";
 import type { SerpTaskPost } from "./provider";
 
 /**
@@ -46,4 +46,12 @@ export async function getDataForSeoTask(path: string): Promise<unknown> {
   } catch (error) {
     throw toProviderError(error);
   }
+}
+
+/** Lists ready task ids and tags from a `tasks_ready` endpoint. Free of charge. */
+export async function listReadyDataForSeoTasks(
+  path: string,
+): Promise<{ id: string; tag: string }[]> {
+  const payload = await getDataForSeoTask(path);
+  return parseReadyTasks(payload);
 }

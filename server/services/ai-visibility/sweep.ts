@@ -10,7 +10,10 @@ import { isTransientDataForSeoStatus } from "#server/services/provider/errors";
 import { adjustPostedSerpTaskCost } from "#server/services/provider/task-ledger";
 import { projectDomain } from "#server/services/serp/constants";
 import { getTaskStatus } from "#server/workers/lib/serp/dataforseo";
-import { getDataForSeoTask } from "#server/workers/lib/serp/dataforseo-tasks";
+import {
+  getDataForSeoTask,
+  listReadyDataForSeoTasks,
+} from "#server/workers/lib/serp/dataforseo-tasks";
 
 import { isLinked, isMentioned } from "./detection";
 import { findAiEngine } from "./engines";
@@ -121,6 +124,7 @@ export async function importAiVisibilityResult(
 }
 
 export type AiSweepSummary = {
+  recovered: number;
   done: number;
   no_answer: number;
   failed: number;
@@ -130,13 +134,63 @@ export type AiSweepSummary = {
 };
 
 /**
- * The retrieval: fetches what is due, gives up what is too old and closes the
- * runs with nothing left to wait for. `task_get` is free of charge.
+ * Recovers task ids for pending rows whose `task_post` response was lost
+ * (timeout or dropped connection), by matching exact tags against each
+ * engine's free `tasks_ready` endpoint. Only engines with at least one
+ * unconfirmed pending row are polled — normal runs make 0 extra HTTP calls.
+ */
+async function recoverUnconfirmedTaskIds(postedBefore: Date): Promise<number> {
+  const unconfirmed = await resultRepo.listPendingUnconfirmed(
+    postedBefore,
+    SWEEP_LIMIT,
+  );
+  if (unconfirmed.length === 0) return 0;
+
+  const byEngine = new Map<string, Map<string, AiVisibilityResultRow>>();
+  for (const row of unconfirmed) {
+    let byTag = byEngine.get(row.engine);
+    if (!byTag) {
+      byTag = new Map();
+      byEngine.set(row.engine, byTag);
+    }
+    byTag.set(row.tag, row);
+  }
+
+  let recovered = 0;
+  for (const [engineKey, rowsByTag] of byEngine) {
+    const engine = findAiEngine(engineKey);
+    if (!engine) continue;
+    try {
+      const ready = await listReadyDataForSeoTasks(engine.tasksReadyPath);
+      for (const task of ready) {
+        if (!task.tag) continue;
+        const row = rowsByTag.get(task.tag);
+        if (!row) continue;
+        if (await resultRepo.bindProviderTaskId(row.id, task.id)) {
+          rowsByTag.delete(task.tag);
+          recovered += 1;
+        }
+      }
+    } catch (error) {
+      log.warn(
+        { err: error, engine: engineKey },
+        "could not list ready AI visibility tasks",
+      );
+    }
+  }
+  return recovered;
+}
+
+/**
+ * The retrieval: recovers unconfirmed task ids, fetches what is due, gives up
+ * what is too old and closes the runs with nothing left to wait for.
+ * `tasks_ready` and `task_get` are free of charge.
  */
 export async function sweepAiVisibility(
   now: Date = new Date(),
 ): Promise<AiSweepSummary> {
   const summary: AiSweepSummary = {
+    recovered: 0,
     done: 0,
     no_answer: 0,
     failed: 0,
@@ -148,10 +202,9 @@ export async function sweepAiVisibility(
   if ((await getAiVisibilityAccess()) === "off") return summary;
 
   if (isDataForSeoConfigured()) {
-    const due = await resultRepo.listAwaiting(
-      new Date(now.getTime() - PULL_AFTER_MS),
-      SWEEP_LIMIT,
-    );
+    const pullBefore = new Date(now.getTime() - PULL_AFTER_MS);
+    summary.recovered = await recoverUnconfirmedTaskIds(pullBefore);
+    const due = await resultRepo.listAwaiting(pullBefore, SWEEP_LIMIT);
     for (const row of due) {
       try {
         const outcome = await importAiVisibilityResult(row, now);
