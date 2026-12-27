@@ -603,7 +603,10 @@ export async function triggerWorkerTaskSchedule(
       const properties = await listProperties();
 
       for (const property of properties) {
-        if (!property.gscConnection) {
+        if (
+          !property.gscConnection ||
+          property.gscConnection.reauthRequiredAt
+        ) {
           skipped++;
           continue;
         }

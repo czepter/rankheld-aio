@@ -74,6 +74,7 @@ type GscPropertyWithConnection = {
     accessTokenEncrypted: string;
     refreshTokenEncrypted: string;
     googleAccountEmail: string;
+    reauthRequiredAt?: Date | null;
   } | null;
 };
 
@@ -265,6 +266,19 @@ export async function processGscFreshnessProbe(
   }
   if (!property.gscConnection) {
     throw new Error(`No GSC connection for property ${projectGscPropertyId}`);
+  }
+  if (property.gscConnection.reauthRequiredAt) {
+    log.info(
+      { projectGscPropertyId },
+      "skipped freshness probe because GSC connection requires reauthorization",
+    );
+    return {
+      status: "skipped",
+      reason: "reauth_required",
+      latestRemoteDate: null,
+      checkedDates: 0,
+      queued: 0,
+    };
   }
 
   let remoteRows: DailyMetricRow[];
