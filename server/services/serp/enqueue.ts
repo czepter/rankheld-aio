@@ -19,6 +19,7 @@ import {
   type SkipCollector,
 } from "./enqueue-spend";
 import { instanceSerpDepth } from "./depth";
+import { filterUnitsNeedingFirstMeasurement } from "./first-measurement";
 import { deferToFollowUp, type FollowUpOptions } from "./follow-up";
 import {
   isSerpKeywordDue,
@@ -93,6 +94,13 @@ export type EnqueueOptions = FollowUpOptions & {
    * hour and takes those units, without a second chain of jobs.
    */
   followUps?: boolean;
+  /**
+   * Set only by the on-add first-measurement path (never by retries or
+   * scheduled runs). Units that already have a complete or short-list
+   * measurement today (UTC) at `>= serpDepthOfProject(projectId)` are skipped
+   * so adding a shared keyword does not post a duplicate paid task.
+   */
+  firstMeasurementForProjectId?: number;
 };
 
 /**
@@ -144,7 +152,12 @@ export async function enqueueSerpTasks(
   serpKeywordIds?: number[],
   options: EnqueueOptions = {},
 ): Promise<SerpEnqueueResult> {
-  const { skips: callerSkips, followUps = true, ...followUpOptions } = options;
+  const {
+    skips: callerSkips,
+    followUps = true,
+    firstMeasurementForProjectId,
+    ...followUpOptions
+  } = options;
   const explicitIds =
     Array.isArray(serpKeywordIds) && serpKeywordIds.length > 0;
 
@@ -167,6 +180,24 @@ export async function enqueueSerpTasks(
 
   if (rows.length === 0) return { ...NOTHING_DONE };
 
+  // First-measurement same-day dedup: when a project starts tracking a shared
+  // unit that already has today's complete (or short-list) measurement at
+  // >= this project's required depth, skip posting a duplicate paid task.
+  // Retries (no `firstMeasurementForProjectId`) and follow-ups (`scheduled`)
+  // are untouched.
+  let candidateRows = rows;
+  if (!scheduled && firstMeasurementForProjectId !== undefined) {
+    const neededIds = new Set(
+      await filterUnitsNeedingFirstMeasurement(
+        firstMeasurementForProjectId,
+        candidateRows.map((row) => row.id),
+        now,
+      ),
+    );
+    candidateRows = candidateRows.filter((row) => neededIds.has(row.id));
+    if (candidateRows.length === 0) return { ...NOTHING_DONE };
+  }
+
   // In-flight dedup: skip units that already have an open task (posted, not
   // yet retrieved, not abandoned). Without this a manual/first-measurement
   // enqueue colliding with the daily cron double-posts task_post for the same
@@ -175,11 +206,13 @@ export async function enqueueSerpTasks(
   // unit. A genuinely stuck task is released for re-enqueue once the reconcile
   // sweep marks it abandoned (3-day give-up window), so no time bound is
   // needed here — presence of an open row is a clean "in flight" signal.
-  const candidateIds = rows.map((row) => row.id);
+  const candidateIds = candidateRows.map((row) => row.id);
   const openTasks = await serpTaskLogRepo.findOpenSerpKeywordIds(candidateIds);
   const inFlightIds = new Set(openTasks.map((task) => task.serpKeywordId));
-  const enqueueableRows = rows.filter((row) => !inFlightIds.has(row.id));
-  let skippedInFlight = rows.length - enqueueableRows.length;
+  const enqueueableRows = candidateRows.filter(
+    (row) => !inFlightIds.has(row.id),
+  );
+  let skippedInFlight = candidateRows.length - enqueueableRows.length;
 
   if (enqueueableRows.length === 0) return { ...NOTHING_DONE, skippedInFlight };
 

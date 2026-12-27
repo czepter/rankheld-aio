@@ -168,6 +168,36 @@ export async function findByUnitDate(
   return rows[0] ?? null;
 }
 
+export type SerpMeasurementDayStatus = Pick<
+  SerpMeasurementRow,
+  "serpKeywordId" | "status" | "depthRequested" | "failedPages"
+>;
+
+/**
+ * Outcome and requested depth of a set of units on a single UTC day.
+ * Hits the `(serp_keyword_id, date)` unique index directly.
+ */
+export async function listByUnitsOnDate(
+  serpKeywordIds: readonly number[],
+  date: string,
+): Promise<SerpMeasurementDayStatus[]> {
+  if (serpKeywordIds.length === 0) return [];
+  return db
+    .select({
+      serpKeywordId: serpMeasurements.serpKeywordId,
+      status: serpMeasurements.status,
+      depthRequested: serpMeasurements.depthRequested,
+      failedPages: serpMeasurements.failedPages,
+    })
+    .from(serpMeasurements)
+    .where(
+      and(
+        inArray(serpMeasurements.serpKeywordId, [...serpKeywordIds]),
+        eq(serpMeasurements.date, date),
+      ),
+    );
+}
+
 /** Measurements for a set of units in `[from, to]` (inclusive), oldest first. */
 export async function listByUnitsInRange(
   serpKeywordIds: number[],
