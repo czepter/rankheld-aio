@@ -66,7 +66,7 @@ const mocks = vi.hoisted(() => ({
   cwvListByProjectAndPageId: vi.fn(),
   getPageGoogleIndex: vi.fn(),
   getPageAnalytics: vi.fn(),
-  listTrackedKeywordDtos: vi.fn(),
+  listTrackedKeywordBasicPositions: vi.fn(),
   queryPositionBuckets: vi.fn(),
   queryCtrOpportunities: vi.fn(),
   chanceBucketSums: vi.fn(),
@@ -177,7 +177,7 @@ vi.mock("#server/services/analytics/read", () => ({
 }));
 
 vi.mock("#server/services/serp/list", () => ({
-  listTrackedKeywordDtos: mocks.listTrackedKeywordDtos,
+  listTrackedKeywordBasicPositions: mocks.listTrackedKeywordBasicPositions,
 }));
 
 vi.mock("#server/repositories/query-insights.repo", () => ({
@@ -631,7 +631,7 @@ describe("scoped keyword_queries lookups across all 8 performance endpoints (50,
 
   it("page-detail.ts: skips keyword_queries when no GSC properties exist and scopes to detail.queries otherwise", async () => {
     mocks.cwvListByProjectAndPageId.mockResolvedValue([]);
-    mocks.listTrackedKeywordDtos.mockResolvedValue([]);
+    mocks.listTrackedKeywordBasicPositions.mockResolvedValue([]);
     mocks.pageFindLatestSitemapMembership.mockResolvedValue(undefined);
     mocks.pageFindRecentStatusEvents.mockResolvedValue([]);
     mocks.getPageGoogleIndex.mockResolvedValue(null);

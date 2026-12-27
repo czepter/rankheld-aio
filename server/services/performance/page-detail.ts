@@ -15,7 +15,8 @@ import { getPageAnalytics } from "#server/services/analytics/read";
 import { ServiceError } from "#server/services/errors";
 import { requireProjectAccess } from "#server/services/projects/access";
 import { projectDomain } from "#server/services/serp/constants";
-import { listTrackedKeywordDtos } from "#server/services/serp/list";
+import { listTrackedKeywordBasicPositions } from "#server/services/serp/list";
+import { mapWithConcurrency } from "#server/utils/concurrency";
 import {
   aggregateProjectPageDetail,
   buildProjectPageStatus,
@@ -37,6 +38,10 @@ import {
   UNASSIGNED_KEYWORD_NORMALIZED_QUERY,
   UNASSIGNED_KEYWORD_QUERY,
 } from "~~/shared/utils/project-unassigned-keyword";
+
+// Max GSC hypertable scans to run concurrently for one page-detail request,
+// matching overview-reach.ts / t2-derive.ts to avoid Postgres OOM on wide ranges.
+const GSC_HYPERTABLE_CONCURRENCY = 2;
 
 /**
  * Domain-level single-page detail (trend, top-query attribution including
@@ -107,11 +112,38 @@ export async function getProjectPageDetail(
   const equivalentPageIds = equivalentPages.map((row) => row.id);
   const equivalentPageUrls = equivalentPages.map((row) => row.url);
 
-  const cwvRows =
-    await cwvRunRepo.listByProjectAndPageIdOrderedByCapturedAtDesc(
+  const domain = projectDomain(project.rootUrl);
+  const [
+    cwvRows,
+    allTrackedKeywords,
+    sitemapMembership,
+    statusEventRows,
+    googleIndex,
+    analytics,
+    propertyRows,
+  ] = await Promise.all([
+    cwvRunRepo.listByProjectAndPageIdOrderedByCapturedAtDesc(
       project.id,
       canonicalPageRecord.id,
-    );
+    ),
+    listTrackedKeywordBasicPositions(project.id, domain),
+    pageRepo.findLatestSitemapMembership(project.id, equivalentPageUrls),
+    pageRepo.findRecentStatusEvents(project.id, canonicalPageRecord.id),
+    getPageGoogleIndex(canonicalPageRecord),
+    // "Nach dem Klick": organic landing page numbers from the analytics archive;
+    // null without an analytics property. Never a live call.
+    getPageAnalytics({
+      projectId: project.id,
+      pageIds: equivalentPageIds,
+      range: { startDate: filters.startDate, endDate: filters.endDate },
+      comparisonRange: {
+        startDate: comparisonFilters.startDate,
+        endDate: comparisonFilters.endDate,
+      },
+    }),
+    gscPropertyRepo.findByProjectIds([project.id]),
+  ]);
+
   const latestCwvRun = cwvRows[0] ?? null;
   const cwv = latestCwvRun
     ? {
@@ -141,8 +173,6 @@ export async function getProjectPageDetail(
       }
     : null;
 
-  const domain = projectDomain(project.rootUrl);
-  const allTrackedKeywords = await listTrackedKeywordDtos(project.id, domain);
   const serpKeywords = allTrackedKeywords
     .filter(
       (keyword) =>
@@ -161,20 +191,12 @@ export async function getProjectPageDetail(
     }))
     .sort((a, b) => (a.position ?? Infinity) - (b.position ?? Infinity));
 
-  const sitemapMembership = await pageRepo.findLatestSitemapMembership(
-    project.id,
-    equivalentPageUrls,
-  );
   const discoveredVia = sitemapMembership?.sitemapId ?? null;
   const lifecycleState = classifyProjectPageLifecycle(
     canonicalPageRecord.statusCode,
     sitemapMembership !== undefined,
   );
 
-  const statusEventRows = await pageRepo.findRecentStatusEvents(
-    project.id,
-    canonicalPageRecord.id,
-  );
   const typedStatusEventRows: ProjectPageStatusEventRow[] = statusEventRows.map(
     (event) => ({
       capturedAt: event.capturedAt,
@@ -207,21 +229,6 @@ export async function getProjectPageDetail(
     typedStatusEventRows,
   );
 
-  const googleIndex = await getPageGoogleIndex(canonicalPageRecord);
-
-  // "Nach dem Klick": organic landing page numbers from the analytics archive;
-  // null without an analytics property. Never a live call.
-  const analytics = await getPageAnalytics({
-    projectId: project.id,
-    pageIds: equivalentPageIds,
-    range: { startDate: filters.startDate, endDate: filters.endDate },
-    comparisonRange: {
-      startDate: comparisonFilters.startDate,
-      endDate: comparisonFilters.endDate,
-    },
-  });
-
-  const propertyRows = await gscPropertyRepo.findByProjectIds([project.id]);
   const propertyIds = propertyRows.map((p) => p.id);
 
   if (propertyIds.length === 0) {
@@ -242,62 +249,92 @@ export async function getProjectPageDetail(
     };
   }
 
-  const trendRows = await gscDailyPageRepo.pageDetailTrendRows(
-    propertyIds,
-    filters.startDate,
-    filters.endDate,
-    equivalentPageIds,
-    equivalentPageUrls,
-    filters.country,
+  const gscTasks: Array<() => Promise<unknown>> = [
+    () =>
+      gscDailyPageRepo.pageDetailTrendRows(
+        propertyIds,
+        filters.startDate,
+        filters.endDate,
+        equivalentPageIds,
+        equivalentPageUrls,
+        filters.country,
+      ),
+    () =>
+      gscDailyQueryRepo.queryPageRowsByPages(
+        propertyIds,
+        filters.startDate,
+        filters.endDate,
+        equivalentPageIds,
+        equivalentPageUrls,
+      ),
+    () =>
+      gscDailyPageRepo.pageDetailTrendRows(
+        propertyIds,
+        comparisonFilters.startDate,
+        comparisonFilters.endDate,
+        equivalentPageIds,
+        equivalentPageUrls,
+        filters.country,
+      ),
+    () =>
+      gscDailyQueryRepo.queryPageRowsByPages(
+        propertyIds,
+        comparisonFilters.startDate,
+        comparisonFilters.endDate,
+        equivalentPageIds,
+        equivalentPageUrls,
+      ),
+  ];
+  if (filters.country === "all") {
+    gscTasks.push(
+      () =>
+        unassignedKeywordPageDailyRepo.rowsByPages(
+          propertyIds,
+          filters.startDate,
+          filters.endDate,
+          equivalentPageIds,
+          equivalentPageUrls,
+        ),
+      () =>
+        unassignedKeywordPageDailyRepo.rowsByPages(
+          propertyIds,
+          comparisonFilters.startDate,
+          comparisonFilters.endDate,
+          equivalentPageIds,
+          equivalentPageUrls,
+        ),
+    );
+  }
+  const gscResults = await mapWithConcurrency(
+    gscTasks,
+    GSC_HYPERTABLE_CONCURRENCY,
+    (task) => task(),
   );
-
-  const queryRows = await gscDailyQueryRepo.queryPageRowsByPages(
-    propertyIds,
-    filters.startDate,
-    filters.endDate,
-    equivalentPageIds,
-    equivalentPageUrls,
+  const trendRows = gscResults[0] as Awaited<
+    ReturnType<typeof gscDailyPageRepo.pageDetailTrendRows>
+  >;
+  const queryRows = gscResults[1] as Awaited<
+    ReturnType<typeof gscDailyQueryRepo.queryPageRowsByPages>
+  >;
+  const comparisonTrendRows = gscResults[2] as Awaited<
+    ReturnType<typeof gscDailyPageRepo.pageDetailTrendRows>
+  >;
+  const comparisonQueryRows = gscResults[3] as Awaited<
+    ReturnType<typeof gscDailyQueryRepo.queryPageRowsByPages>
+  >;
+  const rawUnassignedQueryRows = (gscResults[4] ?? []) as Awaited<
+    ReturnType<typeof unassignedKeywordPageDailyRepo.rowsByPages>
+  >;
+  const rawComparisonUnassignedQueryRows = (gscResults[5] ?? []) as Awaited<
+    ReturnType<typeof unassignedKeywordPageDailyRepo.rowsByPages>
+  >;
+  const unassignedQueryRows = rawUnassignedQueryRows.map((row) => ({
+    ...row,
+    query: UNASSIGNED_KEYWORD_QUERY,
+  }));
+  const comparisonUnassignedQueryRows = rawComparisonUnassignedQueryRows.map(
+    (row) => ({ ...row, query: UNASSIGNED_KEYWORD_QUERY }),
   );
-  const unassignedQueryRows =
-    filters.country === "all"
-      ? (
-          await unassignedKeywordPageDailyRepo.rowsByPages(
-            propertyIds,
-            filters.startDate,
-            filters.endDate,
-            equivalentPageIds,
-            equivalentPageUrls,
-          )
-        ).map((row) => ({ ...row, query: UNASSIGNED_KEYWORD_QUERY }))
-      : [];
-
-  const comparisonTrendRows = await gscDailyPageRepo.pageDetailTrendRows(
-    propertyIds,
-    comparisonFilters.startDate,
-    comparisonFilters.endDate,
-    equivalentPageIds,
-    equivalentPageUrls,
-    filters.country,
-  );
-  const comparisonQueryRows = await gscDailyQueryRepo.queryPageRowsByPages(
-    propertyIds,
-    comparisonFilters.startDate,
-    comparisonFilters.endDate,
-    equivalentPageIds,
-    equivalentPageUrls,
-  );
-  const comparisonUnassignedQueryRows =
-    filters.country === "all"
-      ? (
-          await unassignedKeywordPageDailyRepo.rowsByPages(
-            propertyIds,
-            comparisonFilters.startDate,
-            comparisonFilters.endDate,
-            equivalentPageIds,
-            equivalentPageUrls,
-          )
-        ).map((row) => ({ ...row, query: UNASSIGNED_KEYWORD_QUERY }))
-      : [];
 
   const detail = aggregateProjectPageDetail(
     trendRows as unknown as DailyProjectPageTrendRow[],
