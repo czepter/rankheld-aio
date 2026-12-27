@@ -118,15 +118,12 @@ export async function topPagesByClicks(
 }
 
 /**
- * ADDITIVE (sub-project 5, workers-onto-service-layer). The functions below
- * back server/workers/processors/t2-derive.ts's delete-then-insert upsert
- * pattern for each of its four snapshot tables — moved verbatim from the
- * identical inline `db.delete(...).where(...)` / `db.insert(...).values(...)`
- * calls in `processT2Derive`. Deletes run for the exact `(projectId,
- * validForDate)` pair, a single hypertable chunk (see the module doc comment
- * above on `latestProjectSnapshot` for the general chunk-scan rationale);
- * the per-row inserts stay per-row (not batched) to match the original loop
- * exactly.
+ * Delete-then-insert upsert helpers for server/services/performance/t2-derive.ts
+ * across its four snapshot tables. Deletes run for the exact `(projectId,
+ * validForDate)` pair (a single hypertable chunk — see the module doc comment
+ * above on `latestProjectSnapshot` for the general chunk-scan rationale).
+ * Multi-row `insertQuerySnapshots`, `insertPageSnapshots`, and
+ * `insertQueryVolatilities` batch each table's inserts into a single statement.
  */
 
 export async function deleteProjectSnapshot(
@@ -169,6 +166,13 @@ export async function insertQuerySnapshot(
   await db.insert(querySnapshots).values(values);
 }
 
+export async function insertQuerySnapshots(
+  values: QuerySnapshotInsert[],
+): Promise<void> {
+  if (values.length === 0) return;
+  await db.insert(querySnapshots).values(values);
+}
+
 export async function deletePageSnapshots(
   projectId: number,
   validForDate: string,
@@ -189,6 +193,13 @@ export async function insertPageSnapshot(
   await db.insert(pageSnapshots).values(values);
 }
 
+export async function insertPageSnapshots(
+  values: PageSnapshotInsert[],
+): Promise<void> {
+  if (values.length === 0) return;
+  await db.insert(pageSnapshots).values(values);
+}
+
 export async function deleteQueryVolatilities(
   projectId: number,
   validForDate: string,
@@ -206,5 +217,12 @@ export async function deleteQueryVolatilities(
 export async function insertQueryVolatility(
   values: QueryVolatilityInsert,
 ): Promise<void> {
+  await db.insert(queryVolatilities).values(values);
+}
+
+export async function insertQueryVolatilities(
+  values: QueryVolatilityInsert[],
+): Promise<void> {
+  if (values.length === 0) return;
   await db.insert(queryVolatilities).values(values);
 }

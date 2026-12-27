@@ -28,6 +28,7 @@ export type AiParseResult =
 export type AiEngine = {
   key: AiVisibilityEngineKey;
   taskPostPath: string;
+  tasksReadyPath: string;
   taskGetPath(id: string): string;
   buildTask(input: AiTaskInput): Record<string, unknown>;
   /** Reads a successful `task_get` answer. */

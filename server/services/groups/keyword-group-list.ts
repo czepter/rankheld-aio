@@ -1,16 +1,29 @@
+import pLimit from "p-limit";
 import {
   buildKeywordGroupDetail,
-  fetchActiveQueries,
   fetchKeywordGroupQueryMetrics,
   fetchKeywordGroupQueryPagePairs,
   loadKeywordGroupsWithRules,
   loadKeywordQueryCandidates,
   loadProjectPropertyIds,
   matchGroupQueries,
+  type KeywordGroupRecord,
+  type KeywordQueryCandidate,
 } from "#server/services/groups/keyword-group-shared";
 import { previousWindow } from "#server/utils/date-window";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import type { KeywordGroupListResponse } from "~~/shared/types/keyword-groups";
+
+/**
+ * Cap concurrent GSC hypertable scans to avoid Postgres 53200 out_of_memory
+ * when multiple chunked TimescaleDB Append plans run simultaneously.
+ */
+const GSC_HYPERTABLE_CONCURRENCY = 2;
+
+export type ListKeywordGroupsPreloaded = {
+  groups?: readonly KeywordGroupRecord[];
+  candidates?: readonly KeywordQueryCandidate[];
+};
 
 /**
  * The keyword group list of GET /api/projects/[cuid]/groups: per group the
@@ -22,12 +35,16 @@ export async function listKeywordGroups(
   projectId: number,
   filters: ProjectPerformanceRequestFilters,
   compare?: { startDate: string; endDate: string },
+  preloaded?: ListKeywordGroupsPreloaded,
 ): Promise<KeywordGroupListResponse> {
-  const groups = await loadKeywordGroupsWithRules(projectId);
+  const groups =
+    preloaded?.groups ?? (await loadKeywordGroupsWithRules(projectId));
   if (groups.length === 0) return { groups: [] };
 
   const [candidates, propertyIds] = await Promise.all([
-    loadKeywordQueryCandidates(projectId),
+    preloaded?.candidates !== undefined
+      ? Promise.resolve(preloaded.candidates)
+      : loadKeywordQueryCandidates(projectId),
     loadProjectPropertyIds(projectId),
   ]);
 
@@ -50,40 +67,37 @@ export async function listKeywordGroups(
   const previous =
     compare ?? previousWindow(filters.startDate, filters.endDate);
 
-  const [
-    metricsByQuery,
-    previousMetricsByQuery,
-    pagePairs,
-    previousActiveQueries,
-  ] = await Promise.all([
-    fetchKeywordGroupQueryMetrics({
-      propertyIds,
-      filters,
-      queries: unionQueries,
-    }),
-    fetchKeywordGroupQueryMetrics({
-      propertyIds,
-      filters: {
-        ...filters,
-        startDate: previous.startDate,
-        endDate: previous.endDate,
-      },
-      queries: unionQueries,
-    }),
-    fetchKeywordGroupQueryPagePairs({
-      propertyIds,
-      queries: unionQueries,
-      startDate: filters.startDate,
-      endDate: filters.endDate,
-    }),
-    fetchActiveQueries({
-      propertyIds,
-      country: filters.country,
-      queries: unionQueries,
-      startDate: previous.startDate,
-      endDate: previous.endDate,
-    }),
-  ]);
+  const limitGsc = pLimit(GSC_HYPERTABLE_CONCURRENCY);
+  const [metricsByQuery, previousMetricsByQuery, pagePairs] = await Promise.all(
+    [
+      limitGsc(() =>
+        fetchKeywordGroupQueryMetrics({
+          propertyIds,
+          filters,
+          queries: unionQueries,
+        }),
+      ),
+      limitGsc(() =>
+        fetchKeywordGroupQueryMetrics({
+          propertyIds,
+          filters: {
+            ...filters,
+            startDate: previous.startDate,
+            endDate: previous.endDate,
+          },
+          queries: unionQueries,
+        }),
+      ),
+      limitGsc(() =>
+        fetchKeywordGroupQueryPagePairs({
+          propertyIds,
+          queries: unionQueries,
+          startDate: filters.startDate,
+          endDate: filters.endDate,
+        }),
+      ),
+    ],
+  );
 
   // query -> distinct pages it ranked on this window.
   const pagesByQuery = new Map<string, Set<string>>();
@@ -93,10 +107,16 @@ export async function listKeywordGroups(
     pagesByQuery.set(query, set);
   }
 
-  // A query is active now if it summed any impressions this window.
+  // A query is active in a window if it summed any impressions during it.
   const currentActiveQueries = new Set(
     unionQueries.filter(
       (query) => Number(metricsByQuery.get(query)?.impressions ?? 0) > 0,
+    ),
+  );
+  const previousActiveQueries = new Set(
+    unionQueries.filter(
+      (query) =>
+        Number(previousMetricsByQuery.get(query)?.impressions ?? 0) > 0,
     ),
   );
 

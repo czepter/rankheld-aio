@@ -34,6 +34,8 @@ import {
   loadKeywordGroupsWithRules,
   loadKeywordQueryCandidates,
   matchGroupQueries,
+  type KeywordGroupRecord,
+  type KeywordQueryCandidate,
 } from "#server/services/groups/keyword-group-shared";
 import { loadPageGroupsWithRules } from "#server/services/groups/page-group-metrics";
 import { findMatchingPageGroupPages } from "#server/services/groups/page-group-presentation";
@@ -119,6 +121,19 @@ export type BingListOptions = {
   offset?: number;
 };
 
+export async function loadContextForProject(
+  project: ProjectRow,
+): Promise<SiteContext | null> {
+  const row = await bingSiteRepo.findByProjectIdWithConnection(project.id);
+  if (!row) return null;
+  return {
+    project,
+    site: row.site,
+    connection: row.connection,
+    reauthRequired: gateOfBingSite(row) === "reauth",
+  };
+}
+
 export async function loadContext(
   userId: Actor,
   projectCuid: string,
@@ -128,14 +143,7 @@ export async function loadContext(
     projectCuid,
     "project.read",
   );
-  const row = await bingSiteRepo.findByProjectIdWithConnection(project.id);
-  if (!row) return null;
-  return {
-    project,
-    site: row.site,
-    connection: row.connection,
-    reauthRequired: gateOfBingSite(row) === "reauth",
-  };
+  return loadContextForProject(project);
 }
 
 /**
@@ -285,26 +293,36 @@ function metricsOf(
 async function compareQueryPositions(
   siteId: number,
   bounds: WeeklyBounds | null,
-): Promise<Map<string, number | null>> {
-  if (!bounds) return new Map();
-  const rows = await listQueriesIn(siteId, bounds);
-  return new Map(rows.map((row) => [row.query, row.impressionPosition]));
+  queries: readonly string[],
+): Promise<Map<string, number>> {
+  if (!bounds || queries.length === 0) return new Map();
+  return bingQueryWeeklyRepo.impressionPositionsByQueries(
+    siteId,
+    bounds.from,
+    bounds.to,
+    queries,
+  );
 }
 
 async function comparePagePositions(
   siteId: number,
   bounds: WeeklyBounds | null,
-): Promise<Map<string, number | null>> {
-  if (!bounds) return new Map();
-  const rows = await listPagesIn(siteId, bounds);
-  return new Map(rows.map((row) => [row.pageUrl, row.impressionPosition]));
+  urls: readonly string[],
+): Promise<Map<string, number>> {
+  if (!bounds || urls.length === 0) return new Map();
+  return bingPageWeeklyRepo.impressionPositionsByUrls(
+    siteId,
+    bounds.from,
+    bounds.to,
+    urls,
+  );
 }
 
 async function buildQueryRows(
   siteId: number,
   rows: readonly bingQueryWeeklyRepo.BingQueryAggregateRow[],
   bounds: WeeklyBounds,
-  previous: Map<string, number | null>,
+  previous: ReadonlyMap<string, number | null>,
 ): Promise<BingQueryRow[]> {
   if (rows.length === 0) return [];
   const [firstSeen, coverage] = await Promise.all([
@@ -377,7 +395,7 @@ async function buildPageRows(
   siteId: number,
   rows: readonly bingPageWeeklyRepo.BingPageAggregateRow[],
   bounds: WeeklyBounds,
-  previous: Map<string, number | null>,
+  previous: ReadonlyMap<string, number | null>,
   lookup: ProjectPageLookup,
 ): Promise<BingPageRow[]> {
   if (rows.length === 0) return [];
@@ -491,7 +509,15 @@ export async function getBingOverview(
     comparison.endDate,
   );
 
-  const [traffic, previousTraffic, weeks, crawl, linkDay] = await Promise.all([
+  const [
+    traffic,
+    previousTraffic,
+    weeks,
+    crawl,
+    linkDay,
+    weeklyNow,
+    weeklyBefore,
+  ] = await Promise.all([
     bingTrafficDailyRepo.range(siteId, filters.startDate, filters.endDate),
     bingTrafficDailyRepo.range(
       siteId,
@@ -501,21 +527,16 @@ export async function getBingOverview(
     loadWeeks(siteId, filters.startDate, filters.endDate),
     bingCrawlDailyRepo.latest(siteId),
     bingLinkCountRepo.latestCapturedOn(siteId),
+    bounds
+      ? bingQueryWeeklyRepo.totals(siteId, bounds.from, bounds.to)
+      : Promise.resolve(null),
+    compareBounds
+      ? bingQueryWeeklyRepo.totals(siteId, compareBounds.from, compareBounds.to)
+      : Promise.resolve(null),
   ]);
 
   const current = sumTraffic(traffic);
   const before = sumTraffic(previousTraffic);
-
-  const weeklyNow = bounds
-    ? await bingQueryWeeklyRepo.totals(siteId, bounds.from, bounds.to)
-    : null;
-  const weeklyBefore = compareBounds
-    ? await bingQueryWeeklyRepo.totals(
-        siteId,
-        compareBounds.from,
-        compareBounds.to,
-      )
-    : null;
   const position = weeklyNow?.impressionPosition ?? null;
   const previousPosition = weeklyBefore?.impressionPosition ?? null;
 
@@ -545,12 +566,16 @@ export async function getBingOverview(
   ]);
 
   const [previousQueries, previousPages] = await Promise.all([
-    topQueryRows.rows.length > 0
-      ? compareQueryPositions(siteId, compareBounds)
-      : new Map<string, number | null>(),
-    topPageRows.rows.length > 0
-      ? comparePagePositions(siteId, compareBounds)
-      : new Map<string, number | null>(),
+    compareQueryPositions(
+      siteId,
+      compareBounds,
+      topQueryRows.rows.map((row) => row.query),
+    ),
+    comparePagePositions(
+      siteId,
+      compareBounds,
+      topPageRows.rows.map((row) => row.pageUrl),
+    ),
   ]);
   const listBounds = bounds ?? { from: filters.startDate, to: filters.endDate };
   const [topQueries, topPages] = await Promise.all([
@@ -667,10 +692,11 @@ export async function listBingQueries(
     total = page.total;
   }
 
-  const previous =
-    rows.length > 0
-      ? await compareQueryPositions(siteId, compareBounds)
-      : new Map<string, number | null>();
+  const previous = await compareQueryPositions(
+    siteId,
+    compareBounds,
+    rows.map((row) => row.query),
+  );
   const queries = await buildQueryRows(siteId, rows, bounds, previous);
   return connected(context, {
     queries,
@@ -789,9 +815,11 @@ export async function listBingPages(
     offset,
   });
   const [previous, project] = await Promise.all([
-    page.rows.length > 0
-      ? comparePagePositions(siteId, compareBounds)
-      : new Map<string, number | null>(),
+    comparePagePositions(
+      siteId,
+      compareBounds,
+      page.rows.map((row) => row.pageUrl),
+    ),
     loadProjectPages(context.project.id),
   ]);
   const pages = await buildPageRows(
@@ -973,23 +1001,37 @@ export async function listBingGroups(
 /**
  * Per normalized query the Bing sums over the bounds, and the candidate set
  * group rules run over: the project's queries plus the ones only Bing reports.
+ * Callers scanning multiple windows may pass `preloadedCandidates` to avoid
+ * repeated `keyword_queries` dumps while still unioning each window's own
+ * Bing-only queries, or pass `{ includeUniverse: false }` when only `sums` is
+ * consumed.
  */
 export async function collectBingQuerySums(
   siteId: number,
   projectId: number,
   bounds: WeeklyBounds,
   cap = BULK_ROW_CAP,
+  preloadedCandidates?: readonly KeywordQueryCandidate[],
+  options?: { includeUniverse?: boolean },
 ): Promise<{
   sums: Map<string, MemberSums>;
-  universe: Awaited<ReturnType<typeof loadKeywordQueryCandidates>>;
+  universe: KeywordQueryCandidate[];
 }> {
-  const [bingRows, candidates] = await Promise.all([
-    listQueriesIn(siteId, bounds, cap),
-    loadKeywordQueryCandidates(projectId),
-  ]);
+  const includeUniverse = options?.includeUniverse ?? true;
+  const [bingRows, candidates] = includeUniverse
+    ? await Promise.all([
+        listQueriesIn(siteId, bounds, cap),
+        preloadedCandidates !== undefined
+          ? Promise.resolve(preloadedCandidates)
+          : loadKeywordQueryCandidates(projectId),
+      ])
+    : [await listQueriesIn(siteId, bounds, cap), [] as const];
   const sums = new Map<string, MemberSums>();
   for (const row of bingRows) {
     addToSums(sums, normalizeProjectKeywordQuery(row.query), row);
+  }
+  if (!includeUniverse) {
+    return { sums, universe: [] };
   }
   /* Group rules can match a query only Bing reports, so the candidate set is
      the project's queries plus Bing's. */
@@ -1013,14 +1055,16 @@ export async function buildQueryGroupRows(
   siteId: number,
   projectId: number,
   bounds: WeeklyBounds,
-  groups: Awaited<ReturnType<typeof loadKeywordGroupsWithRules>>,
+  groups: readonly KeywordGroupRecord[],
   cap = BULK_ROW_CAP,
+  preloadedCandidates?: readonly KeywordQueryCandidate[],
 ): Promise<BingGroupRow[]> {
   const { sums, universe } = await collectBingQuerySums(
     siteId,
     projectId,
     bounds,
     cap,
+    preloadedCandidates,
   );
   return groups.map((group) => {
     const { matched } = matchGroupQueries(group, universe);

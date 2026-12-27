@@ -336,13 +336,19 @@ const exportOf = (one: AuditMeasurement, payload = false) =>
                 <template v-for="name in LIGHTHOUSE_DEVICES" :key="name">
                   <th class="w-36 py-2 pr-3 text-left font-medium">
                     {{
-                      $t("auditLighthouse.deviceColumn", {
-                        device: $t(`lighthouse.device.${name}`),
-                        n:
-                          name === "mobile"
-                            ? totals!.mobileKnown
-                            : totals!.desktopKnown,
-                      })
+                      $t(
+                        "auditLighthouse.deviceColumn",
+                        {
+                          device: $t(`lighthouse.device.${name}`),
+                          n:
+                            name === "mobile"
+                              ? totals!.mobileKnown
+                              : totals!.desktopKnown,
+                        },
+                        name === "mobile"
+                          ? totals!.mobileKnown
+                          : totals!.desktopKnown,
+                      )
                     }}
                   </th>
                   <th class="w-28 py-2 pr-3 text-right font-medium">

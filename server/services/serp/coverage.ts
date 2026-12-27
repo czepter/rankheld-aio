@@ -70,3 +70,96 @@ export async function loadCoverage(
     measurements,
   };
 }
+
+/**
+ * Loads coverage for a current window and its comparison window with a single
+ * `serpDepthOfProject` lookup. When the two ranges overlap or touch, runs one
+ * combined `serp_measurements` query and slices the rows per window; when they
+ * are disjoint (e.g. a 28-day year-over-year comparison), keeps two bounded
+ * queries instead of scanning the empty months in between.
+ */
+export async function loadComparisonCoverage(
+  projectId: number,
+  serpKeywordIds: number[],
+  currentRange: { from: string; to: string },
+  comparisonRange: { from: string; to: string },
+): Promise<{
+  measurementDepth: number;
+  current: {
+    coverage: CoverageOf;
+    measurements: CoverageMeasurement[];
+  };
+  comparison: {
+    coverage: CoverageOf;
+    measurements: CoverageMeasurement[];
+  };
+}> {
+  const rangesOverlapOrTouch =
+    comparisonRange.to >= currentRange.from &&
+    comparisonRange.from <= currentRange.to;
+
+  if (rangesOverlapOrTouch) {
+    const mergedFrom =
+      comparisonRange.from < currentRange.from
+        ? comparisonRange.from
+        : currentRange.from;
+    const mergedTo =
+      comparisonRange.to > currentRange.to
+        ? comparisonRange.to
+        : currentRange.to;
+    const [allMeasurements, measurementDepth] = await Promise.all([
+      serpMeasurementRepo.listByUnitsInRange(
+        serpKeywordIds,
+        mergedFrom,
+        mergedTo,
+        projectId,
+      ),
+      serpDepthOfProject(projectId),
+    ]);
+    const currentMeasurements = allMeasurements.filter(
+      (m) => m.date >= currentRange.from && m.date <= currentRange.to,
+    );
+    const comparisonMeasurements = allMeasurements.filter(
+      (m) => m.date >= comparisonRange.from && m.date <= comparisonRange.to,
+    );
+    return {
+      measurementDepth,
+      current: {
+        coverage: coverageOf(currentMeasurements, measurementDepth),
+        measurements: currentMeasurements,
+      },
+      comparison: {
+        coverage: coverageOf(comparisonMeasurements, measurementDepth),
+        measurements: comparisonMeasurements,
+      },
+    };
+  }
+
+  const [currentMeasurements, comparisonMeasurements, measurementDepth] =
+    await Promise.all([
+      serpMeasurementRepo.listByUnitsInRange(
+        serpKeywordIds,
+        currentRange.from,
+        currentRange.to,
+        projectId,
+      ),
+      serpMeasurementRepo.listByUnitsInRange(
+        serpKeywordIds,
+        comparisonRange.from,
+        comparisonRange.to,
+        projectId,
+      ),
+      serpDepthOfProject(projectId),
+    ]);
+  return {
+    measurementDepth,
+    current: {
+      coverage: coverageOf(currentMeasurements, measurementDepth),
+      measurements: currentMeasurements,
+    },
+    comparison: {
+      coverage: coverageOf(comparisonMeasurements, measurementDepth),
+      measurements: comparisonMeasurements,
+    },
+  };
+}

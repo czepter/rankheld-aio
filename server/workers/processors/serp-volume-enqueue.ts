@@ -1,3 +1,5 @@
+import { componentLogger } from "#server/infra/logger";
+import { getRedis } from "#server/infra/redis";
 import { DataForSeoSerpProvider } from "../lib/serp/dataforseo";
 import type { VolumeFetchInput, VolumeTaskPost } from "../lib/serp/provider";
 import {
@@ -14,13 +16,23 @@ import {
   type FollowUpScheduler,
 } from "#server/services/serp/follow-up";
 import { createSkipCollector } from "#server/services/serp/enqueue-spend";
-import { selectPendingVolumeUnits as defaultSelectPending } from "#server/services/serp/volume-pending";
-import { planVolumeBatch } from "#server/services/serp/volume-spend";
+import {
+  recordEmptySearchVolumes as defaultRecordEmptySearchVolumes,
+  selectPendingVolumeUnits as defaultSelectPending,
+} from "#server/services/serp/volume-pending";
+import {
+  planVolumeBatch,
+  volumeGroupKey,
+} from "#server/services/serp/volume-spend";
+import { adsAcceptsKeyword } from "~~/shared/utils/ads-keyword";
 
-// Keywords Data supports up to 1000 keywords per task. A flat 1000-input batch
-// guarantees no single loc+lang task exceeds the cap, since buildVolumeTaskPostBody
-// only ever splits a batch into smaller loc+lang groups.
-const BATCH_SIZE = 1000;
+const log = componentLogger("serpVolumeEnqueue");
+
+// Keywords Data supports up to 1000 keywords per task. Units are grouped by
+// `(locationCode, languageCode)` first and then chunked into batches of up to
+// 1000 so each market produces the minimum number of `$0.06` tasks.
+export const VOLUME_BATCH_SIZE = 1000;
+export const VOLUME_INFLIGHT_TTL_SECONDS = 21600; // 6 hours
 
 export type SerpVolumeEnqueueJob = {
   data?: {
@@ -40,13 +52,110 @@ type VolumeProvider = {
   }>;
 };
 
+export type VolumeInFlightUnit = {
+  normalizedKeyword: string;
+  locationCode: number;
+  languageCode: string;
+};
+
+export type VolumeInFlightClaims = {
+  /**
+   * Atomically claims units not already in flight (`SET key 1 EX 21600 NX`),
+   * returning only the subset claimed by this caller. Falls back to returning
+   * all units if Redis is unavailable.
+   */
+  claim: <T extends VolumeInFlightUnit>(units: readonly T[]) => Promise<T[]>;
+  /** Releases previously claimed units on definite non-billed failure/refusal. */
+  release: (units: readonly VolumeInFlightUnit[]) => Promise<void>;
+};
+
+export function volumeInFlightKey(unit: VolumeInFlightUnit): string {
+  return `serp:volume:inflight:${unit.locationCode}:${unit.languageCode}:${unit.normalizedKeyword}`;
+}
+
+export const redisVolumeInFlightClaims: VolumeInFlightClaims = {
+  async claim<T extends VolumeInFlightUnit>(units: readonly T[]): Promise<T[]> {
+    if (units.length === 0) return [];
+    try {
+      const redis = getRedis();
+      const pipeline = redis.pipeline();
+      for (const unit of units) {
+        pipeline.set(
+          volumeInFlightKey(unit),
+          "1",
+          "EX",
+          VOLUME_INFLIGHT_TTL_SECONDS,
+          "NX",
+        );
+      }
+      const results = await pipeline.exec();
+      if (!results) return [...units];
+      const claimed: T[] = [];
+      for (let i = 0; i < units.length; i++) {
+        const [err, reply] = results[i] ?? [null, null];
+        if (err || reply === "OK") {
+          claimed.push(units[i]!);
+        }
+      }
+      return claimed;
+    } catch (error) {
+      log.warn(
+        { err: error, count: units.length },
+        "search-volume in-flight Redis claim failed; proceeding without dedupe",
+      );
+      return [...units];
+    }
+  },
+  async release(units: readonly VolumeInFlightUnit[]): Promise<void> {
+    if (units.length === 0) return;
+    try {
+      await getRedis().del(...units.map(volumeInFlightKey));
+    } catch (error) {
+      log.warn(
+        { err: error, count: units.length },
+        "search-volume in-flight Redis release failed",
+      );
+    }
+  },
+};
+
+/**
+ * Groups units by `(locationCode, languageCode)` first and then slices each
+ * market group into chunks of at most `batchSize` (1000) so mixed markets are
+ * never split across multiple `$0.06` tasks unnecessarily.
+ */
+export function groupAndChunkVolumeUnits<
+  T extends { locationCode: number; languageCode: string },
+>(units: readonly T[], batchSize: number = VOLUME_BATCH_SIZE): T[][] {
+  const byMarket = new Map<string, T[]>();
+  for (const unit of units) {
+    const key = volumeGroupKey(unit);
+    const list = byMarket.get(key);
+    if (list) {
+      list.push(unit);
+    } else {
+      byMarket.set(key, [unit]);
+    }
+  }
+  const batches: T[][] = [];
+  for (const group of byMarket.values()) {
+    for (let i = 0; i < group.length; i += batchSize) {
+      batches.push(group.slice(i, i + batchSize));
+    }
+  }
+  return batches;
+}
+
 export type SerpVolumeEnqueueDeps = {
   selectPendingVolumeUnits?: typeof defaultSelectPending;
+  recordEmptySearchVolumes?: typeof defaultRecordEmptySearchVolumes;
   provider?: VolumeProvider;
   /** The spend guard; tests pass one that admits everything. */
   planBatch?: typeof planVolumeBatch;
   /** Schedules the follow-up job; tests pass a recorder. */
   scheduler?: FollowUpScheduler;
+  /** In-flight dedupe claim/release; defaults to Redis SET NX EX. */
+  inFlightClaims?: VolumeInFlightClaims;
 };
 
 /**
@@ -64,8 +173,11 @@ export async function processSerpVolumeEnqueue(
   deps: SerpVolumeEnqueueDeps = {},
 ): Promise<{ enqueued: number; unconfirmed: number; deferred: number }> {
   const selectPending = deps.selectPendingVolumeUnits ?? defaultSelectPending;
+  const recordEmpty =
+    deps.recordEmptySearchVolumes ?? defaultRecordEmptySearchVolumes;
   const provider = deps.provider ?? new DataForSeoSerpProvider();
   const planBatch = deps.planBatch ?? planVolumeBatch;
+  const inFlightClaims = deps.inFlightClaims ?? redisVolumeInFlightClaims;
 
   const ids = job.data?.serpKeywordIds;
   const explicitIds = Array.isArray(ids) && ids.length > 0;
@@ -73,11 +185,29 @@ export async function processSerpVolumeEnqueue(
 
   if (units.length === 0) return { enqueued: 0, unconfirmed: 0, deferred: 0 };
 
-  const inputs: VolumeFetchInput[] = units.map((u) => ({
-    keyword: u.normalizedKeyword,
-    locationCode: u.locationCode,
-    languageCode: u.languageCode,
-  }));
+  const validUnits: typeof units = [];
+  const invalidUnits: typeof units = [];
+  for (const unit of units) {
+    if (adsAcceptsKeyword(unit.normalizedKeyword)) {
+      validUnits.push(unit);
+    } else {
+      invalidUnits.push(unit);
+    }
+  }
+
+  if (invalidUnits.length > 0) {
+    await recordEmpty(invalidUnits);
+    log.info(
+      { invalidCount: invalidUnits.length },
+      "recorded monthly null search-volume sentinels for keywords unsupported by Google Ads",
+    );
+  }
+
+  if (validUnits.length === 0) {
+    return { enqueued: 0, unconfirmed: 0, deferred: 0 };
+  }
+
+  const batches = groupAndChunkVolumeUnits(validUnits, VOLUME_BATCH_SIZE);
 
   let enqueued = 0;
   let unconfirmed = 0;
@@ -86,10 +216,53 @@ export async function processSerpVolumeEnqueue(
   const refusedCodes: number[] = [];
   const skips = createSkipCollector("search_volume");
   try {
-    for (let i = 0; i < inputs.length; i += BATCH_SIZE) {
-      const plan = await planBatch(inputs.slice(i, i + BATCH_SIZE), skips);
+    for (let batchIndex = 0; batchIndex < batches.length; batchIndex++) {
+      const batchUnits = batches[batchIndex]!;
+      const claimedUnits = await inFlightClaims.claim(batchUnits);
+      if (claimedUnits.length === 0) continue;
+
+      const batchInputs: VolumeFetchInput[] = claimedUnits.map((u) => ({
+        keyword: u.normalizedKeyword,
+        locationCode: u.locationCode,
+        languageCode: u.languageCode,
+      }));
+
+      let plan: Awaited<ReturnType<typeof planVolumeBatch>>;
       try {
-        if (plan.postable.length === 0) continue;
+        plan = await planBatch(batchInputs, skips);
+      } catch (error) {
+        await inFlightClaims.release(claimedUnits);
+        throw error;
+      }
+
+      try {
+        if (plan.postable.length === 0) {
+          await inFlightClaims.release(claimedUnits);
+          continue;
+        }
+
+        const postableKeySet = new Set(
+          plan.postable.map((input) =>
+            volumeInFlightKey({
+              normalizedKeyword: input.keyword,
+              locationCode: input.locationCode,
+              languageCode: input.languageCode,
+            }),
+          ),
+        );
+        const postableUnits: typeof claimedUnits = [];
+        const skippedByPlan: typeof claimedUnits = [];
+        for (const unit of claimedUnits) {
+          if (postableKeySet.has(volumeInFlightKey(unit))) {
+            postableUnits.push(unit);
+          } else {
+            skippedByPlan.push(unit);
+          }
+        }
+        if (skippedByPlan.length > 0) {
+          await inFlightClaims.release(skippedByPlan);
+        }
+
         let tasks: VolumeTaskPost[];
         let refused: { keywords: string[]; statusCode: number }[] = [];
         try {
@@ -101,6 +274,7 @@ export async function processSerpVolumeEnqueue(
           }
         } catch (error) {
           if (!(error instanceof ProviderError && error.possiblyBilled)) {
+            await inFlightClaims.release(postableUnits);
             throw toJobError(error);
           }
           // No answer, but the tasks may be posted and billed: count the money
@@ -112,12 +286,29 @@ export async function processSerpVolumeEnqueue(
           plan.markPosted();
           await recordUnconfirmedVolumeBatch(plan.postable, plan.settle);
           unconfirmed += plan.postable.length;
-          untriedIds = units
-            .slice(i + BATCH_SIZE)
-            .flatMap((unit) => unit.serpKeywordIds ?? []);
+          untriedIds = batches
+            .slice(batchIndex + 1)
+            .flatMap((batch) =>
+              batch.flatMap((unit) => unit.serpKeywordIds ?? []),
+            );
           break;
         }
-        if (tasks.length > 0) plan.markPosted();
+        if (tasks.length > 0) {
+          plan.markPosted();
+          if (refused.length > 0) {
+            const refusedKeywords = new Set(
+              refused.flatMap((group) => group.keywords),
+            );
+            const refusedUnits = postableUnits.filter((unit) =>
+              refusedKeywords.has(unit.normalizedKeyword),
+            );
+            if (refusedUnits.length > 0) {
+              await inFlightClaims.release(refusedUnits);
+            }
+          }
+        } else {
+          await inFlightClaims.release(postableUnits);
+        }
         // Posted and billed: one ledger entry per task, charged to the projects
         // that pay for it. When something could not be written the reservations
         // stay open (they expire on their own) instead of being given back.

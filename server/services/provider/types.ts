@@ -33,6 +33,11 @@ export type ProviderCallOptions = {
   onSend?: () => void;
 };
 
+export type ProviderEstimateOptions = {
+  /** `refresh` skips the cache lookup and prices an uncached call. */
+  cache?: "use" | "refresh";
+};
+
 export type ProviderCallResult<D> = {
   data: D;
   /** What this call cost the provider account. Zero for a cache hit. */

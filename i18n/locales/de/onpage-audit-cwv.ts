@@ -136,7 +136,7 @@ export default {
       performanceMobile: "Leistung mobil",
       performanceDesktop: "Leistung desktop",
       desktopShort: "desktop",
-      pagesCount: "{count} Seiten",
+      pagesCount: "{count} Seite | {count} Seiten",
       more: "Ältere Läufe laden",
       kept: "Ältere Läufe behalten nur ihre Zusammenfassung.",
     },
@@ -194,7 +194,7 @@ export default {
       ofAtMost: "von höchstens {max} Seiten",
       since: "seit {duration}",
       latest: "Zuletzt:",
-      newestFirst: "Die neuesten {count} Seiten",
+      newestFirst: "Die neueste Seite | Die neuesten {count} Seiten",
       noPagesYet: "Noch keine Seite geprüft.",
     },
     run: {
@@ -218,9 +218,9 @@ export default {
         trigger: "Auslöser",
         started: "Gestartet",
         maxPages: "Höchstzahl",
-        pages: "{count} Seiten",
+        pages: "{count} Seite | {count} Seiten",
         render: "JavaScript",
-        renderedPages: "{count} Seiten",
+        renderedPages: "{count} Seite | {count} Seiten",
         off: "Aus",
         depth: "Größte Klicktiefe",
         excludePaths: "Ausgeschlossen",
@@ -228,10 +228,11 @@ export default {
         robots: "Von robots.txt gesperrt",
         excluded: "Ausgeschlossene Pfade",
       },
-      sentence: "{pages} Seiten ab {url}.",
-      sentenceComplete: "{pages} Seiten ab {url}, vollständig.",
-      compared:
-        "Verglichen mit dem Lauf vom {date}: {new} Befunde neu, {fixed} behoben.",
+      sentence: "{pages} Seite ab {url}. | {pages} Seiten ab {url}.",
+      sentenceComplete:
+        "{pages} Seite ab {url}, vollständig. | {pages} Seiten ab {url}, vollständig.",
+      compared: "Verglichen mit dem Lauf vom {date}: {new}, {fixed} behoben.",
+      comparedNew: "{count} Befund neu | {count} Befunde neu",
       notCompared:
         "Nur {pages} Seite geprüft, deshalb kein Vergleich mit dem Lauf vom {date}. | Nur {pages} Seiten geprüft, deshalb kein Vergleich mit dem Lauf vom {date}.",
       lighthouseOff: "Lighthouse war für diesen Lauf aus.",
@@ -245,7 +246,7 @@ export default {
       images: "Bilder (ohne Alt)",
       responseTime: "Antwortzeit",
       none: "Keine Seiten.",
-      shown: "{shown} von {total} Seiten",
+      shown: "{shown} von {total} Seite | {shown} von {total} Seiten",
       more: "Mehr laden",
       clicks: "Klicks",
       selectAll: "Alle angezeigten Seiten auswählen",
@@ -268,8 +269,8 @@ export default {
         text: "Vollständig bleiben nur die neuesten Läufe. Die Zusammenfassung bleibt erhalten.",
       },
       cancelled: {
-        title: "Nach {pages} Seiten beendet",
-        text: "Die bis dahin geprüften Seiten bleiben sichtbar.",
+        title: "Nach {pages} Seite beendet | Nach {pages} Seiten beendet",
+        text: "Die bis dahin geprüfte Seite bleibt sichtbar. | Die bis dahin geprüften Seiten bleiben sichtbar.",
       },
       refusedBySite: {
         title: "Deine Website hat den Audit abgewiesen",
@@ -320,23 +321,26 @@ export default {
         text: "Fehler: {code}",
       },
       pageLimit: {
-        title: "{pages} Seiten geprüft, {remaining} gefunden und nicht geprüft",
-        text: "Das Seitenlimit des Laufs ist erreicht.",
+        title:
+          "{pages} Seite geprüft, {remaining} gefunden und nicht geprüft | {pages} Seiten geprüft, {remaining} gefunden und nicht geprüft",
+        text: "Das Seitenlimit des Laufs ist erreicht. Starte den Audit mit einem höheren Limit, um die übrigen Seiten zu prüfen.",
       },
       timeLimit: {
         title: "Zeitlimit erreicht",
-        text: "{pages} Seiten geprüft, {remaining} gefunden und nicht geprüft.",
+        text: "{pages} Seite geprüft, {remaining} gefunden und nicht geprüft. | {pages} Seiten geprüft, {remaining} gefunden und nicht geprüft.",
       },
       rateLimited: {
         title: "Der Server hat zu oft gebeten zu warten",
-        text: "{pages} Seiten geprüft, {remaining} gefunden und nicht geprüft.",
+        text: "{pages} Seite geprüft, {remaining} gefunden und nicht geprüft. | {pages} Seiten geprüft, {remaining} gefunden und nicht geprüft.",
       },
       renderLimit: {
-        title: "Nach {rendered} Seiten ohne JavaScript weitergeprüft",
+        title:
+          "Nach {rendered} Seite ohne JavaScript weitergeprüft | Nach {rendered} Seiten ohne JavaScript weitergeprüft",
         text: "Das Limit für Seiten im Browser ist erreicht.",
       },
       dropped: {
-        title: "{dropped} Adressen nicht berücksichtigt",
+        title:
+          "{dropped} Adresse nicht berücksichtigt | {dropped} Adressen nicht berücksichtigt",
         text: "Es wurden mehr Adressen gefunden, als ein Lauf mit dieser Höchstzahl verfolgt.",
       },
     },
@@ -376,8 +380,8 @@ export default {
       },
       notes: {
         critical: "kritisch",
-        warning: "Warnungen",
-        info: "Hinweise",
+        warning: "Warnung | Warnungen",
+        info: "Hinweis | Hinweise",
         mobile: "mobil",
         desktop: "Desktop {score}",
         noLighthouse: "ohne Lighthouse",
@@ -386,7 +390,7 @@ export default {
         stillMeasuring: "misst noch",
         cwvGood: "Seiten gut, mobil",
         ofCount: "von {count}",
-        content: "Auffälligkeiten",
+        content: "Auffälligkeit | Auffälligkeiten",
       },
       figures: {
         critical: "Kritisch",
@@ -406,7 +410,8 @@ export default {
         desktopGood: "Desktop",
         goodOf: "{good} von {measured} gut",
         monitoring: "OnPage-Monitoring CWV gut",
-        monitoringSub: "{count} Seiten, {device}, Stand {date}",
+        monitoringSub:
+          "{count} Seite, {device}, Stand {date} | {count} Seiten, {device}, Stand {date}",
         slowPages: "Langsame Seiten",
         slowSub: "über {limit}",
         avgSize: "Ø Seitengröße",
@@ -462,7 +467,8 @@ export default {
         pendingShort: "misst …",
       },
       ratingLabel: "{good} gut, {improve} zu verbessern, {poor} schlecht",
-      depthPoint: "Klicktiefe {depth}: {count} Seiten",
+      depthPoint:
+        "Klicktiefe {depth}: {count} Seite | Klicktiefe {depth}: {count} Seiten",
       openTile: "Details zu {label}",
       noLighthouse: "Dieser Lauf hat Lighthouse nicht gemessen.",
       rerunLighthouse: "Erneut mit Lighthouse starten",
@@ -493,7 +499,7 @@ export default {
       noMatch: "Keine Probleme passen zu den Filtern.",
       loadError: "Die Probleme ließen sich nicht laden.",
       places: "Fundstellen: {count}",
-      clicks: "{count} Klicks in 28 Tagen",
+      clicks: "{count} Klick in 28 Tagen | {count} Klicks in 28 Tagen",
       why: "Warum das zählt:",
       how: "So behebst du es:",
       value: "Gefunden",
@@ -513,7 +519,8 @@ export default {
       note: "Notiz anlegen",
       exportCheck: "Alle exportieren",
       noteSaved: "Notiz angelegt.",
-      noteText: "Site-Audit vom {date}: {check} ({count} Fundstellen)",
+      noteText:
+        "Site-Audit vom {date}: {check} ({count} Fundstelle) | Site-Audit vom {date}: {check} ({count} Fundstellen)",
     },
     filter: {
       all: "Alle",
@@ -546,25 +553,27 @@ export default {
       runLabel: "Aktionen für den Lauf vom {date}",
     },
     topbar: {
-      running: "Audit läuft · {count} Seiten",
+      running: "Audit läuft · {count} Seite | Audit läuft · {count} Seiten",
       run: "Audit vom {date}, {time}",
       last: "Letzter Audit {date}",
     },
     onpage: {
       openRun: "Lauf öffnen",
       run: "Audit vom {date}",
-      pages: "Audit vom {date} · {measured} von {total} Seiten gemessen",
+      pages:
+        "Audit vom {date} · {measured} von {total} Seite gemessen | Audit vom {date} · {measured} von {total} Seiten gemessen",
       measuring: "Audit vom {date} · misst {done} von {total}",
       vitals: "Web Vitals (Labor)",
       goodPages: "Seiten gut",
       other: { mobile: "Mobil {score}", desktop: "Desktop {score}" },
       weakest: "Schwächste Seiten",
-      allPages: "Alle {count} Seiten",
+      allPages: "{count} Seite | Alle {count} Seiten",
       perRun: "{label} je Lauf",
       none: "Noch kein Audit mit Lighthouse.",
     },
     overviewLine: {
-      counts: "Site-Audit vom {date}: {critical} kritisch, {warning} Warnungen",
+      counts:
+        "Site-Audit vom {date}: {critical} kritisch, {warning} Warnung | Site-Audit vom {date}: {critical} kritisch, {warning} Warnungen",
       run: "Site-Audit vom {date}",
       none: "Noch kein Site-Audit.",
       start: "Audit starten",
@@ -573,14 +582,14 @@ export default {
       title: "Strukturierte Daten",
       types: "Gefundene Typen",
       none: "Kein JSON-LD auf der Seite.",
-      invalid: "{count} von {blocks} JSON-LD-Blöcken sind kein gültiges JSON",
+      invalid: "Kein gültiges JSON in JSON-LD-Blöcken: {count} von {blocks}",
       features: {
         breadcrumb: "Navigationspfade",
         "product-snippet": "Produkt-Snippets",
         "merchant-listing": "Händlereinträge",
       },
       valid: "Keine Fehler.",
-      items: "{count} Einträge",
+      items: "{count} Eintrag | {count} Einträge",
       errors: "Fehler",
       warnings: "Hinweise",
       messages: {
@@ -590,7 +599,7 @@ export default {
         missing_itemListElement_name: "Ein Eintrag hat keinen name",
         missing_itemListElement_item:
           "Ein Eintrag außer dem letzten hat kein item",
-        too_few_itemListElement: "Der Pfad hat weniger als zwei Einträge",
+        "too-few_itemListElement": "Der Pfad hat weniger als zwei Einträge",
         order_itemListElement_position:
           "Die Positionen laufen nicht lückenlos ab 1",
         missing_name: "name fehlt",
@@ -626,15 +635,17 @@ export default {
         challenge: "Prüfung gegen Bots",
       },
       brokenLinks: "Defekte Links: {count} – {targets}",
-      shell: "{words} Wörter, {scripts} Skripte",
+      shell: "{words}, {scripts}",
       rateLimited: "Abgewiesene Adressen: {refused}, gewartet: {seconds} s",
       timeLimit: "Geprüfte Seiten: {pages} in {minutes} Minuten",
-      renderCap: "{rendered} von {cap} Seiten im Browser",
+      renderCap:
+        "{rendered} von {cap} Seite im Browser | {rendered} von {cap} Seiten im Browser",
       pageLimit: "Höchstzahl {maxPages}, offene Adressen: {remaining}",
       duplicateText: "„{text}“ auf {size} Seiten",
       quoted: "„{text}“",
       textMissing: "„{text}“, es fehlt: {missing}",
-      noHeading: "In keiner der {headings} Überschriften: {missing}",
+      noHeading:
+        "Nicht in der Überschrift: {missing} | In keiner der {headings} Überschriften: {missing}",
       wanted: {
         keyword: "Keyword „{value}“",
         place: "Ort „{value}“",
@@ -644,11 +655,13 @@ export default {
         "„{keyword}“ {hits}-mal bei {words} Wörtern ({density} %, Grenze {threshold} %)",
       sharedKeyword: "„{keyword}“ auch auf: {others}",
       withoutPage: "{count} ohne Seite: {keywords}",
-      duplicateContent: "Gleicher Text auf {size} Seiten ({words} Wörter)",
+      duplicateContent: "Gleicher Text auf {size} Seiten ({words})",
       headings: "{count} H1: {texts}",
       canonicals: "HTML: {html} · Header: {header}",
-      words: "{words} Wörter",
-      images: "{missing} von {total} Bildern ohne alt",
+      words: "{words} Wort | {words} Wörter",
+      scripts: "{scripts} Skript | {scripts} Skripte",
+      images:
+        "{missing} von {total} Bild ohne alt | {missing} von {total} Bildern ohne alt",
       foundBy: "Gefunden über {source}",
       source: {
         start: "Start-URL",
@@ -657,7 +670,8 @@ export default {
         redirect: "Weiterleitung",
       },
       measuredText: "„{text}“ ({length} Zeichen)",
-      overLimit: "{length} Zeichen, {over} werden abgeschnitten",
+      overLimit:
+        "{length} Zeichen, {over} wird abgeschnitten | {length} Zeichen, {over} werden abgeschnitten",
       headingSkip: "H{from} → H{to}",
       milliseconds: "{ms} ms",
       noindex: "{directive} ({source})",
@@ -1107,7 +1121,7 @@ export default {
     viewLabel: "Ansicht",
     byFinding: "Nach Befund",
     byPage: "Nach Seite",
-    deviceColumn: "{device} ({n} Seiten)",
+    deviceColumn: "{device} ({n} Seite) | {device} ({n} Seiten)",
     averageSaving: "Ø spart",
     morePages: "{n} weitere Seite | {n} weitere Seiten",
     failedTitle: "Fehlgeschlagene Messungen",

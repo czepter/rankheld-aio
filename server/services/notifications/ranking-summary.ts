@@ -21,7 +21,9 @@ import { projectDomain } from "#server/services/serp/constants";
 import { coverageOf } from "#server/services/serp/coverage";
 import { isPositionKnown } from "~~/shared/utils/serp-coverage";
 import { appLink } from "~~/shared/utils/oauth-locale";
+import type { SerpTrendPoint } from "~~/shared/types/serp-rankings";
 import {
+  completeDayPair,
   isCompleteTrendDay,
   lastCompleteDay,
 } from "~~/shared/utils/complete-day";
@@ -31,7 +33,10 @@ import {
   latestDayDeltas,
   loadCarriedPositions,
 } from "#server/services/serp/trend";
-import { buildCompetitorBoard } from "#server/services/serp/competitor-board";
+import {
+  getOwnDomainVisibilityDays,
+  visibilityChange,
+} from "#server/services/serp/competitor-board";
 import { subtractDaysIso } from "#server/utils/date-window";
 import { withDbRetry } from "#server/utils/db-retry";
 import { releaseNotification, reserveNotification } from "./dedupe";
@@ -74,6 +79,7 @@ export async function loadSummaryWeeks(
   rows: KeywordWeek[];
   currentDay: string | null;
   previousDay: string | null;
+  trend: SerpTrendPoint[];
 }> {
   const positions = await loadCarriedPositions(
     projectId,
@@ -81,10 +87,13 @@ export async function loadSummaryWeeks(
     previous.startDate,
     current.endDate,
   );
-  if (!positions) return { rows: [], currentDay: null, previousDay: null };
+  if (!positions) {
+    return { rows: [], currentDay: null, previousDay: null, trend: [] };
+  }
   const { serpKeywordIds, measurements, measurementDepth } = positions;
   const coverage = coverageOf(measurements, measurementDepth);
-  const complete = buildSerpTrend(positions).filter(isCompleteTrendDay);
+  const trend = buildSerpTrend(positions);
+  const complete = trend.filter(isCompleteTrendDay);
   const days = new Set(complete.map((point) => point.date));
   const lastDayIn = (window: ReportWindow) =>
     lastCompleteDay(
@@ -165,6 +174,7 @@ export async function loadSummaryWeeks(
     rows,
     currentDay: lastDayIn(current),
     previousDay: lastDayIn(previous),
+    trend,
   };
 }
 
@@ -283,40 +293,76 @@ export type WeekHeadline = Pick<
  * the week against the newest complete day of the week before, not a mean over
  * the week.
  *
- * The same calls as the page: the visibility is the own row of the competitor
- * board (`board.get`), the position the newest complete day of the daily trend
- * and its change `latestDayDeltas` (`serp-trend.get`). No complete day in the
- * week leaves both empty; none in the week before leaves only the changes
+ * Visibility comes from the own-domain exact-domain helper (matching the
+ * competitor board's own row without loading competitors or top-100 JSONB on
+ * normal projects); position comes from the daily trend (reused from
+ * `loadSummaryWeeks` when preloaded) and `latestDayDeltas`. No complete day in
+ * the week leaves both empty; none in the week before leaves only the changes
  * empty.
  */
 export async function loadWeekHeadline(
   projectId: number,
   rootUrl: string,
   window: ReportWindow,
+  preloaded?: { trend?: readonly SerpTrendPoint[] },
 ): Promise<WeekHeadline> {
   const domain = projectDomain(rootUrl);
   const prior = previousWindow(window);
-  const [trend, trendBefore, board] = await Promise.all([
-    getProjectSerpTrend(projectId, domain, window.startDate, window.endDate),
-    getProjectSerpTrend(projectId, domain, prior.startDate, prior.endDate),
-    buildCompetitorBoard(projectId, rootUrl, {
-      startDate: window.startDate,
+  const [trendAll, visibilityDays] = await Promise.all([
+    preloaded?.trend !== undefined
+      ? preloaded.trend
+      : getProjectSerpTrend(projectId, domain, prior.startDate, window.endDate),
+    getOwnDomainVisibilityDays(projectId, rootUrl, {
+      startDate: prior.startDate,
       endDate: window.endDate,
-      compare: "previous",
     }),
   ]);
-  /* Without a measurement the board sends 0, which is no visibility of 0 %. */
-  const own =
-    board.meta.lastMeasuredAt !== null
-      ? board.ranking.find((row) => row.own)
-      : undefined;
+  const inRange = (date: string, range: ReportWindow) =>
+    date >= range.startDate && date <= range.endDate;
+  const trend = trendAll.filter((point) => inRange(point.date, window));
+  const trendBefore = trendAll.filter((point) => inRange(point.date, prior));
   const day = lastCompleteDay(trend, isCompleteTrendDay);
+  const avgPositionDelta = latestDayDeltas(
+    trend,
+    trendBefore,
+  ).latestAvgPositionDelta;
+
+  if (!visibilityDays.hasAnyMeasurement) {
+    return {
+      visibility: null,
+      visibilityDelta: null,
+      avgPosition: day?.avgPosition ?? null,
+      avgPositionDelta,
+    };
+  }
+
+  // Exact-domain `asOf` / `asOfBefore` (subdomains do not count for
+  // competitor-board visibility, so a subdomain hit on a short list can be a
+  // complete trend day while leaving the exact-domain visibility day blank).
+  const entriesIn = (range: ReportWindow) =>
+    [...visibilityDays.days]
+      .filter(([date]) => inRange(date, range))
+      .map(([date, found]) => ({ date, day: found }));
+  const { day: asOf, before: asOfBefore } = completeDayPair(
+    entriesIn(window),
+    entriesIn(prior),
+    (entry) => entry.day !== null,
+  );
+  const now = asOf?.day ?? null;
+  const before = asOfBefore?.day ?? null;
+
   return {
-    visibility: own?.visibility ?? null,
-    visibilityDelta: own?.visibilityDelta ?? null,
+    visibility: now?.visibility ?? null,
+    visibilityDelta:
+      now && before
+        ? visibilityChange(
+            now.visibility,
+            before.visibility,
+            before.rankedCount > 0,
+          )
+        : null,
     avgPosition: day?.avgPosition ?? null,
-    avgPositionDelta: latestDayDeltas(trend, trendBefore)
-      .latestAvgPositionDelta,
+    avgPositionDelta,
   };
 }
 
@@ -449,7 +495,7 @@ export async function runRankingSummaryForProject(
   const prior = previousWindow(window);
   const domain = projectDomain(context.rootUrl);
 
-  const { rows, currentDay, previousDay } = await withDbRetry(() =>
+  const { rows, currentDay, previousDay, trend } = await withDbRetry(() =>
     loadSummaryWeeks(context.projectId, domain, window, prior),
   );
   // No tracked keywords means no report — this mail is about rankings, and a
@@ -458,7 +504,7 @@ export async function runRankingSummaryForProject(
 
   const [headline, gsc, firstThisWeek] = await Promise.all([
     withDbRetry(() =>
-      loadWeekHeadline(context.projectId, context.rootUrl, window),
+      loadWeekHeadline(context.projectId, context.rootUrl, window, { trend }),
     ),
     withDbRetry(() => loadGscBlock(context.projectId)),
     (deps.loadFirstThisWeek ?? loadFirstThisWeek)(context, baseUrl, locale),

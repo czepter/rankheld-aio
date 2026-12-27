@@ -10,6 +10,7 @@ import {
   hasGotoUrls,
   parseSerpPayload,
   parseVolumePayload,
+  parseVolumeTaskRequest,
   taskEchoedTag,
 } from "#server/workers/lib/serp/dataforseo";
 import { recordWorkerTaskEvent } from "#server/services/observability/worker-task-audit";
@@ -25,6 +26,7 @@ import {
 import { shouldRecheckMiss } from "#server/services/serp/miss-recheck";
 import { ownPositionRowsForRanking } from "#server/services/serp/own-positions";
 import { isRankheldSerpTag } from "~~/shared/utils/serp-task-tag";
+import { normalizeSerpKeyword } from "~~/shared/utils/serp-keyword-normalize";
 import { isSerpPreviewTag } from "~~/shared/utils/serp-preview";
 import {
   isShortList,
@@ -51,6 +53,7 @@ const log = componentLogger("serpImport");
  */
 
 const DATAFORSEO_SUCCESS_STATUS_CODE = 20000;
+const DATAFORSEO_NO_RESULTS_STATUS_CODE = 40102;
 
 /**
  * Persist the raw payload (resolved, if it carried goto links), reporting whether it landed.
@@ -403,21 +406,28 @@ export async function importSerpResult(
 /**
  * Import a search-volume task result — shared by postback and reconcile.
  *
- * Carries the same `status_code` guard `importSerpResult` has, and for the
- * same reason: task_get / tasks_ready / postback all return HTTP 200 with a
- * real task object even for an in-queue or errored task. Without it this
- * parsed whatever arrived, found no rows in an errored payload, and reported
- * `{ rows: 0, upserted: 0 }` with `status: "success"` — identical to a
- * keyword DataForSEO genuinely has no volume data for.
+ * Accepts `20000` (OK) and `40102` (No Search Results). Any other non-null
+ * DataForSEO status code (e.g. `40602` in-queue or `40501` invalid params)
+ * fails early without writing.
+ *
+ * For `20000` and `40102`, every submitted keyword echoed in `task.data.keywords`
+ * that Google Ads omitted from `task.result` is recorded as a monthly
+ * `searchVolume: null` sentinel row so `selectPendingVolumeUnits` does not
+ * re-enqueue and re-bill `$0.06` for it every morning.
  */
 export async function importVolumeResult(payload: unknown): Promise<{
   rows: number;
   upserted: number;
   skipped: number;
+  omitted: number;
   notReady?: { statusCode: number; statusMessage: string };
 }> {
   const { statusCode, statusMessage } = getTaskStatus(payload);
-  if (statusCode !== null && statusCode !== DATAFORSEO_SUCCESS_STATUS_CODE) {
+  if (
+    statusCode !== null &&
+    statusCode !== DATAFORSEO_SUCCESS_STATUS_CODE &&
+    statusCode !== DATAFORSEO_NO_RESULTS_STATUS_CODE
+  ) {
     await recordWorkerTaskEvent({
       source: "api",
       eventType: "failed",
@@ -430,12 +440,14 @@ export async function importVolumeResult(payload: unknown): Promise<{
       rows: 0,
       upserted: 0,
       skipped: 0,
+      omitted: 0,
       notReady: { statusCode, statusMessage },
     };
   }
 
+  const now = new Date();
   const rows = parseVolumePayload(payload);
-  let upserted = 0;
+  const rowsByKey = new Map<string, serpKeywordRepo.UpsertSearchVolumeInput>();
   let skipped = 0;
   for (const row of rows) {
     if (row.locationCode === null || row.languageCode === null) {
@@ -446,8 +458,14 @@ export async function importVolumeResult(payload: unknown): Promise<{
       skipped += 1;
       continue;
     }
-    await serpKeywordRepo.upsertSearchVolume({
-      normalizedKeyword: row.keyword,
+    const normalizedKeyword = normalizeSerpKeyword(row.keyword);
+    if (!normalizedKeyword) {
+      skipped += 1;
+      continue;
+    }
+    const key = `${normalizedKeyword}|${row.locationCode}|${row.languageCode}`;
+    rowsByKey.set(key, {
+      normalizedKeyword,
       locationCode: row.locationCode,
       languageCode: row.languageCode,
       searchVolume: row.searchVolume,
@@ -457,10 +475,44 @@ export async function importVolumeResult(payload: unknown): Promise<{
       lowTopOfPageBid: row.lowTopOfPageBid,
       highTopOfPageBid: row.highTopOfPageBid,
       monthlySearches: row.monthlySearches,
-      fetchedAt: new Date(),
+      fetchedAt: now,
     });
-    upserted += 1;
   }
+
+  let omitted = 0;
+  if (
+    statusCode === DATAFORSEO_SUCCESS_STATUS_CODE ||
+    statusCode === DATAFORSEO_NO_RESULTS_STATUS_CODE
+  ) {
+    const request = parseVolumeTaskRequest(payload);
+    if (request.locationCode !== null && request.languageCode !== null) {
+      for (const normalizedKeyword of request.keywords) {
+        const key = `${normalizedKeyword}|${request.locationCode}|${request.languageCode}`;
+        // Returned rows win over omitted sentinels.
+        if (rowsByKey.has(key)) continue;
+        rowsByKey.set(key, {
+          normalizedKeyword,
+          locationCode: request.locationCode,
+          languageCode: request.languageCode,
+          searchVolume: null,
+          cpc: null,
+          competitionIndex: null,
+          competition: null,
+          lowTopOfPageBid: null,
+          highTopOfPageBid: null,
+          monthlySearches: null,
+          fetchedAt: now,
+        });
+        omitted += 1;
+      }
+    }
+  }
+
+  const toUpsert = [...rowsByKey.values()];
+  if (toUpsert.length > 0) {
+    await serpKeywordRepo.upsertSearchVolumes(toUpsert);
+  }
+  const upserted = toUpsert.length;
 
   await recordWorkerTaskEvent({
     source: "api",
@@ -468,10 +520,10 @@ export async function importVolumeResult(payload: unknown): Promise<{
     taskName: "search-volume-fetch",
     // A payload whose every row was unusable is not a successful import.
     status: skipped > 0 && upserted === 0 ? "failure" : "success",
-    summary: { rows: rows.length, upserted, skipped },
+    summary: { rows: rows.length, upserted, skipped, omitted },
   });
 
-  return { rows: rows.length, upserted, skipped };
+  return { rows: rows.length, upserted, skipped, omitted };
 }
 
 const RECOVER_TASKS_CAP = 50;

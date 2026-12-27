@@ -678,6 +678,9 @@ describeIntegration("backlink archive", () => {
           ).reduce((sum, row) => sum + Number(row.costUsd), 0);
 
           for (let d = 0; d < 31; d += 1) {
+            // Each loop iteration simulates the next day (24h later), well past
+            // the 5-minute provider possibly-billed lock and 6h response cache.
+            if (d > 0) await clearProviderRedis();
             const now = new Date(Date.UTC(2026, 11, 14 + d, 4, 30));
             const due = await job.listDueBacklinkArchives(now);
             if (due.length === 0) continue;

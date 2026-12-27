@@ -318,7 +318,13 @@ const charts = computed(() => {
                 :to="performancePath"
                 class="rh-link"
               >
-                {{ t("audit.onpage.allPages", { count: weakest.total }) }}
+                {{
+                  t(
+                    "audit.onpage.allPages",
+                    { count: weakest.total },
+                    weakest.total,
+                  )
+                }}
               </NuxtLink>
             </AppAuditPanelCaption>
             <ul v-if="weakestRows.length" class="max-w-[640px]">

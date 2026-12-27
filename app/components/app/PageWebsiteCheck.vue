@@ -151,8 +151,13 @@ const quoted = (text: string) => t("audit.values.quoted", { text });
 
 function valueText(entry: WebsiteCheckPage["checks"][number]): string {
   if (entry.value) {
-    return findingValueText(entry.checkId, entry.value, (key, params) =>
-      t(key, params ?? {}),
+    return findingValueText(
+      entry.checkId,
+      entry.value,
+      (key, params, plural) =>
+        plural === undefined
+          ? t(key, params ?? {})
+          : t(key, params ?? {}, plural),
     );
   }
   if (entry.state !== "green") return "";

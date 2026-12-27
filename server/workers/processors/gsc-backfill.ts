@@ -280,23 +280,24 @@ async function runFirstWindowFollowUps(
 ) {
   const { level, projectId, projectGscPropertyId, window } = job.data;
 
-  if (
-    level === "daily_query" ||
-    level === "daily_query_page" ||
-    level === "daily_query_country"
-  ) {
-    await refreshProjectKeywordQueriesForProject(projectId);
-    // Brand / non-brand chart rollup: a full build when none exists yet,
-    // otherwise the days this level just wrote. The query x page level does
-    // not feed it.
-    if (level !== "daily_query_page") {
-      await enqueueBrandRollup({
-        projectId,
-        projectGscPropertyId,
-        ...range,
-        triggeredBy: "gsc-backfill",
-      });
-    }
+  if (level === "daily_query" || level === "daily_query_page") {
+    await refreshProjectKeywordQueriesForProject(projectId, {
+      startDate: range.startDate,
+      endDate: range.endDate,
+      propertyIds: [projectGscPropertyId],
+    });
+  }
+
+  // Brand / non-brand chart rollup: a full build when none exists yet,
+  // otherwise the days this level just wrote. The query x page level does
+  // not feed it.
+  if (level === "daily_query" || level === "daily_query_country") {
+    await enqueueBrandRollup({
+      projectId,
+      projectGscPropertyId,
+      ...range,
+      triggeredBy: "gsc-backfill",
+    });
   }
 
   const completedLevels = window
@@ -357,7 +358,11 @@ async function runOlderWindowFollowUps(job: GscBackfillJob) {
   );
   if (!plan) return;
 
-  await refreshProjectKeywordQueriesForProject(projectId);
+  await refreshProjectKeywordQueriesForProject(projectId, {
+    startDate: plan.brandRange.startDate,
+    endDate: plan.brandRange.endDate,
+    propertyIds: [projectGscPropertyId],
+  });
   await enqueueBrandRollup({
     projectId,
     projectGscPropertyId,

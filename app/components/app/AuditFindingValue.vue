@@ -32,8 +32,8 @@ const others = computed(
   () => (props.value.others as string[] | undefined) ?? [],
 );
 const text = computed(() =>
-  findingValueText(props.checkId, props.value, (key, params) =>
-    t(key, params ?? {}),
+  findingValueText(props.checkId, props.value, (key, params, plural) =>
+    plural === undefined ? t(key, params ?? {}) : t(key, params ?? {}, plural),
   ),
 );
 
@@ -70,24 +70,30 @@ const cut = computed(() => {
       <RhChip v-if="target.status !== null" :tone="statusTone(target.status)">
         {{ target.status }}
       </RhChip>
-      <span v-if="target.anchor" class="text-fg-3">„{{ target.anchor }}“</span>
+      <span v-if="target.anchor" class="text-fg-2">„{{ target.anchor }}“</span>
     </li>
-    <li v-if="rest > 0" class="text-fg-3">
+    <li v-if="rest > 0" class="text-fg-2">
       {{ $t("audit.issues.moreTargets", { count: rest }) }}
     </li>
   </ul>
   <template v-else-if="cut">
     <p class="break-words">
-      „{{ cut.kept }}<span class="text-fg-3 line-through">{{ cut.lost }}</span
+      „{{ cut.kept }}<span class="text-fg-2 line-through">{{ cut.lost }}</span
       >“
     </p>
-    <p class="mt-1 text-fg-3">
-      {{ $t("audit.values.overLimit", { length: cut.length, over: cut.over }) }}
+    <p class="mt-1 text-fg-2">
+      {{
+        $t(
+          "audit.values.overLimit",
+          { length: cut.length, over: cut.over },
+          cut.over,
+        )
+      }}
     </p>
   </template>
   <template v-else>
     <span class="break-words">{{ text }}</span>
-    <ul v-if="others.length" class="mt-1 space-y-0.5 text-fg-3">
+    <ul v-if="others.length" class="mt-1 space-y-0.5 text-fg-2">
       <li
         v-for="other in others"
         :key="other"

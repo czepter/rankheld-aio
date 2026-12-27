@@ -3,8 +3,6 @@ import * as bingSiteRepo from "#server/repositories/bing-site.repo";
 import * as bingTrafficDailyRepo from "#server/repositories/bing-traffic-daily.repo";
 import * as gscDailyPageRepo from "#server/repositories/gsc-daily-page.repo";
 import * as gscDailyQueryRepo from "#server/repositories/gsc-daily-query.repo";
-import * as gscDailyRepo from "#server/repositories/gsc-daily.repo";
-import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as keywordQueryRepo from "#server/repositories/keyword-query.repo";
 import * as pageRepo from "#server/repositories/page.repo";
 import {
@@ -15,11 +13,10 @@ import {
   type WeekSummary,
 } from "#server/services/bing/aggregate";
 import { gateOfBingSite } from "#server/services/bing/status";
-import { getProjectOverview } from "#server/services/performance/overview";
 import {
-  aggregateDailyPerformanceRows,
-  normalizeDailyAggregateRows,
-} from "#server/services/performance/overview-helpers";
+  getProjectOverview,
+  type ProjectOverviewContext,
+} from "#server/services/performance/overview";
 import {
   buildWeeklyPoints,
   combineListMetrics,
@@ -67,6 +64,7 @@ import {
 import type { SearchPerformanceSource } from "~~/shared/utils/search-performance-sources";
 import type { BingWeeks } from "~~/shared/types/bing";
 import { normalizeProjectKeywordQuery } from "~~/shared/utils/keyword-query-normalize";
+import { UNASSIGNED_KEYWORD_NORMALIZED_QUERY } from "~~/shared/utils/project-unassigned-keyword";
 
 const LOOKUP_CONCURRENCY = 2;
 const TOP_LIST_SIZE = 10;
@@ -179,20 +177,12 @@ function combineKpis(parts: readonly SourceKpis[]): {
   };
 }
 
-async function googleKpis(
-  propertyIds: number[],
-  startDate: string,
-  endDate: string,
-): Promise<SourceKpis> {
-  const rows = normalizeDailyAggregateRows(
-    await gscDailyRepo.dailyAggregateByDateRangeChunked(
-      propertyIds,
-      startDate,
-      endDate,
-      "all",
-    ),
-  );
-  const totals = aggregateDailyPerformanceRows(rows);
+function totalsToSourceKpis(
+  totals: ProjectPerformanceKpiTotals | null,
+): SourceKpis {
+  if (!totals) {
+    return { clicks: 0, impressions: 0, position: null, positionWeight: 0 };
+  }
   return {
     clicks: totals.totalClicks,
     impressions: totals.totalImpressions,
@@ -866,26 +856,40 @@ export async function getSearchPerformanceOverview(
   };
   const withGoogle = source === "all";
 
-  const google = withGoogle
-    ? ((await getProjectOverview(
-        userId,
-        projectCuid,
-        filters,
-        now,
-      )) as unknown as GoogleOverview)
-    : null;
-  const propertyIds = withGoogle
-    ? (await gscPropertyRepo.findByProjectIds([project.id])).map((p) => p.id)
-    : [];
+  const googleCapture: {
+    previousTotals: ProjectPerformanceKpiTotals | null;
+    context: ProjectOverviewContext | null;
+  } = { previousTotals: null, context: null };
 
-  const [bingNow, bingBefore, weeks, first, trafficCoverage] =
+  // Overlap independent Bing reads (bing_traffic_daily, bing_query_weekly,
+  // bing_page_weekly) with getProjectOverview; Bing tables do not share the
+  // GSC hypertable concurrency budget.
+  const [google, bingNow, bingBefore, weeks, first, trafficCoverage] =
     await Promise.all([
+      withGoogle
+        ? (getProjectOverview(
+            userId,
+            projectCuid,
+            filters,
+            now,
+            (_current, previous) => {
+              googleCapture.previousTotals = previous;
+            },
+            (context) => {
+              googleCapture.context = context;
+            },
+          ) as unknown as Promise<GoogleOverview>)
+        : Promise.resolve(null),
       loadBingWindow(siteId, windows.current.start, windows.current.end),
       loadBingWindow(siteId, windows.previous.start, windows.previous.end),
       loadBingWeeks(siteId, windows.current.start, windows.current.end),
       loadBingFirstSeen(siteId),
       bingTrafficDailyRepo.coverage(siteId),
     ]);
+
+  const propertyIds = withGoogle
+    ? (googleCapture.context?.propertyIds ?? [])
+    : [];
 
   /* Changes compare like with like. Where Bing holds nothing for the compare
      period, it would count as pure growth, so the changes ignore Bing. */
@@ -910,10 +914,48 @@ export async function getSearchPerformanceOverview(
   let googleQueryLookup = new Map<string, KeyStat>();
   let googlePageLookup = new Map<string, KeyStat>();
 
-  const [pageIdentityRows, keywordRows] = await Promise.all([
-    pageRepo.listByProjectId(project.id),
-    keywordQueryRepo.listByProjectId(project.id),
+  // Combine Bing top-query metadata and Bing first-seen lookup into a single
+  // scoped keyword_queries query, skipping keys already loaded by
+  // getProjectOverview.
+  const keysAlreadyQueried = new Set(
+    googleCapture.context?.lookedUpNormalizedQueries ?? [],
+  );
+  const extraKeywordNormalizedKeys = Array.from(
+    new Set([
+      ...(google?.topQueries ?? [])
+        .filter((row) => !row.isSynthetic)
+        .map((row) => normalizeProjectKeywordQuery(row.query)),
+      ...topKeys(bingNow.queries, TOP_LIST_SIZE),
+      ...(google ? first.queries.keys() : []),
+    ]),
+  ).filter((key) => !keysAlreadyQueried.has(key));
+
+  const [pageIdentityRows, extraKeywordRows, overlaps] = await Promise.all([
+    googleCapture.context?.pageIdentityRows
+      ? Promise.resolve(googleCapture.context.pageIdentityRows)
+      : pageRepo.listByProjectId(project.id),
+    extraKeywordNormalizedKeys.length > 0
+      ? keywordQueryRepo.listByNormalizedQueries(
+          project.id,
+          extraKeywordNormalizedKeys,
+        )
+      : Promise.resolve([]),
+    google
+      ? loadGoogleOverlaps(propertyIds, [
+          { window: windows.current, bing: bingNow },
+          { window: windows.previous, bing: bingBefore },
+        ])
+      : Promise.resolve<[Overlap, Overlap]>([emptyOverlap(), emptyOverlap()]),
   ]);
+
+  const allKeywordRows = [
+    ...(googleCapture.context?.keywordQueryRows ?? []),
+    ...extraKeywordRows,
+  ];
+  const allKeywordByNormalized = new Map(
+    allKeywordRows.map((row) => [row.normalizedQuery, row]),
+  );
+
   const identityByKey = new Map<string, PageIdentity>(
     pageIdentityRows.flatMap((page) => {
       const key = pageIdentityKey(page.url);
@@ -933,7 +975,7 @@ export async function getSearchPerformanceOverview(
     }),
   );
   const keywordQueryByNormalized = new Map(
-    keywordRows.map((row) => [
+    allKeywordRows.map((row) => [
       row.normalizedQuery,
       {
         cuid: row.cuid,
@@ -944,28 +986,24 @@ export async function getSearchPerformanceOverview(
   );
 
   if (google) {
-    /* The current Google figures are already in the overview; only the
-       compare period needs its own scan. */
+    /* Current and previous Google figures are already computed inside
+       getProjectOverview (filters.country is guaranteed "all" here). */
     const kpiNow: SourceKpis = {
       clicks: google.totalClicks,
       impressions: google.totalImpressions,
       position: google.avgPosition > 0 ? google.avgPosition : null,
       positionWeight: google.totalImpressions,
     };
-    const kpiBefore = await googleKpis(
-      propertyIds,
-      windows.previous.start,
-      windows.previous.end,
-    );
-    const [overlapA = emptyOverlap(), overlapB = emptyOverlap()] =
-      await loadGoogleOverlaps(propertyIds, [
-        { window: windows.current, bing: bingNow },
-        { window: windows.previous, bing: bingBefore },
-      ]);
-    const keywordFirst = await keywordQueryRepo.firstSeenByNormalizedQueries(
-      project.id,
-      [...first.queries.keys()],
-    );
+    const kpiBefore = totalsToSourceKpis(googleCapture.previousTotals);
+    const [overlapA = emptyOverlap(), overlapB = emptyOverlap()] = overlaps;
+    const keywordFirst = new Map<string, string>();
+    for (const key of first.queries.keys()) {
+      if (key === UNASSIGNED_KEYWORD_NORMALIZED_QUERY) continue;
+      const row = allKeywordByNormalized.get(key);
+      if (row?.firstSeenDate) {
+        keywordFirst.set(key, String(row.firstSeenDate));
+      }
+    }
     googleKpiNow = kpiNow;
     googleKpiBefore = kpiBefore;
     overlapNow = overlapA;

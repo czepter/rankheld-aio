@@ -381,6 +381,103 @@ export async function listRangeWithFeatures(
   return rows.map((row) => attachOwn(row, own));
 }
 
+export type RangeWithFeatureItemsRow = RangeRow & {
+  features: string[];
+  featureItems: unknown;
+};
+
+/**
+ * `listRangeWithFeatures` plus `featureItems` — without organic `items` or
+ * `aiOverviewSections`. Consumed by `getTrackedKeywordDetail`, which needs
+ * block entries for `summarizeCompareSites` and `summarizeAiOverview` while
+ * reading the own organic rank from `serp_own_positions`.
+ */
+export async function listRangeWithFeatureItems(
+  serpKeywordIds: number[],
+  domain: string,
+  startDate: string,
+  endDate: string,
+  visibleToProject?: number,
+): Promise<WithOwn<RangeWithFeatureItemsRow>[]> {
+  if (serpKeywordIds.length === 0) return [];
+  const [rows, own] = await Promise.all([
+    db
+      .select({
+        serpKeywordId: serpRankings.serpKeywordId,
+        date: serpRankings.date,
+        features: serpRankings.features,
+        featureItems: serpRankings.featureItems,
+        resultCount: serpRankings.resultCount,
+        seResultsCount: serpRankings.seResultsCount,
+      })
+      .from(serpRankings)
+      .where(
+        and(
+          visibleTo(
+            visibleToProject,
+            serpRankings.serpKeywordId,
+            serpRankings.date,
+          ),
+          inArray(serpRankings.serpKeywordId, serpKeywordIds),
+          gte(serpRankings.date, startDate),
+          lte(serpRankings.date, endDate),
+        ),
+      )
+      .orderBy(serpRankings.date),
+    loadOwn(serpKeywordIds, domain, startDate, endDate, visibleToProject),
+  ]);
+  return rows.map((row) => attachOwn(row, own));
+}
+
+export type LatestWithFeatureItemsRow = RankingSummaryRow & {
+  featureItems: unknown;
+};
+
+/**
+ * Most recent visible measured day for one technical unit with its stored own
+ * position of `domain`, feature flags, and `featureItems` — without loading
+ * organic `items` or `aiOverviewSections`. Consumed by
+ * `getTrackedKeywordDetail`.
+ */
+export async function findLatestWithFeatureItems(
+  serpKeywordId: number,
+  domain: string,
+  visibleToProject?: number,
+): Promise<WithOwn<LatestWithFeatureItemsRow> | undefined> {
+  const [row] = await db
+    .select({
+      serpKeywordId: serpRankings.serpKeywordId,
+      date: serpRankings.date,
+      features: serpRankings.features,
+      featureItems: serpRankings.featureItems,
+      fetchedAt: serpRankings.fetchedAt,
+      resultCount: serpRankings.resultCount,
+      seResultsCount: serpRankings.seResultsCount,
+    })
+    .from(serpRankings)
+    .where(
+      and(
+        eq(serpRankings.serpKeywordId, serpKeywordId),
+        visibleTo(
+          visibleToProject,
+          serpRankings.serpKeywordId,
+          serpRankings.date,
+        ),
+      ),
+    )
+    .orderBy(desc(serpRankings.date))
+    .limit(1);
+  if (!row) return undefined;
+  const own = await loadOwn(
+    [serpKeywordId],
+    domain,
+    row.date,
+    row.date,
+    visibleToProject,
+  );
+  return attachOwn(row, own);
+}
+
 /**
  * Everything measured on the newest day that has any measurement inside
  * `[startDate, endDate]`, with the stored own position of `domain` and without

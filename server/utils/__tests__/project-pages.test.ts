@@ -1,3 +1,4 @@
+import { performance } from "node:perf_hooks";
 import { describe, expect, it } from "vitest";
 import {
   aggregateProjectPagePerformanceRows,
@@ -5,11 +6,16 @@ import {
   canonicalProjectPageIdentities,
   classifyProjectPageLifecycle,
   classifySitemapState,
+  createProjectPageCanonicalResolver,
   createProjectPageResolver,
   filterProjectPagesByHttpStatus,
+  pageIdentityKey,
+  resolveCanonicalProjectPageIdentity,
   resolveEquivalentProjectPageIdentities,
   sitemapIdentityKeys,
   summarizeProjectPages,
+  type DailyProjectPagePerformanceRow,
+  type ProjectPageIdentity,
 } from "../project-pages";
 
 describe("createProjectPageResolver", () => {
@@ -829,5 +835,377 @@ describe("classifySitemapState", () => {
         "https://example.com/new",
       ]),
     ).toBe("missing");
+  });
+});
+
+describe("createProjectPageCanonicalResolver parity and scaling", () => {
+  function naiveIsClean(value: string) {
+    try {
+      const parsed = new URL(value);
+      return (
+        pageIdentityKey(value) !== null &&
+        parsed.search === "" &&
+        parsed.hash === ""
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  function naiveUsesHttps(value: string) {
+    try {
+      return new URL(value).protocol === "https:";
+    } catch {
+      return false;
+    }
+  }
+
+  function naiveHasTrailingSlash(value: string) {
+    try {
+      const parsed = new URL(value);
+      return parsed.pathname !== "/" && parsed.pathname.endsWith("/");
+    } catch {
+      return false;
+    }
+  }
+
+  function naivePreferred(
+    current: ProjectPageIdentity | undefined,
+    candidate: ProjectPageIdentity,
+  ): ProjectPageIdentity {
+    if (!current) return candidate;
+
+    const candidateClean = naiveIsClean(candidate.url);
+    const currentClean = naiveIsClean(current.url);
+    if (candidateClean !== currentClean) {
+      return candidateClean ? candidate : current;
+    }
+
+    const candidateHttps = naiveUsesHttps(candidate.url);
+    const currentHttps = naiveUsesHttps(current.url);
+    if (candidateHttps !== currentHttps) {
+      return candidateHttps ? candidate : current;
+    }
+
+    const candidateSlash = naiveHasTrailingSlash(candidate.url);
+    const currentSlash = naiveHasTrailingSlash(current.url);
+    if (candidateSlash !== currentSlash) {
+      return candidateSlash ? candidate : current;
+    }
+
+    return candidate.id < current.id ? candidate : current;
+  }
+
+  function naiveEquivalenceKeys(page: ProjectPageIdentity): Set<string> {
+    const canonicalKey =
+      (page.canonicalUrl ? pageIdentityKey(page.canonicalUrl) : null) ??
+      pageIdentityKey(page.url);
+    return new Set(
+      [canonicalKey, pageIdentityKey(page.url)].filter((key): key is string =>
+        Boolean(key),
+      ),
+    );
+  }
+
+  function naiveResolveEquivalent(
+    selectedPage: ProjectPageIdentity,
+    pageIdentities: ProjectPageIdentity[],
+  ): ProjectPageIdentity[] {
+    const selectedKeys = naiveEquivalenceKeys(selectedPage);
+    if (selectedKeys.size === 0) return [selectedPage];
+    return pageIdentities.filter((page) => {
+      for (const key of naiveEquivalenceKeys(page)) {
+        if (selectedKeys.has(key)) return true;
+      }
+      return false;
+    });
+  }
+
+  function naiveResolveCanonical(
+    selectedPage: ProjectPageIdentity,
+    pageIdentities: ProjectPageIdentity[],
+  ): ProjectPageIdentity {
+    return naiveResolveEquivalent(selectedPage, pageIdentities).reduce<
+      ProjectPageIdentity | undefined
+    >(naivePreferred, undefined)!;
+  }
+
+  function naiveCanonicalPages(
+    pageIdentities: ProjectPageIdentity[],
+  ): ProjectPageIdentity[] {
+    const seen = new Set<number>();
+    const result: ProjectPageIdentity[] = [];
+    for (const page of pageIdentities) {
+      if (seen.has(page.id)) continue;
+      const variants = naiveResolveEquivalent(page, pageIdentities);
+      for (const variant of variants) {
+        seen.add(variant.id);
+      }
+      result.push(
+        variants.reduce<ProjectPageIdentity | undefined>(
+          naivePreferred,
+          undefined,
+        )!,
+      );
+    }
+    return result;
+  }
+
+  const edgeCaseCorpus: ProjectPageIdentity[] = [
+    // Root: clean https vs clean http vs dirty https query vs dirty http hash
+    {
+      id: 4,
+      cuid: "root-http-query",
+      url: "http://example.com/?utm_source=gmb",
+    },
+    {
+      id: 3,
+      cuid: "root-https-hash",
+      url: "https://example.com/#top",
+    },
+    {
+      id: 2,
+      cuid: "root-http",
+      url: "http://example.com/",
+    },
+    {
+      id: 1,
+      cuid: "root-https",
+      url: "https://example.com/",
+    },
+    // www vs non-www linked via canonicalUrl
+    {
+      id: 10,
+      cuid: "www-variant",
+      url: "https://www.example.com/about/",
+      canonicalUrl: "https://example.com/about/",
+    },
+    {
+      id: 11,
+      cuid: "non-www-slashless",
+      url: "https://example.com/about",
+      canonicalUrl: "https://example.com/about/",
+    },
+    {
+      id: 12,
+      cuid: "non-www-canonical",
+      url: "https://example.com/about/",
+      canonicalUrl: "https://example.com/about/",
+    },
+    // Standalone www (different host key without shared canonical)
+    {
+      id: 13,
+      cuid: "www-only",
+      url: "https://www.example.com/only-www/",
+    },
+    {
+      id: 14,
+      cuid: "non-www-only",
+      url: "https://example.com/only-www/",
+    },
+    // Trailing slash vs slashless + http vs https tie-breaking
+    {
+      id: 20,
+      cuid: "post-http-slash",
+      url: "http://example.com/post/",
+    },
+    {
+      id: 21,
+      cuid: "post-https-noslash",
+      url: "https://example.com/post",
+    },
+    {
+      id: 22,
+      cuid: "post-https-slash-higher-id",
+      url: "https://example.com/post/",
+    },
+    {
+      id: 19,
+      cuid: "post-https-slash-lower-id",
+      url: "https://example.com/post/",
+    },
+    // Dirty non-root paths: with and without canonicalUrl
+    {
+      id: 30,
+      cuid: "dirty-no-canonical",
+      url: "https://example.com/search?q=lens",
+    },
+    {
+      id: 31,
+      cuid: "dirty-hash-with-canonical",
+      url: "https://example.com/guide#section-2",
+      canonicalUrl: "https://example.com/guide/",
+    },
+    {
+      id: 32,
+      cuid: "guide-clean",
+      url: "https://example.com/guide/",
+    },
+    // Invalid URLs (0 equivalence keys)
+    {
+      id: 40,
+      cuid: "invalid-url",
+      url: "not-a-valid-url",
+    },
+    {
+      id: 41,
+      cuid: "invalid-url-with-valid-canonical",
+      url: "not-a-valid-url",
+      canonicalUrl: "https://example.com/guide/",
+    },
+    // 2-hop chain A -> B -> C (must preserve 1-hop key-overlap, NOT union-find)
+    {
+      id: 50,
+      cuid: "chain-a",
+      url: "https://example.com/chain-a/",
+      canonicalUrl: "https://example.com/chain-b/",
+    },
+    {
+      id: 51,
+      cuid: "chain-b",
+      url: "https://example.com/chain-b/",
+      canonicalUrl: "https://example.com/chain-c/",
+    },
+    {
+      id: 52,
+      cuid: "chain-c",
+      url: "https://example.com/chain-c/",
+      canonicalUrl: "https://example.com/chain-c/",
+    },
+    // Duplicate IDs (same id & flags -> first in array wins; same id & disjoint keys)
+    {
+      id: 60,
+      cuid: "dup-first",
+      url: "https://example.com/dup/",
+      canonicalUrl: "https://example.com/dup-target/",
+    },
+    {
+      id: 60,
+      cuid: "dup-second-same-key",
+      url: "https://example.com/dup/",
+      canonicalUrl: "https://example.com/dup-target/",
+    },
+    {
+      id: 60,
+      cuid: "dup-third-disjoint",
+      url: "https://example.com/dup-disjoint/",
+    },
+    // Duplicate IDs across two keys where order of appearance decides winner
+    {
+      id: 70,
+      cuid: "tie-key-a",
+      url: "https://example.com/tie-a/",
+      canonicalUrl: "https://example.com/tie-a/",
+    },
+    {
+      id: 70,
+      cuid: "tie-key-b",
+      url: "https://example.com/tie-b/",
+      canonicalUrl: "https://example.com/tie-b/",
+    },
+    {
+      id: 71,
+      cuid: "tie-bridge",
+      url: "http://example.com/tie-b",
+      canonicalUrl: "https://example.com/tie-a/",
+    },
+  ];
+
+  it.each([
+    ["forward order", edgeCaseCorpus],
+    ["reversed order", [...edgeCaseCorpus].reverse()],
+  ])(
+    "matches naive 1-hop equivalence and canonicalization bit-for-bit (%s)",
+    (_label, corpus) => {
+      const resolver = createProjectPageCanonicalResolver(corpus);
+
+      expect(canonicalProjectPageIdentities(corpus)).toEqual(
+        naiveCanonicalPages(corpus),
+      );
+      expect(resolver.canonicalPages()).toEqual(naiveCanonicalPages(corpus));
+
+      for (const page of corpus) {
+        const expectedEquivalent = naiveResolveEquivalent(page, corpus);
+        const expectedCanonical = naiveResolveCanonical(page, corpus);
+
+        expect(resolver.resolveEquivalent(page)).toEqual(expectedEquivalent);
+        expect(resolver.resolveCanonical(page)).toEqual(expectedCanonical);
+        expect(resolveEquivalentProjectPageIdentities(page, corpus)).toEqual(
+          expectedEquivalent,
+        );
+        expect(resolveCanonicalProjectPageIdentity(page, corpus)).toEqual(
+          expectedCanonical,
+        );
+
+        // Cloned object (not reference-equal to any entry in corpus)
+        const clone: ProjectPageIdentity = { ...page };
+        expect(resolver.resolveEquivalent(clone)).toEqual(expectedEquivalent);
+        expect(resolver.resolveCanonical(clone)).toEqual(expectedCanonical);
+      }
+
+      // Page not in corpus whose keys match nothing
+      const orphan: ProjectPageIdentity = {
+        id: 999,
+        cuid: "orphan",
+        url: "https://example.com/does-not-exist/",
+      };
+      expect(resolver.resolveEquivalent(orphan)).toEqual(
+        naiveResolveEquivalent(orphan, corpus),
+      );
+      expect(resolver.resolveCanonical(orphan)).toEqual(
+        naiveResolveCanonical(orphan, corpus),
+      );
+    },
+  );
+
+  it("canonicalizes and aggregates 2,000 pages x 2,000 rows in linear time", () => {
+    const count = 2000;
+    const identities: ProjectPageIdentity[] = [];
+    const rows: DailyProjectPagePerformanceRow[] = [];
+
+    for (let i = 0; i < count; i++) {
+      const group = Math.floor(i / 2);
+      const isVariant = i % 2 === 1;
+      const canonicalUrl = `https://example.com/blog/post-${group}/`;
+      const url = isVariant
+        ? group % 3 === 0
+          ? `http://example.com/blog/post-${group}`
+          : `https://example.com/blog/post-${group}`
+        : canonicalUrl;
+
+      identities.push({
+        id: i + 1,
+        cuid: `page_${i + 1}`,
+        url,
+        canonicalUrl,
+        statusCode: isVariant ? 301 : 200,
+      });
+      rows.push({
+        pageId: i + 1,
+        pageUrl: url,
+        clicks: (i % 50) + 1,
+        impressions: ((i % 50) + 1) * 10,
+        position: 5 + (i % 20),
+        recentWeightedPositionTotal: 50,
+        recentWeightTotal: 10,
+        previousWeightedPositionTotal: 60,
+        previousWeightTotal: 10,
+      });
+    }
+
+    const start = performance.now();
+    const canonical = canonicalProjectPageIdentities(identities);
+    const aggregated = aggregateProjectPagePerformanceRows(rows, identities);
+    const elapsedMs = performance.now() - start;
+
+    expect(canonical).toHaveLength(1000);
+    expect(aggregated).toHaveLength(1000);
+    expect(canonical.every((page) => page.url.startsWith("https://"))).toBe(
+      true,
+    );
+    expect(canonical.every((page) => page.url.endsWith("/"))).toBe(true);
+    expect(aggregated[0]?.change).toBe(1);
+    // Naive O(N^2) / O(M*N) takes >4,000 ms on 2,000 x 2,000; linear runs in ~20 ms.
+    expect(elapsedMs).toBeLessThan(1000);
   });
 });

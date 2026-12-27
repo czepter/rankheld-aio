@@ -29,7 +29,7 @@ const mocks = vi.hoisted(() => ({
   derive: vi.fn(async () => ({ id: "derive" })),
   discovery: vi.fn(async () => ({ id: "discovery" })),
   rollup: vi.fn(async () => ({ id: "rollup" })),
-  refresh: vi.fn(async () => []),
+  refresh: vi.fn(async () => ({ upsertedCount: 0 })),
 }));
 
 vi.mock("ioredis", () => ({
@@ -148,7 +148,7 @@ describeIntegration("processGscBackfill in windows", () => {
     mocks.derive.mockResolvedValue({ id: "derive" });
     mocks.discovery.mockResolvedValue({ id: "discovery" });
     mocks.rollup.mockResolvedValue({ id: "rollup" });
-    mocks.refresh.mockResolvedValue([]);
+    mocks.refresh.mockResolvedValue({ upsertedCount: 0 });
     answerWithOneRow();
 
     await makeUser({ id: userId, email: "gsc-windows@example.com" });
@@ -248,8 +248,8 @@ describeIntegration("processGscBackfill in windows", () => {
       payload: { percentComplete: 50, totalRowsWritten: 1 },
     });
     expect(await events("gsc-backfill-complete")).toEqual([]);
-    // Newest window: three query levels, two rollups, one derive, discovery.
-    expect(mocks.refresh).toHaveBeenCalledTimes(3);
+    // Newest window: two keyword-query levels (daily_query, daily_query_page), two rollups, one derive, discovery.
+    expect(mocks.refresh).toHaveBeenCalledTimes(2);
     expect(mocks.rollup).toHaveBeenCalledTimes(2);
     expect(mocks.derive).toHaveBeenCalledTimes(1);
     expect(mocks.discovery).toHaveBeenCalledTimes(1);
@@ -261,9 +261,14 @@ describeIntegration("processGscBackfill in windows", () => {
       payload: { percentComplete: 100, totalRowsWritten: 2 },
     });
     expect(await events("gsc-backfill-complete")).toHaveLength(7);
-    expect(mocks.refresh).toHaveBeenCalledTimes(4);
-    expect(mocks.discovery).toHaveBeenCalledTimes(1);
+    expect(mocks.refresh).toHaveBeenCalledTimes(3);
     const older = jobs[7]!.data.window;
+    expect(mocks.refresh).toHaveBeenLastCalledWith(projectId, {
+      startDate: older.startDate,
+      endDate: older.endDate,
+      propertyIds: [propertyId],
+    });
+    expect(mocks.discovery).toHaveBeenCalledTimes(1);
     expect(mocks.rollup).toHaveBeenLastCalledWith(
       expect.any(String),
       expect.objectContaining({

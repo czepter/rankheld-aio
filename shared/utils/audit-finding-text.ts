@@ -19,8 +19,13 @@ export function findingValueText(
   value: Value,
   t: Translate,
 ): string {
-  const say = (key: string, params: Record<string, string | number> = {}) =>
-    t(`audit.values.${key}`, params);
+  const say = (
+    key: string,
+    params: Record<string, string | number> = {},
+    plural?: number,
+  ) => t(`audit.values.${key}`, params, plural);
+  const counted = (key: "words" | "scripts") =>
+    say(key, params(key), Number(value[key]));
   const params = (...names: string[]) =>
     Object.fromEntries(
       names.map((name) => [name, value[name] as string | number]),
@@ -50,10 +55,11 @@ export function findingValueText(
         keyword: text(value.keyword),
       });
     case "target-headings":
-      return say("noHeading", {
-        headings: text(value.headings),
-        missing: wanted(),
-      });
+      return say(
+        "noHeading",
+        { headings: text(value.headings), missing: wanted() },
+        Number(value.headings),
+      );
     case "target-keyword-stuffing":
       return say(
         "stuffed",
@@ -90,7 +96,10 @@ export function findingValueText(
           .join("; "),
       });
     case "javascript-rendering-suspected":
-      return say("shell", params("words", "scripts"));
+      return say("shell", {
+        words: counted("words"),
+        scripts: counted("scripts"),
+      });
     case "crawl-rate-limited":
       return say("rateLimited", {
         refused: text(value.refused),
@@ -102,7 +111,7 @@ export function findingValueText(
         minutes: Math.round(Number(value.durationMs) / 60_000),
       });
     case "crawl-credits-exhausted":
-      return say("renderCap", params("rendered", "cap"));
+      return say("renderCap", params("rendered", "cap"), Number(value.cap));
     case "crawl-page-limit":
       return say("pageLimit", params("maxPages", "remaining"));
     case "duplicate-title":
@@ -116,7 +125,10 @@ export function findingValueText(
         size: text(value.size),
       });
     case "duplicate-content":
-      return say("duplicateContent", params("size", "words"));
+      return say("duplicateContent", {
+        size: text(value.size),
+        words: counted("words"),
+      });
     case "multiple-h1":
       return say("headings", {
         count: text(value.count),
@@ -128,25 +140,27 @@ export function findingValueText(
     case "canonical-conflict":
       return say("canonicals", params("html", "header"));
     case "thin-content":
-      return say("words", params("words"));
+      return counted("words");
     case "images-missing-alt":
-      return say("images", params("missing", "total"));
+      return say("images", params("missing", "total"), Number(value.total));
     case "orphan-page":
       return say("foundBy", {
         source: say(`source.${text(value.source)}`),
       });
     case "title-too-long":
     case "title-too-short":
-      return say("measuredText", {
-        text: text(value.title),
-        length: text(value.length),
-      });
+      return say(
+        "measuredText",
+        { text: text(value.title), length: text(value.length) },
+        Number(value.length),
+      );
     case "meta-description-too-long":
     case "meta-description-too-short":
-      return say("measuredText", {
-        text: text(value.description),
-        length: text(value.length),
-      });
+      return say(
+        "measuredText",
+        { text: text(value.description), length: text(value.length) },
+        Number(value.length),
+      );
     case "heading-order-skip":
       return say("headingSkip", params("from", "to"));
     case "slow-response":

@@ -793,13 +793,54 @@ export function parseVolumePayload(payload: unknown): VolumeResult[] {
   return results;
 }
 
+export type VolumeTaskRequest = {
+  keywords: string[];
+  locationCode: number | null;
+  languageCode: string | null;
+};
+
+/**
+ * The submitted keywords and market echoed back in a volume task's `data`
+ * block, normalized with `normalizeSerpKeyword` and deduplicated. Used by
+ * `importVolumeResult` to record monthly `searchVolume: null` sentinels for
+ * keywords Google Ads omitted from `task.result`.
+ */
+export function parseVolumeTaskRequest(payload: unknown): VolumeTaskRequest {
+  const task = firstTask(payload);
+  const data = isRecord(task?.data) ? task.data : null;
+  const locationCode = asNumberOrNull(data?.location_code);
+  const languageCode = data?.language_code
+    ? asString(data.language_code) || null
+    : null;
+  const seen = new Set<string>();
+  const keywords: string[] = [];
+  if (Array.isArray(data?.keywords)) {
+    for (const entry of data.keywords) {
+      const normalized = normalizeSerpKeyword(asString(entry));
+      if (!normalized || seen.has(normalized)) continue;
+      seen.add(normalized);
+      keywords.push(normalized);
+    }
+  }
+  return { keywords, locationCode, languageCode };
+}
+
 /**
  * Distinguish a Keywords-Data (search volume) postback from a SERP postback.
- * Volume result rows carry `search_volume`/`monthly_searches` and no `items`
- * array; SERP rows carry `items`.
+ * Checks the echoed `task.data` metadata first so empty-result `20000` and
+ * `40102` (No Search Results) volume postbacks still route to
+ * `importVolumeResult`, then falls back to inspecting result row shapes.
  */
 export function isVolumePostback(payload: unknown): boolean {
   const task = firstTask(payload);
+  const data = isRecord(task?.data) ? task.data : null;
+  if (
+    data &&
+    (asString(data.api) === "keywords_data" ||
+      asString(data.function) === "search_volume")
+  ) {
+    return true;
+  }
   for (const row of resultRows(task)) {
     if (!isRecord(row)) continue;
     if (Array.isArray(row.items)) return false;
@@ -897,7 +938,7 @@ export function buildSerpTaskPostBody(
     // Google often loads the AI overview after the page. Without this only a
     // cached one has any content; the block then arrives with no text and no
     // cited pages. Billed extra, refunded when no overview had to be loaded.
-    load_async_ai_overview: true,
+    load_async_ai_overview: input.loadAsyncAiOverview ?? true,
     ...(postbackUrl
       ? { postback_url: postbackUrl, postback_data: "advanced" }
       : {}),

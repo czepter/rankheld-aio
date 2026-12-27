@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import { headToHeadRecord } from "~~/shared/utils/competitor-board";
+import {
+  competitorSeriesStyle,
+  OWN_SERIES_STYLE,
+} from "~/utils/competitor-series";
 import { formatTrendChange } from "~/utils/prototype-format";
 import { unknownRankLabel } from "~/utils/unknown-rank";
 import { lineSegments } from "~/utils/rh-chart";
@@ -110,33 +114,16 @@ const sparklineFor = (domain: string) => {
   );
 };
 
-/**
- * Competitor strokes, kept in step with CompetitorTrendChart so a row and its
- * line read as the same domain.
- */
-const COMPETITOR_STROKES = [
-  "var(--orange)",
-  "var(--fg-2)",
-  "var(--rh-muted)",
-  "var(--grey-series)",
-  "var(--chart-guide)",
-] as const;
-
 const strokeByDomain = computed(() => {
   const map = new Map<string, string>();
   let index = -1;
   for (const entry of props.series) {
     if (entry.own) {
-      map.set(entry.domain, "var(--blue)");
+      map.set(entry.domain, OWN_SERIES_STYLE.stroke);
       continue;
     }
     index += 1;
-    map.set(
-      entry.domain,
-      COMPETITOR_STROKES[
-        Math.min(index, COMPETITOR_STROKES.length - 1)
-      ] as string,
-    );
+    map.set(entry.domain, competitorSeriesStyle(index).stroke);
   }
   return map;
 });

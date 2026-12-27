@@ -12,6 +12,10 @@ import type {
   DomainKeywordRow,
   DomainPageRow,
 } from "~~/shared/types/domain-research";
+import {
+  uniqueDomainKeywordRows,
+  uniqueDomainPageRows,
+} from "~~/shared/utils/domain-research-rows";
 import { translator } from "~~/shared/utils/messages";
 import {
   exportFileName,
@@ -79,18 +83,24 @@ export async function exportDomainTable(
   const write = input.format === "csv" ? serializeCsv : serializeTsv;
   const header = (key: string) => t(key);
 
+  const rows =
+    input.table === "keywords"
+      ? uniqueDomainKeywordRows(loaded.rows as DomainKeywordRow[])
+      : uniqueDomainPageRows(loaded.rows as DomainPageRow[]);
+
   const body =
     input.table === "keywords"
       ? write(
           domainKeywordsTable.columns,
-          (loaded.rows as DomainKeywordRow[]).map(
-            (row): DomainKeywordExportRow => ({ ...row, market }),
-          ),
+          (rows as DomainKeywordRow[]).map((row): DomainKeywordExportRow => ({
+            ...row,
+            market,
+          })),
           header,
         )
       : write(
           domainPagesTable.columns,
-          (loaded.rows as DomainPageRow[]).map((row): DomainPageExportRow => ({
+          (rows as DomainPageRow[]).map((row): DomainPageExportRow => ({
             ...row,
             market,
           })),
@@ -108,7 +118,7 @@ export async function exportDomainTable(
       null,
       input.format,
     ),
-    rows: loaded.rows.length,
+    rows: rows.length,
     total: loaded.total,
     // Loaded rows only, by design: the menu names the counts itself.
     truncated: false,

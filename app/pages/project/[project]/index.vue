@@ -127,7 +127,7 @@ const [searchConsole, onpage, movers, board, notes, timeline] =
     ),
     useOverviewData<CompetitorBoard | null>(
       "competitors/board",
-      windowQuery(windows.board),
+      `${windowQuery(windows.board)}&matrix=0`,
       null,
     ),
     useOverviewData<{ annotations: OverviewNote[] }>("annotations", "", {

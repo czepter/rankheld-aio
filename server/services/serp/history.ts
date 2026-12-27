@@ -20,29 +20,46 @@ import {
   toItems,
 } from "./ranking-shapes";
 
-/**
- * Rank history for the chart: SERP is the backbone (every measured day gets a
- * point), GSC clicks are left-joined by date and left `null` (never 0) on days
- * GSC reported nothing — the chart must not interpolate across those gaps.
- *
- * Takes an explicit `[startDate, endDate]` window — same date-range contract
- * as the rankings page's trend (server/services/serp/trend.ts), reusing
- * AppPrototypeDateRangeFilter rather than a second, SERP-only time picker.
- */
-export async function getTrackedKeywordHistory(
+async function loadTrackedKeywordHistory(
   projectId: number,
   domain: string,
   trackedKeywordCuid: string,
   startDate: string,
   endDate: string,
-): Promise<RankHistoryPoint[] | null> {
+  includeSpendLimitedDays: boolean,
+): Promise<{
+  history: RankHistoryPoint[];
+  spendLimitedDays: string[];
+} | null> {
+  // Wave 1: verify tracked keyword belongs to this project.
   const tracked = await trackedKeywordRepo.findByProjectAndCuid(
     projectId,
     trackedKeywordCuid,
   );
   if (!tracked) return null;
 
-  const unit = await serpKeywordRepo.findById(tracked.serpKeywordId);
+  // Wave 2: load technical unit alongside single-query project lookups that
+  // only depend on projectId and tracked.serpKeywordId.
+  //
+  // listByProject, not listCompetitorsWithSummary: the latter runs
+  // latestSerpItemsByKeyword, a 90-day fan-out over every active keyword's
+  // items JSON that snapshot.ts already pays once on this same page load.
+  // Counting which tracked domains appear on a day needs none of its summary
+  // data.
+  const [unit, trackedCompetitors, propertyRows, spendLimitedDays] =
+    await Promise.all([
+      serpKeywordRepo.findById(tracked.serpKeywordId),
+      trackedCompetitorRepo.listByProject(projectId),
+      gscPropertyRepo.findByProjectIds([projectId]),
+      includeSpendLimitedDays
+        ? serpDayWithheldRepo.listDates(
+            projectId,
+            tracked.serpKeywordId,
+            startDate,
+            endDate,
+          )
+        : Promise.resolve<string[]>([]),
+    ]);
   if (!unit) return null;
 
   // Fetch a lead-in before the requested range. The rolling fields need
@@ -52,15 +69,52 @@ export async function getTrackedKeywordHistory(
   // while their charts stay empty. The warm-up days are trimmed back off in
   // buildRankHistoryPoints.
   const from = subtractDaysIso(startDate, ROLLING_RANK_WINDOW_DAYS - 1);
-  const [rankingRows, { coverage }] = await Promise.all([
-    serpRankingRepo.listBySerpKeywordIdInRange(
-      unit.id,
-      from,
+
+  // Wave 3: narrow ranking read (keeps `items` because buildRankHistoryPoints
+  // computes `serpMovement` unconditionally even with 0 tracked competitors,
+  // while dropping `aiOverviewSections` JSONB and 9 unused columns) in parallel
+  // with coverage, search volume, and GSC query match.
+  const [rankingRows, { coverage }, volumeRow, keywordQuery] =
+    await Promise.all([
+      serpRankingRepo.listHistoryBySerpKeywordIdInRange(
+        unit.id,
+        from,
+        endDate,
+        projectId,
+      ),
+      loadCoverage(projectId, [unit.id], from, endDate),
+      serpKeywordRepo.findVolumeByUnit(
+        unit.normalizedKeyword,
+        unit.locationCode,
+        unit.languageCode,
+      ),
+      keywordTargetPageRepo.findKeywordQueryByProjectAndNormalizedQuery(
+        projectId,
+        unit.normalizedKeyword,
+      ),
+    ]);
+
+  // Wave 4: scoped GSC daily clicks (only when a matching query and project
+  // GSC property exist). gscDailyQuery rows are keyed by projectGscPropertyId
+  // (not projectId), so scoping to this project's own properties prevents
+  // leaking clicks from other tenants' properties that share the query text.
+  const clicksByDate = new Map<string, number>();
+  const propertyIds = propertyRows.map((p) => p.id);
+  if (keywordQuery && propertyIds.length > 0) {
+    const clickRows = await gscDailyQueryRepo.queryDetailTrendRows(
+      propertyIds,
+      startDate,
       endDate,
-      projectId,
-    ),
-    loadCoverage(projectId, [unit.id], from, endDate),
-  ]);
+      keywordQuery.query,
+      "all",
+    );
+    for (const row of clickRows) {
+      clicksByDate.set(
+        row.date,
+        (clicksByDate.get(row.date) ?? 0) + row.clicks,
+      );
+    }
+  }
 
   const days = rankingRows.map((row) => {
     const items = toItems(row.items);
@@ -78,61 +132,46 @@ export async function getTrackedKeywordHistory(
     };
   });
 
-  // listByProject, not listCompetitorsWithSummary: the latter runs
-  // latestSerpItemsByKeyword, a 90-day fan-out over every active keyword's
-  // items JSON that snapshot.ts already pays once on this same page load.
-  // Counting which tracked domains appear on a day needs none of its summary
-  // data.
-  const trackedCompetitors =
-    await trackedCompetitorRepo.listByProject(projectId);
-
-  const volumeRow = await serpKeywordRepo.findVolumeByUnit(
-    unit.normalizedKeyword,
-    unit.locationCode,
-    unit.languageCode,
-  );
   const volumeByMonth = monthlySearchesByMonth(volumeRow?.monthlySearches);
 
-  const keywordQuery =
-    await keywordTargetPageRepo.findKeywordQueryByProjectAndNormalizedQuery(
-      projectId,
-      unit.normalizedKeyword,
-    );
+  return {
+    history: buildRankHistoryPoints({
+      days,
+      clicksByDate,
+      trackedCompetitors,
+      volumeByMonth,
+      fallbackSearchVolume: volumeRow?.searchVolume ?? null,
+      fromDate: startDate,
+    }),
+    spendLimitedDays,
+  };
+}
 
-  const clicksByDate = new Map<string, number>();
-  if (keywordQuery) {
-    // Scope the GSC lookup to this project's own properties only. gscDailyQuery
-    // rows are keyed by projectGscPropertyId (not projectId), and matching by
-    // query text alone would leak clicks from other tenants' properties that
-    // happen to track the same query text.
-    const propertyRows = await gscPropertyRepo.findByProjectIds([projectId]);
-    const propertyIds = propertyRows.map((p) => p.id);
-
-    if (propertyIds.length > 0) {
-      const clickRows = await gscDailyQueryRepo.queryDetailTrendRows(
-        propertyIds,
-        startDate,
-        endDate,
-        keywordQuery.query,
-        "all",
-      );
-      for (const row of clickRows) {
-        clicksByDate.set(
-          row.date,
-          (clicksByDate.get(row.date) ?? 0) + row.clicks,
-        );
-      }
-    }
-  }
-
-  return buildRankHistoryPoints({
-    days,
-    clicksByDate,
-    trackedCompetitors,
-    volumeByMonth,
-    fallbackSearchVolume: volumeRow?.searchVolume ?? null,
-    fromDate: startDate,
-  });
+/**
+ * Rank history for the chart: SERP is the backbone (every measured day gets a
+ * point), GSC clicks are left-joined by date and left `null` (never 0) on days
+ * GSC reported nothing — the chart must not interpolate across those gaps.
+ *
+ * Takes an explicit `[startDate, endDate]` window — same date-range contract
+ * as the rankings page's trend (server/services/serp/trend.ts), reusing
+ * AppPrototypeDateRangeFilter rather than a second, SERP-only time picker.
+ */
+export async function getTrackedKeywordHistory(
+  projectId: number,
+  domain: string,
+  trackedKeywordCuid: string,
+  startDate: string,
+  endDate: string,
+): Promise<RankHistoryPoint[] | null> {
+  const result = await loadTrackedKeywordHistory(
+    projectId,
+    domain,
+    trackedKeywordCuid,
+    startDate,
+    endDate,
+    false,
+  );
+  return result?.history ?? null;
 }
 
 /**
@@ -170,21 +209,12 @@ export async function getTrackedKeywordHistoryResponse(
   history: RankHistoryPoint[];
   spendLimitedDays: string[];
 } | null> {
-  const history = await getTrackedKeywordHistory(
+  return loadTrackedKeywordHistory(
     projectId,
     domain,
     trackedKeywordCuid,
     startDate,
     endDate,
+    true,
   );
-  if (!history) return null;
-  return {
-    history,
-    spendLimitedDays: await listSpendLimitedDays(
-      projectId,
-      trackedKeywordCuid,
-      startDate,
-      endDate,
-    ),
-  };
 }

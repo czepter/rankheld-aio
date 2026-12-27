@@ -42,6 +42,12 @@ export type SitemapFetchEventRow = typeof sitemapFetchEvents.$inferSelect;
 export type SitemapUrlMembershipEventRow =
   typeof sitemapUrlMembershipEvents.$inferSelect;
 
+export type LiveSitemapMembershipRow = {
+  sitemapId: string;
+  pageUrl: string;
+  capturedAt: Date;
+};
+
 /**
  * Every `sitemap_fetch_events` row for a project, newest `capturedAt` first.
  * Moved verbatim from the identical `db.select().from(sitemapFetchEvents)
@@ -62,6 +68,56 @@ export async function findFetchEventsByProjectId(
     )
     .orderBy(desc(sitemapFetchEvents.capturedAt))
     .execute();
+}
+
+/**
+ * The newest `sitemap_fetch_events` row per `sitemap_id` for a project within
+ * `since` (defaulting to the 90-day lookback window). Uses `DISTINCT ON
+ * (sitemap_id)` ordered by `sitemap_id, captured_at DESC` so Postgres can walk
+ * `sitemap_fetch_events_project_sitemap_idx (project_id, sitemap_id,
+ * captured_at DESC)` and transfer 1 row per sitemap instead of the full fetch
+ * history.
+ */
+export async function findLatestFetchEventsByProjectId(
+  projectId: number,
+  since: Date = sitemapEventLowerBound(),
+): Promise<SitemapFetchEventRow[]> {
+  return db
+    .selectDistinctOn([sitemapFetchEvents.sitemapId])
+    .from(sitemapFetchEvents)
+    .where(
+      and(
+        eq(sitemapFetchEvents.projectId, projectId),
+        gte(sitemapFetchEvents.capturedAt, since),
+      ),
+    )
+    .orderBy(sitemapFetchEvents.sitemapId, desc(sitemapFetchEvents.capturedAt))
+    .execute();
+}
+
+/**
+ * Distinct `sitemap_id` values that had at least one `"ok"` fetch within
+ * `since` (defaulting to the 90-day lookback window). Used by IndexNow live
+ * URL resolution so a sitemap whose newest fetch failed still stays included
+ * as long as it had an `"ok"` fetch in the window.
+ */
+export async function findDistinctOkSitemapIdsByProjectId(
+  projectId: number,
+  since: Date = sitemapEventLowerBound(),
+): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ sitemapId: sitemapFetchEvents.sitemapId })
+    .from(sitemapFetchEvents)
+    .where(
+      and(
+        eq(sitemapFetchEvents.projectId, projectId),
+        eq(sitemapFetchEvents.fetchStatus, "ok"),
+        gte(sitemapFetchEvents.capturedAt, since),
+      ),
+    )
+    .execute();
+
+  return rows.map((row) => row.sitemapId);
 }
 
 /**
@@ -93,6 +149,116 @@ export async function findMembershipEventsByProjectAndSitemapIds(
       ),
     )
     .orderBy(desc(sitemapUrlMembershipEvents.capturedAt))
+    .execute();
+}
+
+/**
+ * Per-sitemap count of URLs whose newest membership event within `since` is
+ * `"added"`. Pushes the `DISTINCT ON (sitemap_id, page_url)` reduction and
+ * `GROUP BY sitemap_id` aggregation into Postgres so callers like the sitemaps
+ * report receive 1 row per sitemap instead of streaming 90 days of membership
+ * events into Node.
+ */
+export async function countLiveUrlsBySitemapIds(
+  projectId: number,
+  sitemapIds: string[],
+  since: Date = sitemapEventLowerBound(),
+): Promise<Map<string, number>> {
+  if (sitemapIds.length === 0) return new Map();
+
+  const latest = db
+    .selectDistinctOn(
+      [
+        sitemapUrlMembershipEvents.sitemapId,
+        sitemapUrlMembershipEvents.pageUrl,
+      ],
+      {
+        sitemapId: sitemapUrlMembershipEvents.sitemapId,
+        event: sitemapUrlMembershipEvents.event,
+      },
+    )
+    .from(sitemapUrlMembershipEvents)
+    .where(
+      and(
+        eq(sitemapUrlMembershipEvents.projectId, projectId),
+        inArray(sitemapUrlMembershipEvents.sitemapId, sitemapIds),
+        gte(sitemapUrlMembershipEvents.capturedAt, since),
+      ),
+    )
+    .orderBy(
+      sitemapUrlMembershipEvents.sitemapId,
+      sitemapUrlMembershipEvents.pageUrl,
+      desc(sitemapUrlMembershipEvents.capturedAt),
+    )
+    .as("latest");
+
+  const rows = await db
+    .select({
+      sitemapId: latest.sitemapId,
+      liveCount: sql<number>`count(*)::int`,
+    })
+    .from(latest)
+    .where(eq(latest.event, "added"))
+    .groupBy(latest.sitemapId)
+    .execute();
+
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    counts.set(row.sitemapId, Number(row.liveCount));
+  }
+  return counts;
+}
+
+/**
+ * Live `(sitemapId, pageUrl)` membership rows for a project restricted to a
+ * set of sitemap ids: the newest event per `(sitemap_id, page_url)` within
+ * `since` (defaulting to 90 days) filtered to `event = 'added'` in SQL.
+ * Replaces streaming 90 days of append-only membership history into Node and
+ * reducing via `reduceLiveMembership`.
+ */
+export async function findLiveMembershipByProjectAndSitemapIds(
+  projectId: number,
+  sitemapIds: string[],
+  since: Date = sitemapEventLowerBound(),
+): Promise<LiveSitemapMembershipRow[]> {
+  if (sitemapIds.length === 0) return [];
+
+  const latest = db
+    .selectDistinctOn(
+      [
+        sitemapUrlMembershipEvents.sitemapId,
+        sitemapUrlMembershipEvents.pageUrl,
+      ],
+      {
+        sitemapId: sitemapUrlMembershipEvents.sitemapId,
+        pageUrl: sitemapUrlMembershipEvents.pageUrl,
+        event: sitemapUrlMembershipEvents.event,
+        capturedAt: sitemapUrlMembershipEvents.capturedAt,
+      },
+    )
+    .from(sitemapUrlMembershipEvents)
+    .where(
+      and(
+        eq(sitemapUrlMembershipEvents.projectId, projectId),
+        inArray(sitemapUrlMembershipEvents.sitemapId, sitemapIds),
+        gte(sitemapUrlMembershipEvents.capturedAt, since),
+      ),
+    )
+    .orderBy(
+      sitemapUrlMembershipEvents.sitemapId,
+      sitemapUrlMembershipEvents.pageUrl,
+      desc(sitemapUrlMembershipEvents.capturedAt),
+    )
+    .as("latest");
+
+  return db
+    .select({
+      sitemapId: latest.sitemapId,
+      pageUrl: latest.pageUrl,
+      capturedAt: latest.capturedAt,
+    })
+    .from(latest)
+    .where(eq(latest.event, "added"))
     .execute();
 }
 
@@ -247,12 +413,19 @@ export async function listFetchEventsSince(
 /** The rows of one crawl are written a moment after its fetch event. */
 export type CrawlWindow = { fromMs: number; toMs: number };
 
+export type ListMembershipChangesOptions = {
+  includeAdded?: boolean;
+  includeRemoved?: boolean;
+};
+
 /**
  * The URLs one crawl added and removed. Every crawl writes an "added" row for
  * each URL it sees, so an addition is a URL that is in this crawl's batch and
  * not in the previous crawl's. Both batches are read through narrow time
  * windows around their fetch events, never through the history. At most
- * `limit` URLs per side come back.
+ * `limit` URLs per side come back. Callers that already know a side's count is
+ * zero can pass `includeAdded: false` or `includeRemoved: false` to skip that
+ * hypertable query completely.
  */
 export async function listMembershipChangesForCrawl(
   projectId: number,
@@ -260,24 +433,41 @@ export async function listMembershipChangesForCrawl(
   crawl: CrawlWindow,
   previous: CrawlWindow | null,
   limit: number,
+  options: ListMembershipChangesOptions = {},
 ): Promise<{ added: string[]; removed: string[] }> {
+  const includeAdded = options.includeAdded ?? true;
+  const includeRemoved = options.includeRemoved ?? true;
+
+  if (!includeAdded && !includeRemoved) {
+    return { added: [], removed: [] };
+  }
+
   const iso = (ms: number) => new Date(ms).toISOString();
 
-  const removed = await db
-    .select({ pageUrl: sitemapUrlMembershipEvents.pageUrl })
-    .from(sitemapUrlMembershipEvents)
-    .where(
-      and(
-        eq(sitemapUrlMembershipEvents.projectId, projectId),
-        eq(sitemapUrlMembershipEvents.sitemapId, sitemapId),
-        eq(sitemapUrlMembershipEvents.event, "removed"),
-        gte(sitemapUrlMembershipEvents.capturedAt, new Date(crawl.fromMs)),
-        sql`${sitemapUrlMembershipEvents.capturedAt} < ${iso(crawl.toMs)}::timestamptz`,
-      ),
-    )
-    .orderBy(asc(sitemapUrlMembershipEvents.pageUrl))
-    .limit(limit)
-    .execute();
+  const removed = includeRemoved
+    ? await db
+        .select({ pageUrl: sitemapUrlMembershipEvents.pageUrl })
+        .from(sitemapUrlMembershipEvents)
+        .where(
+          and(
+            eq(sitemapUrlMembershipEvents.projectId, projectId),
+            eq(sitemapUrlMembershipEvents.sitemapId, sitemapId),
+            eq(sitemapUrlMembershipEvents.event, "removed"),
+            gte(sitemapUrlMembershipEvents.capturedAt, new Date(crawl.fromMs)),
+            sql`${sitemapUrlMembershipEvents.capturedAt} < ${iso(crawl.toMs)}::timestamptz`,
+          ),
+        )
+        .orderBy(asc(sitemapUrlMembershipEvents.pageUrl))
+        .limit(limit)
+        .execute()
+    : [];
+
+  if (!includeAdded) {
+    return {
+      added: [],
+      removed: removed.map((row) => row.pageUrl),
+    };
+  }
 
   const alreadyThere = previous
     ? sql`and not exists (

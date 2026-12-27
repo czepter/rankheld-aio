@@ -240,7 +240,7 @@ const smallButton =
           :empty-text="$t('websiteCheck.list.empty')"
         >
           <template #cell-light="{ row }">
-            <AppWebsiteCheckLight :state="item(row.url).light" />
+            <AppWebsiteCheckLight :state="item(row.url).light" shaped />
           </template>
           <template #cell-page="{ row }">
             <NuxtLink
@@ -296,9 +296,9 @@ const smallButton =
               >
                 {{ $t("websiteCheck.list.setKeyword") }}
               </NuxtLink>
-              <template #locked><span class="text-fg-3">–</span></template>
+              <template #locked><span class="text-fg-2">–</span></template>
             </AppCapabilityGate>
-            <span v-else class="text-fg-3">–</span>
+            <span v-else class="text-fg-2">–</span>
           </template>
           <template #cell-open="{ row }">
             <template v-if="item(row.url).open.length">
@@ -309,14 +309,14 @@ const smallButton =
               >
                 {{ $t(`audit.checks.${item(row.url).open[0]}.title`) }}
               </button>
-              <span v-if="item(row.url).open.length > 1" class="text-fg-3">
+              <span v-if="item(row.url).open.length > 1" class="text-fg-2">
                 +{{ item(row.url).open.length - 1 }}
               </span>
             </template>
-            <span v-else class="text-fg-3">–</span>
+            <span v-else class="text-fg-2">–</span>
           </template>
           <template #cell-history="{ row }">
-            <AppWebsiteCheckDots :states="item(row.url).history" />
+            <AppWebsiteCheckDots :states="item(row.url).history" shaped />
           </template>
         </RhListTable>
 
@@ -327,7 +327,7 @@ const smallButton =
             :key="page.url"
             class="flex gap-3 border-b border-line-soft py-3 last:border-b-0"
           >
-            <AppWebsiteCheckLight :state="page.light" class="mt-1.5" />
+            <AppWebsiteCheckLight :state="page.light" shaped class="mt-[3px]" />
             <div class="min-w-0">
               <NuxtLink
                 v-if="page.pageId"
@@ -364,7 +364,7 @@ const smallButton =
                 @click="openCheck = page.open[0]!"
               >
                 {{ $t(`audit.checks.${page.open[0]}.title`) }}
-                <span v-if="page.open.length > 1" class="text-fg-3">
+                <span v-if="page.open.length > 1" class="text-fg-2">
                   +{{ page.open.length - 1 }}
                 </span>
               </button>

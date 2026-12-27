@@ -59,6 +59,13 @@
   --ser-violet: #5b21b6;
   --ser-magenta: #9333ea;
 
+  /* Competitor trend series 2–5 (competitor 1 uses --orange): all hold >= 3:1
+     WCAG 1.4.11 contrast against --card, --surface and --card-2 (RANKH-167). */
+  --comp-2: #4a4a45;
+  --comp-3: #2b6f73;
+  --comp-4: #6d4996;
+  --comp-5: #736647;
+
   --shadow-xs: 0 1px 2px 0 rgb(20 20 10 / 0.04);
   --shadow-md: 0 10px 28px -6px rgb(20 20 10 / 0.18);
 }
@@ -111,6 +118,11 @@
 
   --ser-violet: #8f6bd0;
   --ser-magenta: #ab47bc;
+
+  --comp-2: #c4c4be;
+  --comp-3: #61aeb2;
+  --comp-4: #aa87d6;
+  --comp-5: #b5a37a;
 
   --shadow-xs: 0 0 #0000;
   --shadow-md: 0 10px 28px -6px rgb(0 0 0 / 0.6);
@@ -265,6 +277,10 @@
   --color-ser-violet: var(--ser-violet);
   --color-ser-magenta: var(--ser-magenta);
   --color-ser-amber: var(--ser-amber);
+  --color-comp-2: var(--comp-2);
+  --color-comp-3: var(--comp-3);
+  --color-comp-4: var(--comp-4);
+  --color-comp-5: var(--comp-5);
 }
 
 @layer base {

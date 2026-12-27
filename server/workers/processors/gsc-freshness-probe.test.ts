@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { captureLogs, type LogCapture } from "#server/test/log-capture";
 import {
   detectDailyFreshnessChange,
   processGscFreshnessProbe,
@@ -84,6 +85,13 @@ describe("detectDailyFreshnessChange", () => {
 });
 
 describe("processGscFreshnessProbe", () => {
+  let logs: LogCapture | null = null;
+
+  afterEach(() => {
+    logs?.restore();
+    logs = null;
+  });
+
   it("queues incremental sync when the date-only probe finds changed data", async () => {
     const incrementalAdd = vi.fn(async () => undefined);
 
@@ -102,7 +110,12 @@ describe("processGscFreshnessProbe", () => {
           id: 92,
           projectId: 17,
           propertyUrl: "sc-domain:example.com",
-          gscConnection: { id: 5 },
+          gscConnection: {
+            accessTokenEncrypted: "enc-access",
+            refreshTokenEncrypted: "enc-refresh",
+            googleAccountEmail: "owner@example.com",
+            reauthRequiredAt: null,
+          },
         })),
         queryRemoteDailyRows: vi.fn(async () => [
           {
@@ -147,8 +160,9 @@ describe("processGscFreshnessProbe", () => {
     );
   });
 
-  it("skips incremental sync when the date-only probe matches stored data", async () => {
+  it("skips incremental sync when the date-only probe matches stored data and logs at debug level", async () => {
     const incrementalAdd = vi.fn(async () => undefined);
+    logs = captureLogs();
 
     const result = await processGscFreshnessProbe(
       {
@@ -165,7 +179,12 @@ describe("processGscFreshnessProbe", () => {
           id: 92,
           projectId: 17,
           propertyUrl: "sc-domain:example.com",
-          gscConnection: { id: 5 },
+          gscConnection: {
+            accessTokenEncrypted: "enc-access",
+            refreshTokenEncrypted: "enc-refresh",
+            googleAccountEmail: "owner@example.com",
+            reauthRequiredAt: null,
+          },
         })),
         queryRemoteDailyRows: vi.fn(async () => [
           {
@@ -197,6 +216,14 @@ describe("processGscFreshnessProbe", () => {
       latestRemoteDate: "2026-06-24",
     });
     expect(incrementalAdd).not.toHaveBeenCalled();
+    expect(logs.at("info")).toHaveLength(0);
+    expect(logs.at("debug")).toContainEqual(
+      expect.objectContaining({
+        level: "debug",
+        projectGscPropertyId: 92,
+        msg: "no new or changed daily data; nothing queued",
+      }),
+    );
   });
 
   it("notifies the project owner when Google authorization expired", async () => {
@@ -243,5 +270,55 @@ describe("processGscFreshnessProbe", () => {
       projectGscPropertyId: 92,
       trigger: "gsc-freshness-probe",
     });
+  });
+
+  it("skips without querying Google or enqueueing when the connection requires reauthorization", async () => {
+    const queryRemoteDailyRows = vi.fn(async () => []);
+    const loadLocalDailyRows = vi.fn(async () => []);
+    const incrementalAdd = vi.fn(async () => undefined);
+    const notifyAuthExpired = vi.fn(async () => ({ status: "sent" as const }));
+
+    const result = await processGscFreshnessProbe(
+      {
+        id: "probe-expired",
+        data: {
+          projectGscPropertyId: 92,
+          projectId: 17,
+          triggeredBy: "three-hour-cron",
+        },
+      },
+      {
+        now: () => new Date("2026-06-25T12:00:00.000Z"),
+        loadProperty: vi.fn(async () => ({
+          id: 92,
+          projectId: 17,
+          propertyUrl: "sc-domain:example.com",
+          gscConnection: {
+            accessTokenEncrypted: "enc-access",
+            refreshTokenEncrypted: "enc-refresh",
+            googleAccountEmail: "owner@example.com",
+            reauthRequiredAt: new Date("2026-06-24T00:00:00.000Z"),
+          },
+        })),
+        queryRemoteDailyRows,
+        loadLocalDailyRows,
+        queues: {
+          gscIncremental: { add: incrementalAdd },
+        },
+        notifyAuthExpired,
+      },
+    );
+
+    expect(result).toEqual({
+      status: "skipped",
+      reason: "reauth_required",
+      latestRemoteDate: null,
+      checkedDates: 0,
+      queued: 0,
+    });
+    expect(queryRemoteDailyRows).not.toHaveBeenCalled();
+    expect(loadLocalDailyRows).not.toHaveBeenCalled();
+    expect(incrementalAdd).not.toHaveBeenCalled();
+    expect(notifyAuthExpired).not.toHaveBeenCalled();
   });
 });

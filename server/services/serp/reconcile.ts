@@ -6,10 +6,12 @@ import {
   importVolumeResult,
 } from "#server/services/serp/import";
 import {
+  closedMeasurementDay,
   fillMissingMeasurements,
   recordAbandonedTasks,
 } from "#server/services/serp/measurement";
 import { recordWorkerTaskEvent } from "#server/services/observability/worker-task-audit";
+import { getRedis } from "#server/infra/redis";
 import { captureError } from "#server/infra/sentry";
 import { DataForSeoSerpProvider } from "#server/workers/lib/serp/dataforseo";
 import { componentLogger } from "#server/infra/logger";
@@ -35,6 +37,73 @@ const STALE_THRESHOLD_MS = 30 * 60 * 1000;
 // 3 days is comfortably inside DataForSEO's own retention window and well
 // past any realistic delay for a Standard-queue task (typically <2h).
 const GIVE_UP_THRESHOLD_MS = 3 * 24 * 60 * 60 * 1000;
+const FILL_MISSING_TTL_SECONDS = 36 * 60 * 60;
+
+export type FillMissingGateStore = {
+  get: (key: string) => Promise<string | null>;
+  set: (key: string, value: string, ttlSeconds: number) => Promise<unknown>;
+};
+
+export type FillMissingGateOptions = {
+  now?: Date;
+  store?: FillMissingGateStore;
+  fill?: typeof fillMissingMeasurements;
+  /** Bypass the once-per-closed-day Redis gate (for tests or forced runs). */
+  force?: boolean;
+};
+
+const defaultFillMissingGateStore: FillMissingGateStore = {
+  get: (key) => getRedis().get(key),
+  set: (key, value, ttlSeconds) => getRedis().set(key, value, "EX", ttlSeconds),
+};
+
+export function fillMissingRedisKey(now: Date = new Date()): string {
+  return `serp:fill-missing:${closedMeasurementDay(now)}`;
+}
+
+/**
+ * Runs `fillMissingMeasurements` at most once per closed UTC day (the
+ * `closedUpTo` boundary moves once every 24h at `WINDOW_GRACE_HOURS` UTC).
+ * Falls through cleanly if Redis is unavailable so a cache outage never
+ * suppresses missing-measurement recording.
+ */
+export async function fillMissingMeasurementsOncePerDay(
+  options: FillMissingGateOptions = {},
+): Promise<{ skipped: boolean; inserted: number; dates: string[] }> {
+  const now = options.now ?? new Date();
+  const store = options.store ?? defaultFillMissingGateStore;
+  const fill = options.fill ?? fillMissingMeasurements;
+  const key = fillMissingRedisKey(now);
+
+  if (!options.force) {
+    try {
+      const existing = await store.get(key);
+      if (existing !== null) {
+        return { skipped: true, inserted: 0, dates: [] };
+      }
+    } catch (error) {
+      log.warn(
+        { err: error, key },
+        "Redis unavailable for fill-missing gate; running anyway",
+      );
+    }
+  }
+
+  const result = await fill(now);
+
+  if (!options.force) {
+    try {
+      await store.set(key, "1", FILL_MISSING_TTL_SECONDS);
+    } catch (error) {
+      log.warn(
+        { err: error, key },
+        "failed to record fill-missing gate in Redis",
+      );
+    }
+  }
+
+  return { skipped: false, ...result };
+}
 
 async function logFailure(
   taskName: string,
@@ -94,7 +163,14 @@ export type SerpReconcileResult = {
  * tasks with a Rankheld-form tag or a serp_task_log row; fetching another
  * tool's task would retrieve it away from its owner.
  */
-export async function reconcileSerpTasks(): Promise<SerpReconcileResult> {
+export type ReconcileSerpTasksOptions = {
+  now?: Date;
+  fillMissingGate?: FillMissingGateOptions;
+};
+
+export async function reconcileSerpTasks(
+  options?: ReconcileSerpTasksOptions,
+): Promise<SerpReconcileResult> {
   const provider = new DataForSeoSerpProvider();
   let tasksReadySerp = 0;
   let tasksReadyVolume = 0;
@@ -205,9 +281,16 @@ export async function reconcileSerpTasks(): Promise<SerpReconcileResult> {
 
   // Sweep 4 — "measurement did not happen". Runs after the import sweeps so a
   // result that was merely late has already landed and is never overwritten.
+  // Gated to once per closed UTC day so the 30-minute reconcile cron issues 3
+  // lookback queries/day instead of 48 × 3 = 144.
   let missingFilled = 0;
   try {
-    missingFilled = (await fillMissingMeasurements()).inserted;
+    missingFilled = (
+      await fillMissingMeasurementsOncePerDay({
+        now: options?.now,
+        ...options?.fillMissingGate,
+      })
+    ).inserted;
   } catch (error) {
     failures += 1;
     await logFailure("serp-reconcile-fill-missing", "n/a", error);

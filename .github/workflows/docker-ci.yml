@@ -6,16 +6,95 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 concurrency:
   group: docker-ci-${{ github.event.release.tag_name }}
   cancel-in-progress: false
 
 jobs:
+  release-check:
+    name: release-check
+    runs-on: ubuntu-24.04
+    outputs:
+      publish_latest: ${{ steps.latest.outputs.publish_latest }}
+
+    steps:
+      - name: Release commit must be in main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)
+          case "$status" in
+            identical|behind) ;;
+            *) echo "::error::release commit $GITHUB_SHA is not in main ($status)"; exit 1 ;;
+          esac
+
+      # Only move `latest` when this is a stable semver release (`vX.Y.Z`) and
+      # no higher published non-prerelease semver release exists. A patch
+      # release for an older line (e.g. v0.2.1 after v0.3.0) still builds and
+      # publishes its own version tag without rewinding `latest`.
+      - name: Check whether release should update latest
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          IS_PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          tags_file=$(mktemp)
+          trap 'rm -f "$tags_file"' EXIT
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' \
+            > "$tags_file"
+
+          publish_latest=$(TAGS_FILE="$tags_file" node --input-type=module - <<'NODE'
+          import { readFileSync } from "node:fs";
+
+          const STABLE_SEMVER = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+
+          function parseSemver(tag) {
+            const match = STABLE_SEMVER.exec(tag.trim());
+            return match ? match.slice(1).map(Number) : null;
+          }
+
+          function isGreater(a, b) {
+            for (let i = 0; i < 3; i += 1) {
+              if (a[i] !== b[i]) return a[i] > b[i];
+            }
+            return false;
+          }
+
+          const isPrerelease = process.env.IS_PRERELEASE === "true";
+          const current = parseSemver(process.env.RELEASE_TAG ?? "");
+          if (isPrerelease || !current) {
+            process.stdout.write("false");
+            process.exit(0);
+          }
+
+          const tags = readFileSync(process.env.TAGS_FILE, "utf8")
+            .split(/\r?\n/)
+            .filter(Boolean);
+          const hasHigher = tags.some((tag) => {
+            const parsed = parseSemver(tag);
+            return parsed !== null && isGreater(parsed, current);
+          });
+          process.stdout.write(hasHigher ? "false" : "true");
+          NODE
+          )
+
+          case "$publish_latest" in
+            true|false) ;;
+            *) echo "::error::unexpected publish_latest value: $publish_latest"; exit 1 ;;
+          esac
+          echo "publish_latest=$publish_latest" >> "$GITHUB_OUTPUT"
+
   docker-image:
     name: docker-image (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
+    needs: release-check
+    environment: release
+    permissions:
+      contents: read
+      packages: write
     strategy:
       fail-fast: false
       matrix:
@@ -28,15 +107,6 @@ jobs:
             runner: ubuntu-24.04-arm
 
     steps:
-      - name: Release commit must be in main
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)
-          case "$status" in
-            identical|behind) ;;
-            *) echo "::error::release commit $GITHUB_SHA is not in main ($status)"; exit 1 ;;
-          esac
       - name: Checkout repository
         uses: actions/checkout@v6
       - name: Set up Buildx
@@ -60,7 +130,7 @@ jobs:
           tags: |
             type=sha
             type=ref,event=tag
-            type=raw,value=latest,enable=${{ !github.event.release.prerelease }}
+            type=raw,value=latest,enable=${{ needs.release-check.outputs.publish_latest == 'true' }}
 
       - name: Prepare architecture tags
         id: arch-meta
@@ -118,7 +188,11 @@ jobs:
   docker-manifest:
     name: docker-manifest
     runs-on: ubuntu-latest
-    needs: docker-image
+    needs: [release-check, docker-image]
+    environment: release
+    permissions:
+      contents: read
+      packages: write
     steps:
       - name: Set up Buildx
         uses: docker/setup-buildx-action@v4
@@ -141,7 +215,7 @@ jobs:
           tags: |
             type=sha
             type=ref,event=tag
-            type=raw,value=latest,enable=${{ !github.event.release.prerelease }}
+            type=raw,value=latest,enable=${{ needs.release-check.outputs.publish_latest == 'true' }}
 
       - name: Create multi-arch manifests
         env:

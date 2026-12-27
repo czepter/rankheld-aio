@@ -219,22 +219,6 @@ const QUEUE_DEFINITIONS = {
   searchOpportunities: { name: "search-opportunities", jobOptions: {} },
 
   /**
-   * Cache warming is the one genuinely disposable queue: it recomputes a
-   * derived cache that the next t2-derive completion will recompute anyway,
-   * and a miss costs a slow dashboard load, not data. Two attempts, and both
-   * retentions are short — a cache-warm job from last Tuesday tells nobody
-   * anything.
-   */
-  cacheWarm: {
-    name: "cache-warm",
-    jobOptions: {
-      attempts: 2,
-      removeOnComplete: { age: 1 * HOUR, count: 200 },
-      removeOnFail: { age: 3 * DAY, count: 200 },
-    },
-  },
-
-  /**
    * SERP rank tracker (Phase 1). serpEnqueue dedups technical units and
    * dispatches DataForSEO standard tasks; serpDerive rolls raw rankings into
    * per-project snapshots; serpVolume runs monthly; serpReconcile is the
@@ -514,7 +498,6 @@ export const processorConfig = {
     concurrency: 2,
     name: "search-opportunities-processor",
   },
-  cacheWarm: { concurrency: 4, name: "cache-warm-processor" },
 };
 
 interface JobWithId {
@@ -602,7 +585,7 @@ function createMetricsWrapper(
     try {
       // Record job start
       await recordWorkerStart(queueName);
-      log.info("job started");
+      log.debug("job started");
       await recordWorkerTaskEvent({
         ...auditContext,
         eventType: "started",

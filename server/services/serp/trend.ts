@@ -12,6 +12,7 @@ import type {
   SerpLatestDayBreakdown,
   SerpRankBuckets,
   SerpTrendPoint,
+  SerpTrendResponse,
   TrackedKeywordDto,
 } from "~~/shared/types/serp-rankings";
 import {
@@ -28,7 +29,7 @@ import {
   carryForwardRankings,
   SERP_CARRY_LOOKBACK_DAYS,
 } from "./carry-forward";
-import { coverageOf, loadCoverage } from "./coverage";
+import { coverageOf, loadCoverage, type CoverageMeasurement } from "./coverage";
 import {
   summarizeGapReasons,
   unknownCause,
@@ -94,15 +95,31 @@ export async function getProjectSerpLatestDayBreakdown(
   {
     measuredOnly = false,
     trend: known,
+    serpKeywordIds: knownKeywordIds,
+    measurementDepth: knownMeasurementDepth,
+    measurements: knownMeasurements,
+    units: knownUnits,
   }: {
     measuredOnly?: boolean;
     /** The same window's daily trend, where the caller builds it anyway. */
     trend?: SerpTrendPoint[] | Promise<SerpTrendPoint[]>;
+    /** Active tracked keyword ids, where the caller loaded them anyway. */
+    serpKeywordIds?: number[];
+    /** Project measurement depth, where the caller loaded it anyway. */
+    measurementDepth?: number;
+    /** Carried measurements for the same window, where the caller loaded them anyway. */
+    measurements?: readonly CoverageMeasurement[];
+    /** Technical units for `serpKeywordIds`, where the caller loaded them anyway. */
+    units?: readonly { id: number; fetchFrequency: string }[];
   } = {},
 ): Promise<SerpLatestDayBreakdown> {
-  const tracked =
-    await trackedKeywordRepo.listActiveSerpKeywordIdsByProject(projectId);
-  const serpKeywordIds = [...new Set(tracked.map((t) => t.serpKeywordId))];
+  const serpKeywordIds = knownKeywordIds ?? [
+    ...new Set(
+      (
+        await trackedKeywordRepo.listActiveSerpKeywordIdsByProject(projectId)
+      ).map((t) => t.serpKeywordId),
+    ),
+  ];
 
   const trend =
     serpKeywordIds.length === 0
@@ -128,16 +145,24 @@ export async function getProjectSerpLatestDayBreakdown(
   const { measuredOn } = latest;
   const rows = await completeOwnPositions(latest.rows, domain, projectId);
   const carried = measuredOn
-    ? await carriedRows(serpKeywordIds, rows, measuredOn, projectId, domain)
+    ? await carriedRows(serpKeywordIds, rows, measuredOn, projectId, domain, {
+        units: knownUnits,
+        measurementDepth: knownMeasurementDepth,
+      })
     : { rows: [], unknown: [] };
   const unknownUnits = new Set(carried.unknown);
   if (measuredOn) {
-    const { coverage } = await loadCoverage(
-      projectId,
-      serpKeywordIds,
-      measuredOn,
-      measuredOn,
-    );
+    const coverage =
+      knownMeasurements !== undefined && knownMeasurementDepth !== undefined
+        ? coverageOf(knownMeasurements, knownMeasurementDepth)
+        : (
+            await loadCoverage(
+              projectId,
+              serpKeywordIds,
+              measuredOn,
+              measuredOn,
+            )
+          ).coverage;
     for (const row of rows) {
       if (!isPositionKnown(row.own.rank, coverage(row))) {
         unknownUnits.add(row.serpKeywordId);
@@ -177,11 +202,16 @@ async function carriedRows(
   day: string,
   projectId: number,
   domain: string,
+  preloaded?: {
+    units?: readonly { id: number; fetchFrequency: string }[];
+    measurementDepth?: number;
+  },
 ) {
   const have = new Set(measured.map((row) => row.serpKeywordId));
   const missing = serpKeywordIds.filter((id) => !have.has(id));
   if (missing.length === 0) return { rows: [], unknown: [] };
 
+  const missingSet = new Set(missing);
   const from = subtractDaysIso(day, SERP_CARRY_LOOKBACK_DAYS);
   const [rows, measurements, units, frequencyChanges, depth] =
     await Promise.all([
@@ -195,9 +225,13 @@ async function carriedRows(
         )
         .then((found) => completeOwnPositions(found, domain, projectId)),
       serpMeasurementRepo.listByUnitsInRange(missing, from, day, projectId),
-      serpKeywordRepo.findByIds(missing),
+      preloaded?.units !== undefined
+        ? preloaded.units.filter((u) => missingSet.has(u.id))
+        : serpKeywordRepo.findByIds(missing),
       serpKeywordFrequencyChangeRepo.listSince(missing, day),
-      serpDepthOfProject(projectId),
+      preloaded?.measurementDepth !== undefined
+        ? preloaded.measurementDepth
+        : serpDepthOfProject(projectId),
     ]);
   // `day` itself has no row for these units, so it has to be named as a day.
   const marker = {
@@ -335,6 +369,14 @@ export async function getProjectSerpTrendWithGaps(
     : { trend: [], gaps: [] };
 }
 
+type PreloadedCarriedPositions = {
+  serpKeywordIds?: number[];
+  units?:
+    | readonly { id: number; fetchFrequency: string }[]
+    | Promise<readonly { id: number; fetchFrequency: string }[]>;
+  measurementDepth?: number | Promise<number>;
+};
+
 /**
  * The own positions and measurements the daily trend is drawn from, with the
  * carried days filled in; null without an active keyword.
@@ -344,11 +386,15 @@ export async function loadCarriedPositions(
   domain: string,
   startDate: string,
   endDate: string,
+  preloaded?: PreloadedCarriedPositions,
 ) {
-  const tracked =
-    await trackedKeywordRepo.listActiveSerpKeywordIdsByProject(projectId);
-
-  const serpKeywordIds = [...new Set(tracked.map((t) => t.serpKeywordId))];
+  const serpKeywordIds = preloaded?.serpKeywordIds ?? [
+    ...new Set(
+      (
+        await trackedKeywordRepo.listActiveSerpKeywordIdsByProject(projectId)
+      ).map((t) => t.serpKeywordId),
+    ),
+  ];
   if (serpKeywordIds.length === 0) return null;
 
   const from = subtractDaysIso(startDate, SERP_CARRY_LOOKBACK_DAYS);
@@ -369,9 +415,13 @@ export async function loadCarriedPositions(
         endDate,
         projectId,
       ),
-      serpKeywordRepo.findByIds(serpKeywordIds),
+      preloaded?.units !== undefined
+        ? preloaded.units
+        : serpKeywordRepo.findByIds(serpKeywordIds),
       serpKeywordFrequencyChangeRepo.listSince(serpKeywordIds, startDate),
-      serpDepthOfProject(projectId),
+      preloaded?.measurementDepth !== undefined
+        ? preloaded.measurementDepth
+        : serpDepthOfProject(projectId),
     ]);
 
   return {
@@ -691,35 +741,42 @@ function populationStdDev(values: readonly number[]): number | null {
   return Math.round(Math.sqrt(variance) * 10) / 10;
 }
 
+type WindowKeywordUnit = {
+  id: number;
+  normalizedKeyword: string;
+  locationCode: number;
+  languageCode: string;
+};
+
+type WindowVolumeRow = {
+  normalizedKeyword: string;
+  locationCode: number;
+  languageCode: string;
+  searchVolume: number | null;
+};
+
 /**
- * One project's SERP performance aggregated over the complete days of a single
- * [startDate, endDate] window — the building block for both the window-scoped KPI
- * (avgPosition/visibility "for the selected period") and the compare delta
- * (this function called twice, current + comparison window, see
- * getProjectSerpComparison). Visibility is the same volume-weighted CTR
- * formula as summarizeRankings, fed each keyword's mean daily CTR weight in
- * the window (see meanVisibilityWeight) — never the weight of its average
- * rank, which read 0.0% while the daily line sat visibly above zero.
+ * Pure half of getProjectSerpWindowSummary: aggregates window-level KPIs from
+ * already-loaded carried positions, keyword units, and search-volume rows.
  */
-export async function getProjectSerpWindowSummary(
-  projectId: number,
-  domain: string,
-  startDate: string,
-  endDate: string,
-): Promise<SerpWindowSummary> {
-  const positions = await loadCarriedPositions(
-    projectId,
-    domain,
-    startDate,
-    endDate,
-  );
+export function summarizeSerpWindowFromPositions({
+  positions,
+  keywordRows,
+  volumeRows,
+  trend,
+}: {
+  positions: (TrendInput & { serpKeywordIds: readonly number[] }) | null;
+  keywordRows: readonly WindowKeywordUnit[];
+  volumeRows: readonly WindowVolumeRow[];
+  /** Precomputed daily trend for `positions`, when the caller already built it. */
+  trend?: readonly SerpTrendPoint[];
+}): SerpWindowSummary {
   if (!positions) return EMPTY_WINDOW_SUMMARY;
   const { serpKeywordIds, measurements, measurementDepth } = positions;
   const coverage = coverageOf(measurements, measurementDepth);
+  const trendPoints = trend ?? buildSerpTrend(positions);
   const complete = new Set(
-    buildSerpTrend(positions)
-      .filter(isCompleteTrendDay)
-      .map((point) => point.date),
+    trendPoints.filter(isCompleteTrendDay).map((point) => point.date),
   );
   const rows = positions.rows.filter((row) => complete.has(row.date));
 
@@ -745,12 +802,6 @@ export async function getProjectSerpWindowSummary(
     dailyRanks.set(row.date, dayList);
   }
 
-  const keywordRows = await serpKeywordRepo.findByIds(serpKeywordIds);
-  const normalizedKeywords = [
-    ...new Set(keywordRows.map((k) => k.normalizedKeyword)),
-  ];
-  const volumeRows =
-    await serpKeywordRepo.findVolumesByNormalizedKeywords(normalizedKeywords);
   const volumeByKey = new Map(
     volumeRows.map((v) => [
       `${v.normalizedKeyword}:${v.locationCode}:${v.languageCode}`,
@@ -801,6 +852,44 @@ export async function getProjectSerpWindowSummary(
   };
 }
 
+/**
+ * One project's SERP performance aggregated over the complete days of a single
+ * [startDate, endDate] window — the building block for both the window-scoped KPI
+ * (avgPosition/visibility "for the selected period") and the compare delta
+ * (this function called twice, current + comparison window, see
+ * getProjectSerpComparison). Visibility is the same volume-weighted CTR
+ * formula as summarizeRankings, fed each keyword's mean daily CTR weight in
+ * the window (see meanVisibilityWeight) — never the weight of its average
+ * rank, which read 0.0% while the daily line sat visibly above zero.
+ */
+export async function getProjectSerpWindowSummary(
+  projectId: number,
+  domain: string,
+  startDate: string,
+  endDate: string,
+): Promise<SerpWindowSummary> {
+  const positions = await loadCarriedPositions(
+    projectId,
+    domain,
+    startDate,
+    endDate,
+  );
+  if (!positions) return EMPTY_WINDOW_SUMMARY;
+
+  const keywordRows = await serpKeywordRepo.findByIds(positions.serpKeywordIds);
+  const normalizedKeywords = [
+    ...new Set(keywordRows.map((k) => k.normalizedKeyword)),
+  ];
+  const volumeRows =
+    await serpKeywordRepo.findVolumesByNormalizedKeywords(normalizedKeywords);
+
+  return summarizeSerpWindowFromPositions({
+    positions,
+    keywordRows,
+    volumeRows,
+  });
+}
+
 export type SerpComparisonDeltas = {
   /** current - previous; negative = improved (lower rank number is better), matching calculateProjectPerformanceKpiDeltas' positionDelta convention. */
   avgPositionDelta: number | null;
@@ -824,6 +913,38 @@ export type SerpComparisonResult = {
   comparisonSummary: SerpWindowSummary;
   deltas: SerpComparisonDeltas;
 };
+
+function buildComparisonResult(
+  summary: SerpWindowSummary,
+  comparisonSummary: SerpWindowSummary,
+  currentTrend: readonly SerpTrendPoint[],
+  comparisonTrend: readonly SerpTrendPoint[],
+): SerpComparisonResult {
+  const avgPositionDelta =
+    summary.avgPosition !== null && comparisonSummary.avgPosition !== null
+      ? Math.round((summary.avgPosition - comparisonSummary.avgPosition) * 10) /
+        10
+      : null;
+  const visibilityScoreDelta =
+    summary.rankedCount > 0 &&
+    comparisonSummary.rankedCount > 0 &&
+    summary.visibilityScore !== null &&
+    comparisonSummary.visibilityScore !== null
+      ? Math.round(
+          (summary.visibilityScore - comparisonSummary.visibilityScore) * 10,
+        ) / 10
+      : null;
+  return {
+    summary,
+    comparisonSummary,
+    deltas: {
+      avgPositionDelta,
+      visibilityScoreDelta,
+      // Only complete days are compared.
+      ...latestDayDeltas(currentTrend, comparisonTrend),
+    },
+  };
+}
 
 /**
  * Window summary for the current filter range plus the comparison window
@@ -868,28 +989,150 @@ export async function getProjectSerpComparison(
       ),
     ]);
 
-  const avgPositionDelta =
-    summary.avgPosition !== null && comparisonSummary.avgPosition !== null
-      ? Math.round((summary.avgPosition - comparisonSummary.avgPosition) * 10) /
-        10
-      : null;
-  const visibilityScoreDelta =
-    summary.rankedCount > 0 &&
-    comparisonSummary.rankedCount > 0 &&
-    summary.visibilityScore !== null &&
-    comparisonSummary.visibilityScore !== null
-      ? Math.round(
-          (summary.visibilityScore - comparisonSummary.visibilityScore) * 10,
-        ) / 10
-      : null;
-  return {
+  return buildComparisonResult(
     summary,
     comparisonSummary,
-    deltas: {
-      avgPositionDelta,
-      visibilityScoreDelta,
-      // Only complete days are compared.
-      ...latestDayDeltas(currentTrend, comparisonTrend),
+    currentTrend,
+    comparisonTrend,
+  );
+}
+
+/**
+ * Complete payload for `GET /api/projects/[cuid]/serp-trend`: loads shared
+ * project metadata once and runs `loadCarriedPositions` once for the current
+ * window and once for the comparison window (keeping each window's carry-over
+ * boundary independent for both `"previous"` and `"year"` comparisons), then
+ * derives trend, window summaries, deltas, and latest-day breakdown from those
+ * two loads.
+ */
+export async function getProjectSerpTrendBundle(
+  projectId: number,
+  domain: string,
+  filters: { startDate: string; endDate: string; compare: "previous" | "year" },
+): Promise<SerpTrendResponse> {
+  const [tracked, measurementDepth] = await Promise.all([
+    trackedKeywordRepo.listActiveSerpKeywordIdsByProject(projectId),
+    serpDepthOfProject(projectId),
+  ]);
+  const serpKeywordIds = [...new Set(tracked.map((t) => t.serpKeywordId))];
+  if (serpKeywordIds.length === 0) {
+    return {
+      trend: [],
+      summary: EMPTY_WINDOW_SUMMARY,
+      comparisonSummary: EMPTY_WINDOW_SUMMARY,
+      deltas: {
+        avgPositionDelta: null,
+        visibilityScoreDelta: null,
+        ...latestDayDeltas([], []),
+      },
+      latestDay: {
+        measuredOn: null,
+        rankBuckets: emptyRankBuckets(),
+        featureCounts: {},
+      },
+      measurementDepth,
+    };
+  }
+
+  const comparisonRange = getProjectPerformanceComparisonDateRange(filters);
+  const keywordRowsPromise = serpKeywordRepo.findByIds(serpKeywordIds);
+  const volumeRowsPromise = keywordRowsPromise.then((rows) => {
+    const normalizedKeywords = [
+      ...new Set(rows.map((k) => k.normalizedKeyword)),
+    ];
+    return serpKeywordRepo.findVolumesByNormalizedKeywords(normalizedKeywords);
+  });
+
+  const currentPositionsPromise = loadCarriedPositions(
+    projectId,
+    domain,
+    filters.startDate,
+    filters.endDate,
+    {
+      serpKeywordIds,
+      units: keywordRowsPromise,
+      measurementDepth,
     },
+  );
+  const currentTrendPromise = currentPositionsPromise.then((positions) =>
+    positions ? buildSerpTrend(positions) : [],
+  );
+  const latestDayPromise = Promise.all([
+    currentPositionsPromise,
+    currentTrendPromise,
+    keywordRowsPromise,
+  ]).then(([positions, trend, units]) =>
+    getProjectSerpLatestDayBreakdown(
+      projectId,
+      domain,
+      filters.startDate,
+      filters.endDate,
+      {
+        trend,
+        serpKeywordIds,
+        measurementDepth,
+        measurements: positions?.measurements,
+        units,
+      },
+    ),
+  );
+
+  const [
+    keywordRows,
+    volumeRows,
+    currentPositions,
+    trend,
+    comparisonPositions,
+    latestDay,
+  ] = await Promise.all([
+    keywordRowsPromise,
+    volumeRowsPromise,
+    currentPositionsPromise,
+    currentTrendPromise,
+    loadCarriedPositions(
+      projectId,
+      domain,
+      comparisonRange.startDate,
+      comparisonRange.endDate,
+      {
+        serpKeywordIds,
+        units: keywordRowsPromise,
+        measurementDepth,
+      },
+    ),
+    latestDayPromise,
+  ]);
+
+  const comparisonTrend = comparisonPositions
+    ? buildSerpTrend(comparisonPositions)
+    : [];
+
+  const summary = summarizeSerpWindowFromPositions({
+    positions: currentPositions,
+    trend,
+    keywordRows,
+    volumeRows,
+  });
+  const comparisonSummary = summarizeSerpWindowFromPositions({
+    positions: comparisonPositions,
+    trend: comparisonTrend,
+    keywordRows,
+    volumeRows,
+  });
+
+  const comparison = buildComparisonResult(
+    summary,
+    comparisonSummary,
+    trend,
+    comparisonTrend,
+  );
+
+  return {
+    trend,
+    summary: comparison.summary,
+    comparisonSummary: comparison.comparisonSummary,
+    deltas: comparison.deltas,
+    latestDay,
+    measurementDepth,
   };
 }

@@ -9,8 +9,11 @@ export async function afterTrackedKeywordsAdded(
   projectId: number,
   result: CreateTrackedKeywordsResult,
 ): Promise<void> {
-  // Automatic first measurement for newly created technical units.
-  await enqueueSerpFirstMeasurement(result.serpKeywordIds);
+  // Automatic first measurement for newly tracked technical units; shared
+  // units already measured today (UTC) at >= this project's depth are skipped.
+  await enqueueSerpFirstMeasurement(result.serpKeywordIds, "keyword-added", {
+    firstMeasurementForProjectId: projectId,
+  });
   await enqueueVolumeFirstMeasurement(result.serpKeywordIds);
   // The units may already hold history, measured for other projects: the
   // project's domain needs its own positions for it.

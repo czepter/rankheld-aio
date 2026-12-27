@@ -299,7 +299,7 @@ const chipClass = (on: boolean | undefined) => [
                 >
                   {{ page.statusCode }}
                 </RhChip>
-                <span v-else class="text-fg-3">
+                <span v-else class="text-fg-2">
                   {{ $t(`audit.result.${page.crawlResult}`) }}
                 </span>
               </td>
@@ -350,10 +350,14 @@ const chipClass = (on: boolean | undefined) => [
         <span v-else-if="!pages.length">{{ $t("audit.pages.none") }}</span>
         <span v-else>
           {{
-            $t("audit.pages.shown", {
-              shown: formatCount(pages.length),
-              total: formatCount(total),
-            })
+            $t(
+              "audit.pages.shown",
+              {
+                shown: formatCount(pages.length),
+                total: formatCount(total),
+              },
+              total,
+            )
           }}
         </span>
         <RhButton

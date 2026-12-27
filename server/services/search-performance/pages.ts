@@ -18,9 +18,9 @@ import {
 import { requireProjectAccess } from "#server/services/projects/access";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
 import {
+  createProjectPageCanonicalResolver,
   emptyUnattributedProjectPageRows,
   filterProjectPagesByHttpStatus,
-  resolveCanonicalProjectPageIdentity,
   summarizeProjectPages,
   type normalizeProjectPageHttpStatusFilter,
   type ProjectPagesSummary,
@@ -102,10 +102,11 @@ export async function getSearchPerformancePages(
 
   const { identities, lookup } = await loadProjectPages(context.project.id);
   const includeGoogle = source === "all";
+  const canonicalResolver = createProjectPageCanonicalResolver(identities);
 
   const canonicalOf = (pageId: number | null, url: string) => {
     const page = resolvePage(lookup, pageId, url);
-    return page ? resolveCanonicalProjectPageIdentity(page, identities) : null;
+    return page ? canonicalResolver.resolveCanonical(page) : null;
   };
 
   /* The 7-day trend, as Search Console's change: the newest Bing week against

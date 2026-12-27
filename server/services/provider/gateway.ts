@@ -58,6 +58,7 @@ import type {
   ProviderCallEstimate,
   ProviderCallOptions,
   ProviderCallResult,
+  ProviderEstimateOptions,
   ProviderPeekOptions,
   ProviderStoredResult,
 } from "./types";
@@ -752,7 +753,9 @@ export async function callProvider<P, N, D>(
 }
 
 /**
- * What a call would cost now. A request the cache would answer estimates 0.
+ * What a call would cost now. A request the cache would answer estimates 0,
+ * unless `options.cache === "refresh"` asks for the uncached price (e.g. when
+ * quoting a recurring scheduled run).
  * Resolves ownership like the call itself, so a project that is not the
  * caller's is a 404 here too. Does not require credentials: the price is
  * shown whether or not the provider is configured.
@@ -761,12 +764,13 @@ export async function estimateProviderCall<P, N, D>(
   ctx: ProviderCallContext,
   call: ProviderCall<P, N, D>,
   params: P,
+  options: ProviderEstimateOptions = {},
 ): Promise<ProviderCallEstimate> {
   const scope = await resolveCallScope(ctx, "project.spend");
   const normalized = call.normalize(params);
   const estimate = call.estimate(normalized);
   const ttlSeconds = PROVIDER_FEATURES[ctx.feature].ttlSeconds;
-  if (ttlSeconds > 0) {
+  if (ttlSeconds > 0 && options.cache !== "refresh") {
     const hit = await readCachedAnswer(
       { projectId: scope.projectId },
       buildCacheKey(call.provider, call.endpoint, normalized),

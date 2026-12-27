@@ -54,7 +54,7 @@ const order = (byClicks: boolean) =>
 
 const segClass = (on: boolean) => [
   "h-7 cursor-pointer rounded-[6px] px-2.5 text-[13.5px]",
-  on ? "bg-seg-on text-fg shadow-seg" : "text-fg-3 hover:text-fg",
+  on ? "bg-seg-on text-fg shadow-seg" : "text-fg-2 hover:text-fg",
 ];
 </script>
 
@@ -141,7 +141,7 @@ const segClass = (on: boolean) => [
           aria-hidden="true"
         />
         {{ $t(`audit.severity.${group.severity}`) }}
-        <span class="text-[13.5px] font-normal text-fg-3">
+        <span class="text-[13.5px] font-normal text-fg-2">
           {{
             $t("audit.issues.findings", { count: formatCount(group.findings) })
           }}
@@ -204,9 +204,11 @@ const segClass = (on: boolean) => [
                 <template v-if="check.clicks28d !== null">
                   ·
                   {{
-                    $t("audit.issues.clicks", {
-                      count: formatCount(check.clicks28d),
-                    })
+                    $t(
+                      "audit.issues.clicks",
+                      { count: formatCount(check.clicks28d) },
+                      check.clicks28d,
+                    )
                   }}
                 </template>
               </span>

@@ -133,8 +133,14 @@ const facts = computed(() => {
           <section v-for="entry in structured.features" :key="entry.feature">
             <p class="text-fg">
               {{ $t(`audit.structuredData.features.${entry.feature}`) }}
-              <span class="text-fg-3">
-                {{ $t("audit.structuredData.items", { count: entry.items }) }}
+              <span class="text-fg-2">
+                {{
+                  $t(
+                    "audit.structuredData.items",
+                    { count: entry.items },
+                    entry.items,
+                  )
+                }}
               </span>
             </p>
             <ul class="mt-1 space-y-0.5 text-fg-2">
@@ -148,7 +154,7 @@ const facts = computed(() => {
                 <span class="sr-only">
                   {{ $t("audit.structuredData.warnings") }}:
                 </span>
-                <span class="text-fg-3">{{ message(code) }}</span>
+                <span class="text-fg-2">{{ message(code) }}</span>
               </li>
               <li v-if="!entry.errors.length && !entry.warnings.length">
                 {{ $t("audit.structuredData.valid") }}

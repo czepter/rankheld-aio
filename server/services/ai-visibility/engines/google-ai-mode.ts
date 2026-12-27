@@ -51,6 +51,7 @@ function parseResult(payload: unknown): AiParseResult {
 export const googleAiModeEngine: AiEngine = {
   key: "google_ai_mode",
   taskPostPath: `${BASE}/task_post`,
+  tasksReadyPath: `${BASE}/tasks_ready`,
   taskGetPath: (id) => `${BASE}/task_get/advanced/${id}`,
   buildTask: baseTask,
   parseResult,

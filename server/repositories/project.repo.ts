@@ -1,4 +1,14 @@
-import { and, eq, gt, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
+import {
+  and,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 
 import { db } from "#server/db";
 import {
@@ -475,7 +485,10 @@ export async function updateBacklinkArchiveIntervalById(
   return rows.length > 0;
 }
 
-/** Projects that record their backlink figures (RANKH-54): the cron's candidates, `interval` not `off`. */
+/**
+ * Projects that record their backlink figures (RANKH-54): the cron's
+ * candidates, `interval` not `off` and owned by a non-banned account.
+ */
 export async function listWithBacklinkArchive(): Promise<
   {
     id: number;
@@ -492,7 +505,10 @@ export async function listWithBacklinkArchive(): Promise<
       interval: projects.backlinkArchiveInterval,
     })
     .from(projects)
-    .where(ne(projects.backlinkArchiveInterval, "off"));
+    .innerJoin(user, eq(user.id, projects.userId))
+    .where(
+      and(ne(projects.backlinkArchiveInterval, "off"), isNull(user.bannedAt)),
+    );
   return rows;
 }
 

@@ -46,10 +46,19 @@ export const PROVIDER_FEATURES = {
   serp_preview: { ttlSeconds: 12 * HOUR, scheduled: false },
   /** Backlink overview and tables (RANKH-54, RANKH-55). Results live 6 h. */
   backlinks: { ttlSeconds: 6 * HOUR, scheduled: false },
-  /** The own-domain backlink archive (RANKH-54): a cron records a snapshot; always asks anew. */
-  backlink_archive: { ttlSeconds: 0, scheduled: true },
-  /** The domain watch (RANKH-88): a cron reads the own domain; always asks anew. */
-  domain_watch: { ttlSeconds: 0, scheduled: true },
+  /**
+   * The own-domain backlink archive (RANKH-54): the cron calls with
+   * `cache: "refresh"` so each scheduled run fetches fresh data, and stores
+   * the answer for 6 h so the 05:00 UTC domain watch and same-morning UI
+   * reads reuse it for free without risking next-day staleness.
+   */
+  backlink_archive: { ttlSeconds: 6 * HOUR, scheduled: true },
+  /**
+   * The domain watch (RANKH-88): reads the own domain on a schedule. Shares
+   * the 6 h response cache with `backlink_archive` and UI reads so an
+   * overlapping morning run does not pay twice for the same endpoints.
+   */
+  domain_watch: { ttlSeconds: 6 * HOUR, scheduled: true },
   /** AI visibility (RANKH-110): weekly queued answers of AI engines. */
   ai_visibility: { ttlSeconds: 0, scheduled: true },
 } as const satisfies Record<string, ProviderFeatureDefinition>;

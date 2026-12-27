@@ -251,6 +251,29 @@ export async function listActiveFetchFrequenciesBySerpKeywordId(
 }
 
 /**
+ * `fetchFrequency` of every *active* tracked keyword referencing any of the
+ * given technical units. Consumed by `recomputeSerpKeywordFrequencies`.
+ * Returns `[]` without querying when `serpKeywordIds` is empty.
+ */
+export async function listActiveFetchFrequenciesBySerpKeywordIds(
+  serpKeywordIds: readonly number[],
+): Promise<{ serpKeywordId: number; fetchFrequency: string }[]> {
+  if (serpKeywordIds.length === 0) return [];
+  return db
+    .select({
+      serpKeywordId: trackedKeywords.serpKeywordId,
+      fetchFrequency: trackedKeywords.fetchFrequency,
+    })
+    .from(trackedKeywords)
+    .where(
+      and(
+        inArray(trackedKeywords.serpKeywordId, [...serpKeywordIds]),
+        eq(trackedKeywords.active, true),
+      ),
+    );
+}
+
+/**
  * Insert-or-ignore keyed on the `(projectId, serpKeywordId)` unique index.
  * Returns `undefined` when the project already tracks this technical unit —
  * matches `createTrackedKeywords`'s per-keyword dedup in
@@ -296,6 +319,57 @@ export async function update(
 }
 
 /**
+ * Count of a project's own tracked keywords matching `cuids`. Consumed by
+ * `bulkUpdateTrackedKeywords` when a patch resolves to `{}` so the returned
+ * count matches owned rows without issuing an empty `UPDATE ... SET {}`.
+ * Returns `0` without querying when `cuids` is empty.
+ */
+export async function countByProjectAndCuids(
+  projectId: number,
+  cuids: readonly string[],
+): Promise<number> {
+  if (cuids.length === 0) return 0;
+  const [row] = await db
+    .select({ total: count() })
+    .from(trackedKeywords)
+    .where(
+      and(
+        eq(trackedKeywords.projectId, projectId),
+        inArray(trackedKeywords.cuid, [...cuids]),
+      ),
+    );
+  return Number(row?.total ?? 0);
+}
+
+/**
+ * Partial bulk update scoped to a project's own tracked keywords (`cuid IN
+ * cuids AND projectId = projectId`, silently ignoring foreign/unknown cuids).
+ * Reuses `withActivatedAt` so activating rows stamps `activated_at` only on
+ * false -> true transitions. Returns `{ id, serpKeywordId }` for each updated
+ * row. No-ops without querying when `cuids` or `patch` is empty.
+ */
+export async function bulkUpdateByProjectAndCuids(
+  projectId: number,
+  cuids: readonly string[],
+  patch: TrackedKeywordPatch,
+): Promise<{ id: number; serpKeywordId: number }[]> {
+  if (cuids.length === 0 || Object.keys(patch).length === 0) return [];
+  return db
+    .update(trackedKeywords)
+    .set(withActivatedAt(patch))
+    .where(
+      and(
+        eq(trackedKeywords.projectId, projectId),
+        inArray(trackedKeywords.cuid, [...cuids]),
+      ),
+    )
+    .returning({
+      id: trackedKeywords.id,
+      serpKeywordId: trackedKeywords.serpKeywordId,
+    });
+}
+
+/**
  * Bulk `fetchFrequency` update scoped to a project's own tracked keywords
  * (`cuid IN ids AND projectId = projectId`, so unowned/foreign cuids in the
  * list are silently excluded rather than erroring). Returns the affected
@@ -307,6 +381,7 @@ export async function updateFetchFrequencyByProjectAndCuids(
   cuids: readonly string[],
   fetchFrequency: string,
 ): Promise<{ serpKeywordId: number }[]> {
+  if (cuids.length === 0) return [];
   return db
     .update(trackedKeywords)
     .set({ fetchFrequency })

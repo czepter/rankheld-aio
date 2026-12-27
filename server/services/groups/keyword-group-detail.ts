@@ -8,6 +8,8 @@ import {
   loadKeywordQueryCandidates,
   loadProjectPropertyIds,
   matchGroupQueries,
+  type KeywordGroupRecord,
+  type KeywordQueryCandidate,
 } from "#server/services/groups/keyword-group-shared";
 import { requireProjectAccess } from "#server/services/projects/access";
 import {
@@ -112,27 +114,47 @@ function normalizeHistoricalPageRows(
 const retryRead = <T>(read: () => Promise<T>) =>
   withDbRetry(read, { retryConnectionErrors: true });
 
-/** GET /api/projects/[cuid]/groups/[groupId]. */
-export async function getKeywordGroupDetail(
-  userId: string,
-  projectCuid: string,
+export type KeywordGroupDetailPreloaded = {
+  group?: KeywordGroupRecord;
+  candidates?: readonly KeywordQueryCandidate[];
+};
+
+export type KeywordGroupDetailWithComparison = {
+  detail: KeywordGroupDetailResponse;
+  groupRecord: KeywordGroupRecord;
+  candidates: readonly KeywordQueryCandidate[];
+  comparisonTotals: {
+    clicks: number;
+    impressions: number;
+  };
+};
+
+/**
+ * Core project-scoped keyword group detail reader. Returns the detail response
+ * together with the loaded group record, query candidates, and comparison
+ * window click/impression totals derived from `comparisonTrendRows` so
+ * combined Search Performance callers can reuse them without re-querying
+ * `keyword_queries` or scanning every group in the project.
+ */
+export async function getKeywordGroupDetailForProject(
+  projectId: number,
   groupCuid: string,
   filters: ProjectPerformanceRequestFilters,
   now: Date = new Date(),
-): Promise<KeywordGroupDetailResponse> {
-  const project = await retryRead(() =>
-    requireProjectAccess(userId, projectCuid, "project.read"),
-  );
+  preloaded?: KeywordGroupDetailPreloaded,
+): Promise<KeywordGroupDetailWithComparison> {
   const comparison = getProjectPerformanceComparisonDateRange(filters);
 
-  const group = await retryRead(() =>
-    loadKeywordGroupByCuid(project.id, groupCuid),
-  );
+  const group =
+    preloaded?.group ??
+    (await retryRead(() => loadKeywordGroupByCuid(projectId, groupCuid)));
   if (!group) throw new ServiceError(404, "Keyword group not found");
 
   const [candidates, propertyIds] = await Promise.all([
-    retryRead(() => loadKeywordQueryCandidates(project.id)),
-    retryRead(() => loadProjectPropertyIds(project.id)),
+    preloaded?.candidates !== undefined
+      ? Promise.resolve(preloaded.candidates)
+      : retryRead(() => loadKeywordQueryCandidates(projectId)),
+    retryRead(() => loadProjectPropertyIds(projectId)),
   ]);
   const { matched, capped } = matchGroupQueries(group, candidates);
   const queries = matched.map((candidate) => candidate.query);
@@ -140,25 +162,30 @@ export async function getKeywordGroupDetail(
   const emptyDetail = aggregateProjectQueryDetail([], [], []);
   if (queries.length === 0 || propertyIds.length === 0) {
     return {
-      group: buildKeywordGroupDetail({
-        group,
-        matched,
+      detail: {
+        group: buildKeywordGroupDetail({
+          group,
+          matched,
+          capped,
+          metricsByQuery: new Map(),
+        }),
+        members: [],
         capped,
-        metricsByQuery: new Map(),
-      }),
-      members: [],
-      capped,
-      trend: [],
-      deltas: emptyDetail.deltas,
-      coverage: emptyDetail.coverage,
-      pages: [],
-      bestPage: null,
-      lastDate: null,
+        trend: [],
+        deltas: emptyDetail.deltas,
+        coverage: emptyDetail.coverage,
+        pages: [],
+        bestPage: null,
+        lastDate: null,
+      },
+      groupRecord: group,
+      candidates,
+      comparisonTotals: { clicks: 0, impressions: 0 },
     };
   }
 
   const pageIdentityRows = await retryRead(() =>
-    pageRepo.listByProjectId(project.id),
+    pageRepo.listByProjectId(projectId),
   );
   const pageIdentities: ProjectPageIdentity[] = pageIdentityRows.map(
     (page) => ({
@@ -225,6 +252,13 @@ export async function getKeywordGroupDetail(
     ),
   ]);
 
+  let comparisonClicks = 0;
+  let comparisonImpressions = 0;
+  for (const row of comparisonTrendRows) {
+    comparisonClicks += row.clicks;
+    comparisonImpressions += row.impressions ?? 0;
+  }
+
   const detail = aggregateProjectQueryDetail(
     trendRows,
     pageRows,
@@ -253,19 +287,52 @@ export async function getKeywordGroupDetail(
     .sort((a, b) => b.clicks - a.clicks);
 
   return {
-    group: buildKeywordGroupDetail({ group, matched, capped, metricsByQuery }),
-    members,
-    capped,
-    trend: detail.trend.map((point) => ({
-      date: point.date,
-      clicks: point.clicks,
-      impressions: point.impressions ?? undefined,
-      position: point.position ?? undefined,
-    })),
-    deltas: detail.deltas,
-    coverage: detail.coverage,
-    pages: detail.pages,
-    bestPage: detail.bestPage,
-    lastDate: detail.lastDate,
+    detail: {
+      group: buildKeywordGroupDetail({
+        group,
+        matched,
+        capped,
+        metricsByQuery,
+      }),
+      members,
+      capped,
+      trend: detail.trend.map((point) => ({
+        date: point.date,
+        clicks: point.clicks,
+        impressions: point.impressions ?? undefined,
+        position: point.position ?? undefined,
+      })),
+      deltas: detail.deltas,
+      coverage: detail.coverage,
+      pages: detail.pages,
+      bestPage: detail.bestPage,
+      lastDate: detail.lastDate,
+    },
+    groupRecord: group,
+    candidates,
+    comparisonTotals: {
+      clicks: comparisonClicks,
+      impressions: comparisonImpressions,
+    },
   };
+}
+
+/** GET /api/projects/[cuid]/groups/[groupId]. */
+export async function getKeywordGroupDetail(
+  userId: string,
+  projectCuid: string,
+  groupCuid: string,
+  filters: ProjectPerformanceRequestFilters,
+  now: Date = new Date(),
+): Promise<KeywordGroupDetailResponse> {
+  const project = await retryRead(() =>
+    requireProjectAccess(userId, projectCuid, "project.read"),
+  );
+  const { detail } = await getKeywordGroupDetailForProject(
+    project.id,
+    groupCuid,
+    filters,
+    now,
+  );
+  return detail;
 }

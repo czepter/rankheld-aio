@@ -1,23 +1,33 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { CanonicalPageMetricRow } from "#server/repositories/page-group.repo";
+import type {
+  CanonicalPageMetricRow,
+  PageTrendRow,
+} from "#server/repositories/page-group.repo";
 import type { ProjectPerformanceRequestFilters } from "#server/utils/project-performance-filters";
-import { fetchCanonicalPageGroupMetricRows } from "../page-group-metrics";
+import {
+  fetchCanonicalPageGroupMetricRows,
+  fetchPageGroupTrendRows,
+  loadPageGroupMetricsContext,
+} from "../page-group-metrics";
 import { buildPageGroupSummary } from "../page-group-presentation";
 
 const {
   listProjectGscPropertyIdsMock,
   canonicalPageMetricRowsMock,
+  pageTrendRowsByPagesMock,
   listByProjectIdMock,
 } = vi.hoisted(() => ({
   listProjectGscPropertyIdsMock: vi.fn(),
   canonicalPageMetricRowsMock: vi.fn(),
+  pageTrendRowsByPagesMock: vi.fn(),
   listByProjectIdMock: vi.fn(),
 }));
 
 vi.mock("#server/repositories/page-group.repo", () => ({
   listProjectGscPropertyIds: listProjectGscPropertyIdsMock,
   canonicalPageMetricRows: canonicalPageMetricRowsMock,
+  pageTrendRowsByPages: pageTrendRowsByPagesMock,
 }));
 
 vi.mock("#server/repositories/page.repo", () => ({
@@ -315,5 +325,317 @@ describe("fetchCanonicalPageGroupMetricRows", () => {
         change: 2.7,
       },
     ]);
+  });
+});
+
+describe("loadPageGroupMetricsContext deduplication", () => {
+  const COMPARISON_FILTERS: ProjectPerformanceRequestFilters = {
+    range: "28d",
+    country: "all",
+    startDate: "2026-02-01",
+    endDate: "2026-02-28",
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("reduces connected-project detail reads from 9 to 5 DB calls with identical output", async () => {
+    const pageRows = [
+      makePageIdentity(1, "page-home", "https://example.com/", {
+        title: "Home",
+      }),
+      makePageIdentity(
+        2,
+        "page-home-utm",
+        "http://example.com/?pk_campaign=GoogleBusiness",
+      ),
+    ];
+    const currentRows: CanonicalPageMetricRow[] = [
+      {
+        pageId: 1,
+        pageUrl: "https://example.com/",
+        clicks: 18,
+        impressions: 684,
+        position: 29.3,
+        recentWeightedPositionTotal: "260",
+        recentWeightTotal: "10",
+        previousWeightedPositionTotal: "270",
+        previousWeightTotal: "10",
+      },
+      {
+        pageId: 2,
+        pageUrl: "http://example.com/?pk_campaign=GoogleBusiness",
+        clicks: 2,
+        impressions: 100,
+        position: 10.6,
+        recentWeightedPositionTotal: "50",
+        recentWeightTotal: "5",
+        previousWeightedPositionTotal: "80",
+        previousWeightTotal: "5",
+      },
+    ];
+    const comparisonRows: CanonicalPageMetricRow[] = [
+      {
+        pageId: 1,
+        pageUrl: "https://example.com/",
+        clicks: 10,
+        impressions: 400,
+        position: 31.0,
+        recentWeightedPositionTotal: "310",
+        recentWeightTotal: "10",
+        previousWeightedPositionTotal: "320",
+        previousWeightTotal: "10",
+      },
+    ];
+    const trendRows: PageTrendRow[] = [
+      {
+        date: "2026-03-01",
+        clicks: "5",
+        impressions: "120",
+        position: "12.5",
+      },
+    ];
+
+    const setupMocks = () => {
+      vi.clearAllMocks();
+      listProjectGscPropertyIdsMock.mockResolvedValue([10]);
+      listByProjectIdMock.mockResolvedValue(pageRows);
+      canonicalPageMetricRowsMock
+        .mockResolvedValueOnce(currentRows)
+        .mockResolvedValueOnce(comparisonRows);
+      pageTrendRowsByPagesMock.mockResolvedValue(trendRows);
+    };
+
+    // Baseline: 3 un-preloaded calls (9 DB queries total)
+    setupMocks();
+    const [baselineCurrent, baselineComparison] = await Promise.all([
+      fetchCanonicalPageGroupMetricRows({
+        projectId: 42,
+        filters: FILTERS,
+        now: NOW,
+      }),
+      fetchCanonicalPageGroupMetricRows({
+        projectId: 42,
+        filters: COMPARISON_FILTERS,
+        now: NOW,
+      }),
+    ]);
+    const baselineTrend = await fetchPageGroupTrendRows({
+      projectId: 42,
+      filters: FILTERS,
+      pages: baselineCurrent,
+    });
+
+    expect(listProjectGscPropertyIdsMock).toHaveBeenCalledTimes(3);
+    expect(listByProjectIdMock).toHaveBeenCalledTimes(3);
+    const baselineTotalDbCalls =
+      listProjectGscPropertyIdsMock.mock.calls.length +
+      listByProjectIdMock.mock.calls.length +
+      canonicalPageMetricRowsMock.mock.calls.length +
+      pageTrendRowsByPagesMock.mock.calls.length;
+    expect(baselineTotalDbCalls).toBe(9);
+
+    // Preloaded: 1 context load shared across all 3 calls (5 DB queries total)
+    setupMocks();
+    const preloaded = await loadPageGroupMetricsContext(42);
+    expect(preloaded.canonicalResolver).toBeDefined();
+    const resolveCanonicalSpy = vi.spyOn(
+      preloaded.canonicalResolver!,
+      "resolveCanonical",
+    );
+    const resolveEquivalentSpy = vi.spyOn(
+      preloaded.canonicalResolver!,
+      "resolveEquivalent",
+    );
+
+    const [preloadedCurrent, preloadedComparison] = await Promise.all([
+      fetchCanonicalPageGroupMetricRows({
+        projectId: 42,
+        filters: FILTERS,
+        now: NOW,
+        preloaded,
+      }),
+      fetchCanonicalPageGroupMetricRows({
+        projectId: 42,
+        filters: COMPARISON_FILTERS,
+        now: NOW,
+        preloaded,
+      }),
+    ]);
+    const preloadedTrend = await fetchPageGroupTrendRows({
+      projectId: 42,
+      filters: FILTERS,
+      pages: preloadedCurrent,
+      preloaded,
+    });
+
+    expect(listProjectGscPropertyIdsMock).toHaveBeenCalledTimes(1);
+    expect(listByProjectIdMock).toHaveBeenCalledTimes(1);
+    expect(canonicalPageMetricRowsMock).toHaveBeenCalledTimes(2);
+    expect(pageTrendRowsByPagesMock).toHaveBeenCalledTimes(1);
+    expect(pageTrendRowsByPagesMock).toHaveBeenCalledWith(
+      [10],
+      "all",
+      "2026-03-01",
+      "2026-03-28",
+      [1, 2],
+      [
+        "https://example.com/",
+        "http://example.com/?pk_campaign=GoogleBusiness",
+      ],
+    );
+    const preloadedTotalDbCalls =
+      listProjectGscPropertyIdsMock.mock.calls.length +
+      listByProjectIdMock.mock.calls.length +
+      canonicalPageMetricRowsMock.mock.calls.length +
+      pageTrendRowsByPagesMock.mock.calls.length;
+    expect(preloadedTotalDbCalls).toBe(5);
+
+    // Preloaded canonicalResolver is reused across both metric calls and trend
+    expect(resolveCanonicalSpy).toHaveBeenCalledTimes(3);
+    expect(resolveEquivalentSpy).toHaveBeenCalledTimes(1);
+
+    // Identical output
+    expect(preloadedCurrent).toEqual(baselineCurrent);
+    expect(preloadedComparison).toEqual(baselineComparison);
+    expect(preloadedTrend).toEqual(baselineTrend);
+  });
+
+  it("short-circuits with 0 pages dumps when project has no GSC properties", async () => {
+    listProjectGscPropertyIdsMock.mockResolvedValue([]);
+
+    const preloaded = await loadPageGroupMetricsContext(42);
+    expect(preloaded).toEqual({ propertyIds: [], pageIdentities: [] });
+    expect(listProjectGscPropertyIdsMock).toHaveBeenCalledTimes(1);
+    expect(listByProjectIdMock).not.toHaveBeenCalled();
+
+    const [current, comparison] = await Promise.all([
+      fetchCanonicalPageGroupMetricRows({
+        projectId: 42,
+        filters: FILTERS,
+        now: NOW,
+        preloaded,
+      }),
+      fetchCanonicalPageGroupMetricRows({
+        projectId: 42,
+        filters: COMPARISON_FILTERS,
+        now: NOW,
+        preloaded,
+      }),
+    ]);
+    const trend = await fetchPageGroupTrendRows({
+      projectId: 42,
+      filters: FILTERS,
+      pages: [
+        {
+          id: "page-home",
+          url: "https://example.com/",
+          clicks: 10,
+          impressions: 100,
+          ctr: 10,
+          position: 5,
+        },
+      ],
+      preloaded,
+    });
+
+    expect(current).toEqual([]);
+    expect(comparison).toEqual([]);
+    expect(trend).toEqual([]);
+    expect(listProjectGscPropertyIdsMock).toHaveBeenCalledTimes(1);
+    expect(listByProjectIdMock).not.toHaveBeenCalled();
+    expect(canonicalPageMetricRowsMock).not.toHaveBeenCalled();
+    expect(pageTrendRowsByPagesMock).not.toHaveBeenCalled();
+  });
+
+  it("skips pages dump on standalone calls when project has no GSC properties", async () => {
+    listProjectGscPropertyIdsMock.mockResolvedValue([]);
+
+    const metrics = await fetchCanonicalPageGroupMetricRows({
+      projectId: 42,
+      filters: FILTERS,
+      now: NOW,
+    });
+    const trend = await fetchPageGroupTrendRows({
+      projectId: 42,
+      filters: FILTERS,
+      pages: [
+        {
+          id: "page-home",
+          url: "https://example.com/",
+          clicks: 10,
+          impressions: 100,
+          ctr: 10,
+          position: 5,
+        },
+      ],
+    });
+
+    expect(metrics).toEqual([]);
+    expect(trend).toEqual([]);
+    expect(listProjectGscPropertyIdsMock).toHaveBeenCalledTimes(2);
+    expect(listByProjectIdMock).not.toHaveBeenCalled();
+    expect(canonicalPageMetricRowsMock).not.toHaveBeenCalled();
+    expect(pageTrendRowsByPagesMock).not.toHaveBeenCalled();
+  });
+
+  it("supports manual preloaded context without canonicalResolver and standalone fetchPageGroupTrendRows", async () => {
+    const pageRows = [
+      makePageIdentity(1, "page-home", "https://example.com/"),
+      makePageIdentity(2, "page-home-http", "http://example.com/", {
+        canonicalUrl: "https://example.com/",
+      }),
+    ];
+    const trendRows: PageTrendRow[] = [
+      { date: "2026-03-02", clicks: 4, impressions: 50, position: 8.5 },
+    ];
+    listProjectGscPropertyIdsMock.mockResolvedValue([10]);
+    listByProjectIdMock.mockResolvedValue(pageRows);
+    pageTrendRowsByPagesMock.mockResolvedValue(trendRows);
+
+    const matchedPage = {
+      id: "page-home",
+      url: "https://example.com/",
+      clicks: 4,
+      impressions: 50,
+      ctr: 8,
+      position: 8.5,
+    };
+
+    const standaloneTrend = await fetchPageGroupTrendRows({
+      projectId: 42,
+      filters: FILTERS,
+      pages: [matchedPage],
+    });
+    expect(standaloneTrend).toEqual([
+      { date: "2026-03-02", clicks: 4, impressions: 50, position: 8.5 },
+    ]);
+    expect(listProjectGscPropertyIdsMock).toHaveBeenCalledTimes(1);
+    expect(listByProjectIdMock).toHaveBeenCalledTimes(1);
+
+    vi.clearAllMocks();
+    pageTrendRowsByPagesMock.mockResolvedValue(trendRows);
+
+    const manualPreloadedTrend = await fetchPageGroupTrendRows({
+      projectId: 42,
+      filters: FILTERS,
+      pages: [matchedPage],
+      preloaded: {
+        propertyIds: [10],
+        pageIdentities: pageRows,
+      },
+    });
+    expect(manualPreloadedTrend).toEqual(standaloneTrend);
+    expect(listProjectGscPropertyIdsMock).not.toHaveBeenCalled();
+    expect(listByProjectIdMock).not.toHaveBeenCalled();
+    expect(pageTrendRowsByPagesMock).toHaveBeenCalledWith(
+      [10],
+      "all",
+      "2026-03-01",
+      "2026-03-28",
+      [1, 2],
+      ["https://example.com/", "http://example.com/"],
+    );
   });
 });

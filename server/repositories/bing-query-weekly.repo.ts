@@ -205,6 +205,42 @@ export async function firstSeenPeriods(
   return new Map(rows.map((row) => [row.query, row.first]));
 }
 
+/** Impression-weighted positions for specific queries over the weeks in range. */
+export async function impressionPositionsByQueries(
+  siteId: number,
+  from: string,
+  to: string,
+  queries: readonly string[],
+): Promise<Map<string, number>> {
+  const uniqueQueries = [...new Set(queries)];
+  if (uniqueQueries.length === 0) return new Map();
+  const agg = weeklyAggregateFragments(bingQueryWeekly);
+  const rows = await db
+    .select({
+      query: bingQueryWeekly.query,
+      impressionPosition: agg.impressionPosition,
+    })
+    .from(bingQueryWeekly)
+    .where(
+      and(
+        eq(bingQueryWeekly.projectBingSiteId, siteId),
+        inArray(bingQueryWeekly.query, uniqueQueries),
+        gte(bingQueryWeekly.periodDate, from),
+        lte(bingQueryWeekly.periodDate, to),
+      ),
+    )
+    .groupBy(bingQueryWeekly.query);
+
+  const positions = new Map<string, number>();
+  for (const row of rows) {
+    const position = numberOrNull(row.impressionPosition);
+    if (position !== null) {
+      positions.set(row.query, position);
+    }
+  }
+  return positions;
+}
+
 export async function coverage(
   siteId: number,
 ): Promise<{ firstPeriod: string | null; lastPeriod: string | null }> {

@@ -111,7 +111,7 @@ const counters = computed(() => [
               })
             }}
           </span>
-          <span v-if="elapsed" class="ml-auto text-sm text-fg-3 tabular-nums">
+          <span v-if="elapsed" class="ml-auto text-sm text-fg-2 tabular-nums">
             {{ $t("audit.live.since", { duration: elapsed }) }}
           </span>
         </div>
@@ -144,7 +144,11 @@ const counters = computed(() => [
         >
           {{
             pages.length
-              ? $t("audit.live.newestFirst", { count: pages.length })
+              ? $t(
+                  "audit.live.newestFirst",
+                  { count: pages.length },
+                  pages.length,
+                )
               : $t("audit.live.noPagesYet")
           }}
         </p>

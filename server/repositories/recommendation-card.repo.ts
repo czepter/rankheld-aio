@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { recommendationCards } from "#server/db/schema.postgres";
@@ -33,6 +33,21 @@ export async function listOpenTop(
   limit: number,
 ): Promise<RecommendationCardRow[]> {
   return (await listOpen(projectId)).slice(0, limit);
+}
+
+/** Count of open cards for a project. */
+export async function countOpen(projectId: number): Promise<number> {
+  const [row] = await db
+    .select({ total: count() })
+    .from(recommendationCards)
+    .where(
+      and(
+        eq(recommendationCards.projectId, projectId),
+        eq(recommendationCards.state, "open"),
+      ),
+    );
+
+  return Number(row?.total ?? 0);
 }
 
 /** Done cards with `done_at` on or after `since`, newest cutoff first. */

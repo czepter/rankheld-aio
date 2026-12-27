@@ -27,11 +27,20 @@ describe("engines", () => {
     expect(AI_ENGINES.chatgpt.taskPostPath).toBe(
       "/v3/ai_optimization/chat_gpt/llm_scraper/task_post",
     );
+    expect(AI_ENGINES.chatgpt.tasksReadyPath).toBe(
+      "/v3/ai_optimization/chat_gpt/llm_scraper/tasks_ready",
+    );
+    expect(AI_ENGINES.gemini.tasksReadyPath).toBe(
+      "/v3/ai_optimization/gemini/llm_scraper/tasks_ready",
+    );
     expect(AI_ENGINES.gemini.taskGetPath("abc")).toBe(
       "/v3/ai_optimization/gemini/llm_scraper/task_get/advanced/abc",
     );
     expect(AI_ENGINES.google_ai_mode.taskPostPath).toBe(
       "/v3/serp/google/ai_mode/task_post",
+    );
+    expect(AI_ENGINES.google_ai_mode.tasksReadyPath).toBe(
+      "/v3/serp/google/ai_mode/tasks_ready",
     );
     for (const engine of Object.values(AI_ENGINES)) {
       expect(engine.listPriceUsd).toBe(0.0012);

@@ -1,5 +1,4 @@
 import * as sitemapEventRepo from "#server/repositories/sitemap-event.repo";
-import { reduceLiveMembership } from "#server/repositories/sitemap-event.repo";
 
 /**
  * First real writer for `sitemap_fetch_events` / `sitemap_url_membership_events`
@@ -31,14 +30,11 @@ export async function recordSuccessfulSitemapCrawl(
   entries: SitemapCrawlEntry[],
 ): Promise<SitemapCrawlSummary> {
   const currentPageUrls = entries.map((entry) => entry.url);
-  const priorRows =
-    await sitemapEventRepo.findMembershipEventsByProjectAndSitemapIds(
-      projectId,
-      [sitemapId],
-    );
-  const priorLiveUrls = new Set(
-    [...reduceLiveMembership(priorRows).values()].map((row) => row.pageUrl),
-  );
+  const priorLiveRows =
+    await sitemapEventRepo.findLiveMembershipByProjectAndSitemapIds(projectId, [
+      sitemapId,
+    ]);
+  const priorLiveUrls = new Set(priorLiveRows.map((row) => row.pageUrl));
   const currentUrlSet = new Set(currentPageUrls);
   const removedUrls = [...priorLiveUrls].filter(
     (url) => !currentUrlSet.has(url),

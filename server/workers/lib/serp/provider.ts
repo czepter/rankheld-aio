@@ -31,6 +31,12 @@ export type SerpFetchInput = {
   depth: number;
   /** reconciliation tag: `${runCuid}:${serpKeywordId}` */
   tag: string;
+  /**
+   * Whether DataForSEO should load an asynchronous AI Overview (+$0.0006/task
+   * when an AIO is present). Defaults to `true`; multi-read `serp_preview`
+   * disables it on reads 2..N whose SERP features are discarded.
+   */
+  loadAsyncAiOverview?: boolean;
 };
 
 export type SerpResult = {

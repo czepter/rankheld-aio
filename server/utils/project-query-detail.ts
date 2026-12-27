@@ -1,6 +1,6 @@
 import {
   aggregateProjectPages,
-  resolveCanonicalProjectPageIdentity,
+  createProjectPageCanonicalResolver,
   type DailyProjectPageRow,
   type ProjectPageIdentity,
   type ProjectPageRow,
@@ -145,6 +145,10 @@ export function aggregateProjectQueryDetail(
   const pageIdentityByUrl = new Map(
     pageIdentities.map((page) => [page.url, page]),
   );
+  const canonicalResolver =
+    historicalPageRows.length > 0
+      ? createProjectPageCanonicalResolver(pageIdentities)
+      : null;
   for (const row of historicalPageRows) {
     const identity =
       typeof row.pageId === "number"
@@ -154,10 +158,7 @@ export function aggregateProjectQueryDetail(
 
     if (!identity) continue;
 
-    const canonicalIdentity = resolveCanonicalProjectPageIdentity(
-      identity,
-      pageIdentities,
-    );
+    const canonicalIdentity = canonicalResolver!.resolveCanonical(identity);
     const existingDate = historicalPageLastDates.get(canonicalIdentity.cuid);
     if (!existingDate || row.date > existingDate) {
       historicalPageLastDates.set(canonicalIdentity.cuid, row.date);

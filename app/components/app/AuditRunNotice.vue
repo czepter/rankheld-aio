@@ -15,11 +15,11 @@ const chip = computed(() => runChip(props.run));
     <div class="flex flex-wrap items-center gap-2.5">
       <RhChip :tone="chip.tone">{{ $t(chip.key) }}</RhChip>
       <h2 class="text-[15px] font-medium text-fg">
-        {{ $t(notice.titleKey, notice.params) }}
+        {{ $t(notice.titleKey, notice.params, notice.plural) }}
       </h2>
     </div>
     <p class="mt-2 max-w-[720px] text-sm break-words text-fg-2">
-      {{ $t(notice.textKey, notice.params) }}
+      {{ $t(notice.textKey, notice.params, notice.plural) }}
     </p>
     <AppCapabilityGate v-if="notice.gscLink" capability="google.connect">
       <p class="mt-3 text-sm">
