@@ -1,4 +1,14 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { describe, expect, it } from "vitest";
+
+import deOnpageAuditCwv from "~~/i18n/locales/de/onpage-audit-cwv";
+import enOnpageAuditCwv from "~~/i18n/locales/en/onpage-audit-cwv";
+import {
+  structuredDataMessage,
+  structuredDataMessageKey,
+} from "~~/shared/utils/structured-data-messages";
 
 import { summarizeStructuredData } from "../validate";
 
@@ -342,5 +352,44 @@ describe("@id references", () => {
       ld([a, b, product({ offers: { "@id": "#a" } })]),
     ]);
     expect(summary.types).toContain("Product");
+  });
+});
+
+describe("structured data message translations (RANKH-187)", () => {
+  it("translates every code emitted by validate.ts in de and en", () => {
+    const source = readFileSync(resolve(__dirname, "../validate.ts"), "utf8");
+    const codes = [
+      ...new Set(
+        [...source.matchAll(/\.(?:errors|warnings)\.add\(\s*"([^"]+)"\s*\)/g)]
+          .map((m) => m[1])
+          .filter((code): code is string => Boolean(code)),
+      ),
+    ];
+    expect(codes).toContain("too-few:itemListElement");
+    expect(codes.length).toBeGreaterThanOrEqual(20);
+
+    const locales: Array<[string, Record<string, string>]> = [
+      ["de", deOnpageAuditCwv.audit.structuredData.messages],
+      ["en", enOnpageAuditCwv.audit.structuredData.messages],
+    ];
+
+    for (const [locale, messages] of locales) {
+      const translate = (key: string) => {
+        const suffix = key.replace(/^audit\.structuredData\.messages\./, "");
+        return messages[suffix] ?? key;
+      };
+      for (const code of codes) {
+        const key = structuredDataMessageKey(code);
+        const translated = structuredDataMessage(code, translate);
+        expect(
+          translated,
+          `Missing ${locale} translation for ${code} (${key})`,
+        ).not.toBe(code);
+        expect(
+          translated.trim().length,
+          `Empty ${locale} translation for ${code} (${key})`,
+        ).toBeGreaterThan(0);
+      }
+    }
   });
 });

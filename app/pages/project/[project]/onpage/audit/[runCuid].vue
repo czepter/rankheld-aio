@@ -250,9 +250,11 @@ showInTopbar(() => {
   if (!current) return null;
   if (current.status === "running") {
     return {
-      text: t("audit.topbar.running", {
-        count: formatCount(current.pagesCrawled),
-      }),
+      text: t(
+        "audit.topbar.running",
+        { count: formatCount(current.pagesCrawled) },
+        current.pagesCrawled,
+      ),
       tone: "amber",
     };
   }
@@ -351,7 +353,7 @@ const tabClass = (current: boolean) =>
                     <span class="flex-1">
                       {{ $t("auditLighthouse.exportFull") }}
                     </span>
-                    <span class="text-fg-3">
+                    <span class="text-fg-2">
                       {{ $t("auditLighthouse.large") }}
                     </span>
                   </a>
@@ -410,7 +412,7 @@ const tabClass = (current: boolean) =>
         <AppAuditRunNotice class="mb-5" :project-id="projectId" :run="run" />
 
         <nav
-          class="mb-5 flex gap-5 overflow-x-auto shadow-[inset_0_-1px_0_var(--color-line)] text-sm"
+          class="mb-5 flex gap-3 overflow-x-auto sm:gap-5 shadow-[inset_0_-1px_0_var(--color-line)] text-sm"
           :aria-label="$t('audit.run.tabs.label')"
         >
           <NuxtLink
@@ -426,7 +428,7 @@ const tabClass = (current: boolean) =>
                 ? $t("auditLighthouse.tab")
                 : $t(`audit.run.tabs.${item.key}`)
             }}
-            <span class="text-fg-3">{{ tabCount(item.count) }}</span>
+            <span class="text-fg-2">{{ tabCount(item.count) }}</span>
           </NuxtLink>
         </nav>
 

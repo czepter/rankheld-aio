@@ -116,17 +116,25 @@ export function runSentence(
   locale = "de",
 ): string {
   const parts = [
-    t(run.isComplete ? "audit.run.sentenceComplete" : "audit.run.sentence", {
-      pages: formatCount(run.pagesCrawled),
-      url: run.startUrl,
-    }),
+    t(
+      run.isComplete ? "audit.run.sentenceComplete" : "audit.run.sentence",
+      {
+        pages: formatCount(run.pagesCrawled),
+        url: run.startUrl,
+      },
+      run.pagesCrawled,
+    ),
   ];
   const comparison = auditComparisonOf(run);
   if (comparison?.previousStartedAt) {
     parts.push(
       t("audit.run.compared", {
         date: formatTimestampDay(comparison.previousStartedAt, locale),
-        new: formatCount(comparison.totals.new, locale),
+        new: t(
+          "audit.run.comparedNew",
+          { count: formatCount(comparison.totals.new, locale) },
+          comparison.totals.new,
+        ),
         fixed: formatCount(comparison.totals.fixed, locale),
       }),
     );
@@ -292,11 +300,15 @@ export function overviewAuditLine(t: Translate, runs: AuditRunDto[]) {
   return {
     cuid: done.cuid,
     text: counts
-      ? t("audit.overviewLine.counts", {
-          date,
-          critical: formatCount(counts.critical),
-          warning: formatCount(counts.warning),
-        })
+      ? t(
+          "audit.overviewLine.counts",
+          {
+            date,
+            critical: formatCount(counts.critical),
+            warning: formatCount(counts.warning),
+          },
+          counts.warning,
+        )
       : t("audit.overviewLine.run", { date }),
   };
 }

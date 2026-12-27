@@ -48,16 +48,20 @@ const facts = computed(() => {
     fact("started", formatDateTime(run.createdAt)),
     fact(
       "maxPages",
-      t("audit.run.facts.pages", {
-        count: formatCount(run.options.maxPages),
-      }),
+      t(
+        "audit.run.facts.pages",
+        { count: formatCount(run.options.maxPages) },
+        run.options.maxPages,
+      ),
     ),
     fact(
       "render",
       run.options.renderJavascript
-        ? t("audit.run.facts.renderedPages", {
-            count: formatCount(run.renderedPages),
-          })
+        ? t(
+            "audit.run.facts.renderedPages",
+            { count: formatCount(run.renderedPages) },
+            run.renderedPages,
+          )
         : t("audit.run.facts.off"),
     ),
     fact("depth", typeof depth === "number" ? formatCount(depth) : "—"),

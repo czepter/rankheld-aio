@@ -52,7 +52,7 @@ const cell = "px-3.5 py-2.5 whitespace-nowrap";
             >
               {{ page.statusCode }}
             </RhChip>
-            <span v-else class="text-fg-3">—</span>
+            <span v-else class="text-fg-2">—</span>
           </td>
           <td :class="[cell, 'text-right tabular-nums']">
             {{ page.wordCount === null ? "—" : formatCount(page.wordCount) }}

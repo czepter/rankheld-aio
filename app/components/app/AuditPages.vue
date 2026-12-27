@@ -299,7 +299,7 @@ const chipClass = (on: boolean | undefined) => [
                 >
                   {{ page.statusCode }}
                 </RhChip>
-                <span v-else class="text-fg-3">
+                <span v-else class="text-fg-2">
                   {{ $t(`audit.result.${page.crawlResult}`) }}
                 </span>
               </td>

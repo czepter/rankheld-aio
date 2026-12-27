@@ -46,6 +46,8 @@ export type AuditNotice = {
   titleKey: string;
   textKey: string;
   params: Params;
+  /** The number that picks singular or plural in the title and the text. */
+  plural: number;
   /** Search Console is where the reader can fix it. */
   gscLink: boolean;
 };
@@ -100,6 +102,12 @@ export function runNotice(run: AuditRunDto): AuditNotice | null {
       host: hostOf(run.startUrl),
       code: run.errorMessage ?? "",
     },
+    plural:
+      name === "renderLimit"
+        ? run.renderedPages
+        : name === "dropped"
+          ? run.urlsDropped
+          : run.pagesCrawled,
     gscLink: name === "noProperty" || name === "hostNotCovered",
   };
 }

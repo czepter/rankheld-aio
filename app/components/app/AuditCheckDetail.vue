@@ -97,11 +97,15 @@ async function note() {
 }
 
 const noteText = computed(() =>
-  t("audit.issues.noteText", {
-    check: t(`audit.checks.${props.check.checkId}.title`),
-    count: formatCount(props.check.count),
-    date: formatTimestampDay(props.run.createdAt),
-  }),
+  t(
+    "audit.issues.noteText",
+    {
+      check: t(`audit.checks.${props.check.checkId}.title`),
+      count: formatCount(props.check.count),
+      date: formatTimestampDay(props.run.createdAt),
+    },
+    props.check.count,
+  ),
 );
 
 const head = "py-2 pr-4 font-medium whitespace-nowrap";

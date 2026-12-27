@@ -295,9 +295,11 @@ showInTopbar(() => {
   const running = activeRun.value;
   if (running?.status === "running") {
     return {
-      text: t("audit.topbar.running", {
-        count: formatCount(running.pagesCrawled),
-      }),
+      text: t(
+        "audit.topbar.running",
+        { count: formatCount(running.pagesCrawled) },
+        running.pagesCrawled,
+      ),
       tone: "amber",
     };
   }
@@ -395,7 +397,7 @@ const scoreText = (value: unknown) =>
       ? DASH
       : String(value);
 const scoreClass = (value: unknown) =>
-  Number(value) < 0 ? "text-fg-3" : RATING_TEXT[scoreRating(Number(value))];
+  Number(value) < 0 ? "text-fg-2" : RATING_TEXT[scoreRating(Number(value))];
 
 async function rerun(cuid: string) {
   actionError.value = null;
@@ -598,9 +600,11 @@ const sortValueFor = (row: Record<string, unknown>, key: string) =>
             <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
               <RhChip :tone="row.tone">{{ row.result }}</RhChip>
               <span>{{
-                $t("audit.history.pagesCount", {
-                  count: formatCount(Number(row.pages)),
-                })
+                $t(
+                  "audit.history.pagesCount",
+                  { count: formatCount(Number(row.pages)) },
+                  Number(row.pages),
+                )
               }}</span>
               <span class="text-fg-2">{{ row.options }}</span>
             </div>
