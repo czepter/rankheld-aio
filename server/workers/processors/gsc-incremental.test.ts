@@ -208,7 +208,9 @@ describe("processGscIncremental", () => {
     mocks.enqueueBrandRollup.mockResolvedValue(undefined);
     mocks.enqueueProjectRecommendations.mockResolvedValue(undefined);
     mocks.unassignedKeywordDeriveAdd.mockResolvedValue(undefined);
-    mocks.refreshProjectKeywordQueriesForProject.mockResolvedValue(undefined);
+    mocks.refreshProjectKeywordQueriesForProject.mockResolvedValue({
+      upsertedCount: 0,
+    });
     mocks.updateLatestProjectSyncJobStatus.mockResolvedValue(undefined);
   });
 
@@ -242,6 +244,11 @@ describe("processGscIncremental", () => {
     );
     expect(mocks.refreshProjectKeywordQueriesForProject).toHaveBeenCalledWith(
       55,
+      {
+        startDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+        endDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+        propertyIds: [101],
+      },
     );
     expect(mocks.unassignedKeywordDeriveAdd).toHaveBeenCalledTimes(1);
     expect(mocks.enqueueBrandRollup).toHaveBeenCalledTimes(1);
@@ -271,9 +278,7 @@ describe("processGscIncremental", () => {
     );
 
     expect(mocks.markGscPropertySynced).not.toHaveBeenCalled();
-    expect(
-      mocks.refreshProjectKeywordQueriesForProject,
-    ).not.toHaveBeenCalled();
+    expect(mocks.refreshProjectKeywordQueriesForProject).not.toHaveBeenCalled();
     expect(mocks.unassignedKeywordDeriveAdd).not.toHaveBeenCalled();
     expect(mocks.enqueueBrandRollup).not.toHaveBeenCalled();
     expect(mocks.enqueueProjectRecommendations).not.toHaveBeenCalled();
@@ -298,6 +303,14 @@ describe("processGscIncremental", () => {
       "2026-07-19",
       0,
       101,
+    );
+    expect(mocks.refreshProjectKeywordQueriesForProject).toHaveBeenCalledWith(
+      55,
+      {
+        startDate: "2026-07-01",
+        endDate: "2026-07-19",
+        propertyIds: [101],
+      },
     );
     expect(mocks.unassignedKeywordDeriveAdd).toHaveBeenCalledWith(
       "unassigned-keyword-derive-101",

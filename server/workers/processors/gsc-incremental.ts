@@ -62,8 +62,13 @@ function assertIsoDate(value: string, field: "startDate" | "endDate"): string {
     throw new Error(`Invalid ${field}: expected YYYY-MM-DD, got "${value}"`);
   }
   const parsed = new Date(`${value}T00:00:00.000Z`);
-  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
-    throw new Error(`Invalid ${field}: "${value}" is not a valid calendar date`);
+  if (
+    Number.isNaN(parsed.getTime()) ||
+    parsed.toISOString().slice(0, 10) !== value
+  ) {
+    throw new Error(
+      `Invalid ${field}: "${value}" is not a valid calendar date`,
+    );
   }
   return value;
 }
@@ -290,7 +295,11 @@ export async function processGscIncremental(job: GscIncrementalJob) {
       },
       "incremental sync completed",
     );
-    await refreshProjectKeywordQueriesForProject(projectId);
+    await refreshProjectKeywordQueriesForProject(projectId, {
+      startDate: startDateStr,
+      endDate: endDateStr,
+      propertyIds: [projectGscPropertyId],
+    });
     const syncCompletedAt = new Date();
     await markGscPropertySynced(projectGscPropertyId, syncCompletedAt);
     await updateIncrementalJobStatus(projectGscPropertyId, {

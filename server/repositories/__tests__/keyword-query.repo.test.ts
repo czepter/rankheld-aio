@@ -2,23 +2,87 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import {
+  aggregateQueryDatesByProperties,
+  aggregateQueryPageDatesByProperties,
   earliestFirstSeenDate,
   findByCuidOrNormalizedQueries,
   listByNormalizedQueries,
+  upsertKeywordQueriesChunk,
   type KeywordQueryRow,
 } from "#server/repositories/keyword-query.repo";
 import { UNASSIGNED_KEYWORD_NORMALIZED_QUERY } from "~~/shared/utils/project-unassigned-keyword";
 
-const { whereMock } = vi.hoisted(() => ({
-  whereMock: vi.fn<(whereClause: SQL | undefined) => Promise<unknown[]>>(),
-}));
+type CapturedSelect = {
+  fields: Record<string, unknown> | undefined;
+  table: unknown;
+  whereClause: SQL | undefined;
+  groupByCols: unknown[];
+};
+
+type CapturedInsert = {
+  table: unknown;
+  values: unknown;
+  conflictConfig: {
+    target: unknown;
+    set: Record<string, unknown>;
+  } | null;
+};
+
+const { whereMock, selectCalls, insertCalls, executeSelectMock } = vi.hoisted(
+  () => ({
+    whereMock: vi.fn<(whereClause: SQL | undefined) => Promise<unknown[]>>(),
+    selectCalls: [] as CapturedSelect[],
+    insertCalls: [] as CapturedInsert[],
+    executeSelectMock: vi.fn<() => Promise<unknown[]>>(),
+  }),
+);
 
 vi.mock("#server/db", () => ({
   db: {
-    select: () => ({
-      from: () => ({
-        where: (whereClause: SQL | undefined) => whereMock(whereClause),
+    select: (fields?: Record<string, unknown>) => ({
+      from: (table: unknown) => ({
+        where: (whereClause: SQL | undefined) => {
+          const entry: CapturedSelect = {
+            fields,
+            table,
+            whereClause,
+            groupByCols: [],
+          };
+          selectCalls.push(entry);
+          return Object.assign(
+            Promise.resolve().then(() => whereMock(whereClause)),
+            {
+              groupBy: (...cols: unknown[]) => {
+                entry.groupByCols = cols;
+                return {
+                  execute: () => executeSelectMock(),
+                };
+              },
+            },
+          );
+        },
       }),
+    }),
+    insert: (table: unknown) => ({
+      values: (values: unknown) => {
+        const entry: CapturedInsert = {
+          table,
+          values,
+          conflictConfig: null,
+        };
+        insertCalls.push(entry);
+        return {
+          onConflictDoUpdate: (config: {
+            target: unknown;
+            set: Record<string, unknown>;
+          }) => {
+            entry.conflictConfig = config;
+            return {
+              execute: async () => undefined,
+            };
+          },
+        };
+      },
     }),
   },
 }));
@@ -48,6 +112,9 @@ function makeRow(
 describe("keyword-query.repo scoped lookups", () => {
   beforeEach(() => {
     whereMock.mockReset();
+    executeSelectMock.mockReset();
+    selectCalls.length = 0;
+    insertCalls.length = 0;
   });
 
   describe("listByNormalizedQueries", () => {
@@ -203,6 +270,194 @@ describe("keyword-query.repo scoped lookups", () => {
 
       whereMock.mockResolvedValueOnce([]);
       expect(await earliestFirstSeenDate(42)).toBeNull();
+    });
+  });
+
+  describe("aggregateQueryDatesByProperties", () => {
+    it("returns [] without querying when propertyIds is empty", async () => {
+      const rows = await aggregateQueryDatesByProperties([]);
+      expect(rows).toEqual([]);
+      expect(selectCalls).toHaveLength(0);
+    });
+
+    it("omits date bounds when range is not provided", async () => {
+      executeSelectMock.mockResolvedValueOnce([]);
+
+      await aggregateQueryDatesByProperties([10, 11]);
+
+      expect(selectCalls).toHaveLength(1);
+      const call = selectCalls[0]!;
+      const { sql: whereSql, params } = pgDialect.sqlToQuery(call.whereClause!);
+      expect(whereSql).toBe(
+        `"gsc_daily_query"."project_gsc_property_id" in ($1, $2)`,
+      );
+      expect(params).toEqual([10, 11]);
+      expect(call.groupByCols).toHaveLength(1);
+      expect(pgDialect.sqlToQuery(call.groupByCols[0] as SQL).sql).toBe(
+        `"gsc_daily_query"."query"`,
+      );
+    });
+
+    it("applies startDate and endDate predicates when range is provided", async () => {
+      executeSelectMock.mockResolvedValueOnce([]);
+
+      await aggregateQueryDatesByProperties([10], {
+        startDate: "2026-07-01",
+        endDate: "2026-07-15",
+      });
+
+      expect(selectCalls).toHaveLength(1);
+      const { sql: whereSql, params } = pgDialect.sqlToQuery(
+        selectCalls[0]!.whereClause!,
+      );
+      expect(whereSql).toContain(
+        `"gsc_daily_query"."project_gsc_property_id" in ($1)`,
+      );
+      expect(whereSql).toContain(`"gsc_daily_query"."date" >= $2`);
+      expect(whereSql).toContain(`"gsc_daily_query"."date" <= $3`);
+      expect(params).toEqual([10, "2026-07-01", "2026-07-15"]);
+    });
+
+    it("supports partial startDate-only and endDate-only ranges", async () => {
+      executeSelectMock.mockResolvedValueOnce([]);
+      await aggregateQueryDatesByProperties([10], { startDate: "2026-07-01" });
+      const startOnly = pgDialect.sqlToQuery(selectCalls[0]!.whereClause!);
+      expect(startOnly.sql).toContain(`"gsc_daily_query"."date" >= $2`);
+      expect(startOnly.sql).not.toContain(`"gsc_daily_query"."date" <=`);
+      expect(startOnly.params).toEqual([10, "2026-07-01"]);
+
+      executeSelectMock.mockResolvedValueOnce([]);
+      await aggregateQueryDatesByProperties([10], { endDate: "2026-07-15" });
+      const endOnly = pgDialect.sqlToQuery(selectCalls[1]!.whereClause!);
+      expect(endOnly.sql).not.toContain(`"gsc_daily_query"."date" >=`);
+      expect(endOnly.sql).toContain(`"gsc_daily_query"."date" <= $2`);
+      expect(endOnly.params).toEqual([10, "2026-07-15"]);
+    });
+  });
+
+  describe("aggregateQueryPageDatesByProperties", () => {
+    it("returns [] without querying when propertyIds is empty", async () => {
+      const rows = await aggregateQueryPageDatesByProperties([]);
+      expect(rows).toEqual([]);
+      expect(selectCalls).toHaveLength(0);
+    });
+
+    it("selects only query + MIN/MAX(date), groups only by query, and omits page_url and metric aggregates", async () => {
+      executeSelectMock.mockResolvedValueOnce([]);
+
+      await aggregateQueryPageDatesByProperties([7], {
+        startDate: "2026-07-10",
+        endDate: "2026-07-20",
+      });
+
+      expect(selectCalls).toHaveLength(1);
+      const call = selectCalls[0]!;
+      expect(Object.keys(call.fields ?? {}).sort()).toEqual([
+        "firstSeenDate",
+        "lastSeenDate",
+        "query",
+      ]);
+
+      const renderedSelect = Object.values(call.fields ?? {})
+        .map((expr) => pgDialect.sqlToQuery(expr as SQL).sql)
+        .join(" | ");
+      expect(renderedSelect).toContain(`"gsc_daily_query_page"."query"`);
+      expect(renderedSelect).toContain(`MIN("gsc_daily_query_page"."date")`);
+      expect(renderedSelect).toContain(`MAX("gsc_daily_query_page"."date")`);
+      expect(renderedSelect).not.toContain("page_url");
+      expect(renderedSelect).not.toContain("page_id");
+      expect(renderedSelect).not.toContain("clicks");
+      expect(renderedSelect).not.toContain("impressions");
+      expect(renderedSelect).not.toContain("position");
+
+      expect(call.groupByCols).toHaveLength(1);
+      const groupBySql = pgDialect.sqlToQuery(call.groupByCols[0] as SQL).sql;
+      expect(groupBySql).toBe(`"gsc_daily_query_page"."query"`);
+      expect(groupBySql).not.toContain("page_url");
+
+      const { sql: whereSql, params } = pgDialect.sqlToQuery(call.whereClause!);
+      expect(whereSql).toContain(
+        `"gsc_daily_query_page"."project_gsc_property_id" in ($1)`,
+      );
+      expect(whereSql).toContain(`"gsc_daily_query_page"."date" >= $2`);
+      expect(whereSql).toContain(`"gsc_daily_query_page"."date" <= $3`);
+      expect(params).toEqual([7, "2026-07-10", "2026-07-20"]);
+    });
+
+    it("omits date bounds when range is not provided", async () => {
+      executeSelectMock.mockResolvedValueOnce([]);
+
+      await aggregateQueryPageDatesByProperties([7]);
+
+      expect(selectCalls).toHaveLength(1);
+      const { sql: whereSql, params } = pgDialect.sqlToQuery(
+        selectCalls[0]!.whereClause!,
+      );
+      expect(whereSql).toBe(
+        `"gsc_daily_query_page"."project_gsc_property_id" in ($1)`,
+      );
+      expect(params).toEqual([7]);
+    });
+  });
+
+  describe("upsertKeywordQueriesChunk", () => {
+    it("skips db.insert when rows is empty", async () => {
+      await upsertKeywordQueriesChunk(42, []);
+      expect(insertCalls).toHaveLength(0);
+    });
+
+    it("uses NULL-safe monotonic LEAST/GREATEST dates, NULL-safe earliest-seen query casing, and never touches targetPage columns", async () => {
+      await upsertKeywordQueriesChunk(42, [
+        {
+          query: "SEO Tool",
+          normalizedQuery: "seo tool",
+          firstSeenDate: "2026-07-01",
+          lastSeenDate: "2026-07-15",
+        },
+      ]);
+
+      expect(insertCalls).toHaveLength(1);
+      const call = insertCalls[0]!;
+      expect(call.values).toEqual([
+        {
+          projectId: 42,
+          query: "SEO Tool",
+          normalizedQuery: "seo tool",
+          firstSeenDate: "2026-07-01",
+          lastSeenDate: "2026-07-15",
+        },
+      ]);
+
+      const set = call.conflictConfig!.set;
+      expect(Object.keys(set).sort()).toEqual([
+        "firstSeenDate",
+        "lastSeenDate",
+        "query",
+        "updatedAt",
+      ]);
+      expect(set).not.toHaveProperty("targetPageId");
+      expect(set).not.toHaveProperty("targetPageUrl");
+
+      const normalizeWs = (s: string) => s.replace(/\s+/g, " ").trim();
+
+      const firstSeenSql = normalizeWs(
+        pgDialect.sqlToQuery(set.firstSeenDate as SQL).sql,
+      );
+      expect(firstSeenSql).toBe(
+        `LEAST( COALESCE("keyword_queries"."first_seen_date", EXCLUDED.first_seen_date), EXCLUDED.first_seen_date )`,
+      );
+
+      const lastSeenSql = normalizeWs(
+        pgDialect.sqlToQuery(set.lastSeenDate as SQL).sql,
+      );
+      expect(lastSeenSql).toBe(
+        `GREATEST( COALESCE("keyword_queries"."last_seen_date", EXCLUDED.last_seen_date), EXCLUDED.last_seen_date )`,
+      );
+
+      const querySql = normalizeWs(pgDialect.sqlToQuery(set.query as SQL).sql);
+      expect(querySql).toBe(
+        `CASE WHEN "keyword_queries"."first_seen_date" IS NULL OR EXCLUDED.first_seen_date < "keyword_queries"."first_seen_date" THEN EXCLUDED.query ELSE "keyword_queries"."query" END`,
+      );
     });
   });
 });
