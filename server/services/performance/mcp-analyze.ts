@@ -5,124 +5,58 @@ import { requireProjectAccess } from "#server/services/projects/access";
 
 export type McpPerformanceFocus = "queries" | "pages" | "cwv" | "mixed";
 
-export type McpPerformanceResult = {
-  winners: unknown[];
-  losers: unknown[];
-  warnings: string[];
-};
-
-type PerformanceRow = {
-  key: string;
+export type McpPerformanceItem = {
+  type: "query" | "page";
+  value: string;
   clicks: number;
   impressions: number;
   ctr: number;
   position: number | null;
 };
 
-/**
- * Per-key totals over raw daily rows: clicks/impressions summed, `ctr` and
- * `position` averaged unweighted across the rows that make up the key
- * (position only over rows where it's non-null). This is unchanged from the
- * MCP tool's original inline implementation — including the fact that `ctr`
- * is a plain per-row average rather than impression-weighted, which the
- * performance characterization snapshot deliberately freezes.
- */
-function aggregatePerformanceRows<
-  T extends {
+export type McpPerformanceResult = {
+  winners: McpPerformanceItem[];
+  losers: McpPerformanceItem[];
+  warnings: string[];
+};
+
+const TOP_LIMIT = 10;
+
+function toPerformanceItem(
+  type: "query" | "page",
+  value: string,
+  row: {
     clicks: number;
     impressions: number;
     ctr: number;
     position: number | null;
   },
->(rows: T[], keyForRow: (row: T) => string) {
-  const byKey = new Map<
-    string,
-    {
-      clicks: number;
-      impressions: number;
-      ctrTotal: number;
-      positionTotal: number;
-      positionCount: number;
-      count: number;
-    }
-  >();
-
-  for (const row of rows) {
-    const key = keyForRow(row);
-    const aggregate = byKey.get(key) ?? {
-      clicks: 0,
-      impressions: 0,
-      ctrTotal: 0,
-      positionTotal: 0,
-      positionCount: 0,
-      count: 0,
-    };
-    aggregate.clicks += row.clicks;
-    aggregate.impressions += row.impressions;
-    aggregate.ctrTotal += row.ctr;
-    aggregate.count += 1;
-    if (row.position !== null) {
-      aggregate.positionTotal += row.position;
-      aggregate.positionCount += 1;
-    }
-    byKey.set(key, aggregate);
-  }
-
-  return [...byKey.entries()].map(([key, aggregate]) => ({
-    key,
-    clicks: aggregate.clicks,
-    impressions: aggregate.impressions,
-    ctr: aggregate.count > 0 ? aggregate.ctrTotal / aggregate.count : 0,
-    position:
-      aggregate.positionCount > 0
-        ? aggregate.positionTotal / aggregate.positionCount
-        : null,
-  }));
-}
-
-function topWinners(rows: PerformanceRow[], type: "query" | "page") {
-  return [...rows]
-    .sort((a, b) => b.clicks - a.clicks || b.impressions - a.impressions)
-    .slice(0, 10)
-    .map((row) => ({
-      type,
-      value: row.key,
-      clicks: row.clicks,
-      impressions: row.impressions,
-      ctr: row.ctr,
-      position: row.position,
-    }));
-}
-
-function topLosers(rows: PerformanceRow[], type: "query" | "page") {
-  return [...rows]
-    .filter((row) => row.impressions > 0)
-    .sort((a, b) => {
-      const positionA = a.position ?? 0;
-      const positionB = b.position ?? 0;
-      return positionB - positionA || b.impressions - a.impressions;
-    })
-    .slice(0, 10)
-    .map((row) => ({
-      type,
-      value: row.key,
-      clicks: row.clicks,
-      impressions: row.impressions,
-      ctr: row.ctr,
-      position: row.position,
-    }));
+): McpPerformanceItem {
+  return {
+    type,
+    value,
+    clicks: row.clicks,
+    impressions: row.impressions,
+    ctr: row.ctr,
+    position: row.position,
+  };
 }
 
 /**
  * Domain-level winners/losers analysis backing the MCP
  * `rankheld_analyze_performance` tool, ready for the tool adapter
  * (server/utils/mcp/tools/handlers.ts) to shape into the tool's wire
- * response. Moved from that adapter's inline `performanceRepository` with
- * database calls routed through repositories; the aggregation logic itself
- * is unchanged — including its known quirks (unweighted `ctr` average,
- * `topLosers` filtering out zero-impression rows that `topWinners` still
- * includes), which the MCP performance characterization snapshot deliberately
- * freezes.
+ * response.
+ *
+ * Delegates per-query / per-page aggregation and top-10 winner/loser ranking
+ * to SQL (`topWinnersAndLosersByDateRange`) so each hypertable scan returns at
+ * most 20 rows instead of dumping every raw daily row into Node. For
+ * `focus === "mixed"`, both bounded hypertable queries run concurrently via
+ * `Promise.all` (concurrency = 2, within the TimescaleDB `<= 2` cap).
+ *
+ * Preserves the exact aggregation semantics (unweighted `ctr` average,
+ * `losers` filtering `impressions > 0` while `winners` still includes
+ * zero-impression rows) and output shape.
  *
  * Throws `ServiceError(404)` (via `requireProjectAccess`) when the project
  * does not exist or is not owned by this user.
@@ -149,29 +83,55 @@ export async function analyzeProjectPerformanceForMcp(
   }
 
   const warnings: string[] = [];
-  const winners: unknown[] = [];
-  const losers: unknown[] = [];
+  const winners: McpPerformanceItem[] = [];
+  const losers: McpPerformanceItem[] = [];
 
-  if (input.focus === "queries" || input.focus === "mixed") {
-    const rows = await gscDailyQueryRepo.listByDateRange(
-      propertyIds,
-      input.from,
-      input.to,
+  const includeQueries = input.focus === "queries" || input.focus === "mixed";
+  const includePages = input.focus === "pages" || input.focus === "mixed";
+
+  const [queryResult, pageResult] = await Promise.all([
+    includeQueries
+      ? gscDailyQueryRepo.topWinnersAndLosersByDateRange(
+          propertyIds,
+          input.from,
+          input.to,
+          TOP_LIMIT,
+        )
+      : Promise.resolve(null),
+    includePages
+      ? gscDailyPageRepo.topWinnersAndLosersByDateRange(
+          propertyIds,
+          input.from,
+          input.to,
+          TOP_LIMIT,
+        )
+      : Promise.resolve(null),
+  ]);
+
+  if (queryResult) {
+    winners.push(
+      ...queryResult.winners.map((row) =>
+        toPerformanceItem("query", row.query, row),
+      ),
     );
-    const aggregates = aggregatePerformanceRows(rows, (row) => row.query);
-    winners.push(...topWinners(aggregates, "query"));
-    losers.push(...topLosers(aggregates, "query"));
+    losers.push(
+      ...queryResult.losers.map((row) =>
+        toPerformanceItem("query", row.query, row),
+      ),
+    );
   }
 
-  if (input.focus === "pages" || input.focus === "mixed") {
-    const rows = await gscDailyPageRepo.listByDateRange(
-      propertyIds,
-      input.from,
-      input.to,
+  if (pageResult) {
+    winners.push(
+      ...pageResult.winners.map((row) =>
+        toPerformanceItem("page", row.pageUrl, row),
+      ),
     );
-    const aggregates = aggregatePerformanceRows(rows, (row) => row.pageUrl);
-    winners.push(...topWinners(aggregates, "page"));
-    losers.push(...topLosers(aggregates, "page"));
+    losers.push(
+      ...pageResult.losers.map((row) =>
+        toPerformanceItem("page", row.pageUrl, row),
+      ),
+    );
   }
 
   if (input.focus === "cwv") {
