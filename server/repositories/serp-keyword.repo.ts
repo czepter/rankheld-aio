@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 
 import { db } from "#server/db";
 import { keywordSearchVolume, serpKeywords } from "#server/db/schema.postgres";
@@ -214,6 +214,11 @@ export async function selectPendingVolumeUnits(
       serpKeywords.normalizedKeyword,
       serpKeywords.locationCode,
       serpKeywords.languageCode,
+    )
+    .orderBy(
+      asc(serpKeywords.locationCode),
+      asc(serpKeywords.languageCode),
+      asc(serpKeywords.normalizedKeyword),
     );
   return rows.map((row) => ({
     ...row,
