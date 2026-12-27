@@ -247,12 +247,19 @@ export async function listFetchEventsSince(
 /** The rows of one crawl are written a moment after its fetch event. */
 export type CrawlWindow = { fromMs: number; toMs: number };
 
+export type ListMembershipChangesOptions = {
+  includeAdded?: boolean;
+  includeRemoved?: boolean;
+};
+
 /**
  * The URLs one crawl added and removed. Every crawl writes an "added" row for
  * each URL it sees, so an addition is a URL that is in this crawl's batch and
  * not in the previous crawl's. Both batches are read through narrow time
  * windows around their fetch events, never through the history. At most
- * `limit` URLs per side come back.
+ * `limit` URLs per side come back. Callers that already know a side's count is
+ * zero can pass `includeAdded: false` or `includeRemoved: false` to skip that
+ * hypertable query completely.
  */
 export async function listMembershipChangesForCrawl(
   projectId: number,
@@ -260,24 +267,41 @@ export async function listMembershipChangesForCrawl(
   crawl: CrawlWindow,
   previous: CrawlWindow | null,
   limit: number,
+  options: ListMembershipChangesOptions = {},
 ): Promise<{ added: string[]; removed: string[] }> {
+  const includeAdded = options.includeAdded ?? true;
+  const includeRemoved = options.includeRemoved ?? true;
+
+  if (!includeAdded && !includeRemoved) {
+    return { added: [], removed: [] };
+  }
+
   const iso = (ms: number) => new Date(ms).toISOString();
 
-  const removed = await db
-    .select({ pageUrl: sitemapUrlMembershipEvents.pageUrl })
-    .from(sitemapUrlMembershipEvents)
-    .where(
-      and(
-        eq(sitemapUrlMembershipEvents.projectId, projectId),
-        eq(sitemapUrlMembershipEvents.sitemapId, sitemapId),
-        eq(sitemapUrlMembershipEvents.event, "removed"),
-        gte(sitemapUrlMembershipEvents.capturedAt, new Date(crawl.fromMs)),
-        sql`${sitemapUrlMembershipEvents.capturedAt} < ${iso(crawl.toMs)}::timestamptz`,
-      ),
-    )
-    .orderBy(asc(sitemapUrlMembershipEvents.pageUrl))
-    .limit(limit)
-    .execute();
+  const removed = includeRemoved
+    ? await db
+        .select({ pageUrl: sitemapUrlMembershipEvents.pageUrl })
+        .from(sitemapUrlMembershipEvents)
+        .where(
+          and(
+            eq(sitemapUrlMembershipEvents.projectId, projectId),
+            eq(sitemapUrlMembershipEvents.sitemapId, sitemapId),
+            eq(sitemapUrlMembershipEvents.event, "removed"),
+            gte(sitemapUrlMembershipEvents.capturedAt, new Date(crawl.fromMs)),
+            sql`${sitemapUrlMembershipEvents.capturedAt} < ${iso(crawl.toMs)}::timestamptz`,
+          ),
+        )
+        .orderBy(asc(sitemapUrlMembershipEvents.pageUrl))
+        .limit(limit)
+        .execute()
+    : [];
+
+  if (!includeAdded) {
+    return {
+      added: [],
+      removed: removed.map((row) => row.pageUrl),
+    };
+  }
 
   const alreadyThere = previous
     ? sql`and not exists (
