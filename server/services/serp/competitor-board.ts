@@ -64,6 +64,10 @@ export type CompetitorBoardFilters = {
   compare: "previous" | "year";
 };
 
+export type CompetitorBoardOptions = {
+  includeMatrix?: boolean;
+};
+
 export type CompetitorBoardSeriesPoint = {
   date: string;
   /**
@@ -154,6 +158,16 @@ type KeywordMeta = {
   volume: number | null;
 };
 
+function emptyMatrix(): CompetitorBoardMatrix {
+  return {
+    domains: [],
+    keywords: [],
+    cells: [],
+    unknown: [],
+    checkedDepth: [],
+  };
+}
+
 function emptyBoard(
   ownDomain: string,
   competitorCount: number,
@@ -170,13 +184,7 @@ function emptyBoard(
     },
     series: [],
     ranking: [],
-    matrix: {
-      keywords: [],
-      domains: [],
-      cells: [],
-      unknown: [],
-      checkedDepth: [],
-    },
+    matrix: emptyMatrix(),
     ownOnDay: [],
   };
 }
@@ -189,8 +197,36 @@ function rankFor(
   return match?.rank ?? null;
 }
 
+const DOMAIN_CACHE_LIMIT = 50_000;
+
+/**
+ * First-seen rank per normalized domain for one SERP list. Preserves the
+ * first-match semantics of `items.find((e) => normalizeDomain(e.domain) === d)`
+ * in a single O(I) pass instead of re-normalizing every item per participant.
+ * An optional per-request `domainCache` avoids repeatedly parsing identical
+ * hostnames across thousands of keyword × day rows.
+ */
+export function firstRankByDomain(
+  items: ReturnType<typeof toItems>,
+  domainCache?: Map<string, string>,
+): Map<string, number | null> {
+  const byDomain = new Map<string, number | null>();
+  for (const entry of items) {
+    const raw = entry.domain;
+    let domain = domainCache?.get(raw);
+    if (domain === undefined) {
+      domain = normalizeDomain(raw);
+      if (domainCache && domainCache.size < DOMAIN_CACHE_LIMIT) {
+        domainCache.set(raw, domain);
+      }
+    }
+    if (!byDomain.has(domain)) byDomain.set(domain, entry.rank ?? null);
+  }
+  return byDomain;
+}
+
 /** The positions of the given domains in each stored list. */
-function rankRows(
+export function rankRows(
   rows: readonly {
     serpKeywordId: number;
     date: string;
@@ -199,6 +235,9 @@ function rankRows(
   }[],
   domains: readonly string[],
   coverage: CoverageOf,
+  domainCache: Map<string, string> | undefined = domains.length > 0
+    ? new Map<string, string>()
+    : undefined,
 ): DayRanks[] {
   return rows.map((row) => {
     const items = toItems(row.items);
@@ -209,9 +248,11 @@ function rankRows(
       resultCount: items.length,
       seResultsCount: row.seResultsCount,
     });
+    const byDomain =
+      domains.length > 0 ? firstRankByDomain(items, domainCache) : null;
     const ranks = new Map<string, number | null>();
     for (const domain of domains) {
-      const rank = rankFor(items, domain);
+      const rank = byDomain?.get(domain) ?? null;
       if (rank !== null || complete) ranks.set(domain, rank);
     }
     return {
@@ -272,7 +313,9 @@ export async function buildCompetitorBoard(
   projectId: number,
   rootUrl: string,
   filters: CompetitorBoardFilters,
+  options: CompetitorBoardOptions = {},
 ): Promise<CompetitorBoard> {
+  const includeMatrix = options.includeMatrix ?? true;
   const ownDomain = rootUrl ? normalizeDomain(rootUrl) : "";
 
   const [tracked, competitors] = await Promise.all([
@@ -346,20 +389,29 @@ export async function buildCompetitorBoard(
   );
   const domainList = participants.map((participant) => participant.domain);
 
-  // Matrix: the latest state of each keyword.
-  const latest = new Map<number, ReadonlyMap<string, number | null>>();
-  const latestDepth = new Map<number, number | null>();
-  let lastMeasuredAt: string | null = null;
-  for (const row of carryForwardRankings({
-    rows: rankRows(rows, domainList, coverage),
+  const domainCache = new Map<string, string>();
+  const rankedCurrent = rankRows(rows, domainList, coverage, domainCache);
+  const carriedCurrentRows = carryForwardRankings({
+    rows: rankedCurrent,
     measurements,
     units: keywordRows,
     frequencyChanges,
     startDate: filters.startDate,
     endDate: filters.endDate,
-  }).rows) {
-    latest.set(row.serpKeywordId, row.ranks);
-    latestDepth.set(row.serpKeywordId, row.checkedDepth ?? null);
+  }).rows;
+
+  // Matrix: the latest state of each keyword; lastMeasuredAt is always computed
+  // even when the matrix payload is omitted (callers rely on meta.lastMeasuredAt).
+  const latest = includeMatrix
+    ? new Map<number, ReadonlyMap<string, number | null>>()
+    : null;
+  const latestDepth = includeMatrix ? new Map<number, number | null>() : null;
+  let lastMeasuredAt: string | null = null;
+  for (const row of carriedCurrentRows) {
+    if (latest && latestDepth) {
+      latest.set(row.serpKeywordId, row.ranks);
+      latestDepth.set(row.serpKeywordId, row.checkedDepth ?? null);
+    }
     if (!lastMeasuredAt || row.date > lastMeasuredAt) lastMeasuredAt = row.date;
   }
 
@@ -386,17 +438,13 @@ export async function buildCompetitorBoard(
     new Map(
       [...withGapsOf(...args)].map(([domain, found]) => [domain, found.days]),
     );
-  const currentWithGaps = withGapsOf(
-    filters,
-    rankRows(rows, domainList, coverage),
-    measurements,
-  );
+  const currentWithGaps = withGapsOf(filters, rankedCurrent, measurements);
   const current = new Map(
     [...currentWithGaps].map(([domain, found]) => [domain, found.days]),
   );
   const previous = daysOf(
     comparisonRange,
-    rankRows(comparisonRows, domainList, comparisonCoverage),
+    rankRows(comparisonRows, domainList, comparisonCoverage, domainCache),
     comparisonMeasurements,
   );
 
@@ -483,27 +531,48 @@ export async function buildCompetitorBoard(
     });
   };
 
-  const domains = domainList;
-  const scored = keywords.map((keyword) => {
-    const perDomain = latest.get(keyword.serpKeywordId);
-    const cells = domains.map((domain) => perDomain?.get(domain) ?? null);
-    const unknown = domains.map(
-      (domain) => perDomain !== undefined && !perDomain.has(domain),
-    );
-    return {
-      cuid: keyword.cuid,
-      keyword: keyword.keyword,
-      volume: keyword.volume,
-      /* Nobody knows how far behind an unknown own page is: no gap. */
-      gapScore: unknown[0]
-        ? 0
-        : competitorGapScore(cells[0] ?? null, cells.slice(1), keyword.volume),
-      cells,
-      unknown,
-      checkedDepth: latestDepth.get(keyword.serpKeywordId) ?? null,
+  let matrix: CompetitorBoardMatrix;
+  if (includeMatrix && latest && latestDepth) {
+    const domains = domainList;
+    const scored = keywords.map((keyword) => {
+      const perDomain = latest.get(keyword.serpKeywordId);
+      const cells = domains.map((domain) => perDomain?.get(domain) ?? null);
+      const unknown = domains.map(
+        (domain) => perDomain !== undefined && !perDomain.has(domain),
+      );
+      return {
+        cuid: keyword.cuid,
+        keyword: keyword.keyword,
+        volume: keyword.volume,
+        /* Nobody knows how far behind an unknown own page is: no gap. */
+        gapScore: unknown[0]
+          ? 0
+          : competitorGapScore(
+              cells[0] ?? null,
+              cells.slice(1),
+              keyword.volume,
+            ),
+        cells,
+        unknown,
+        checkedDepth: latestDepth.get(keyword.serpKeywordId) ?? null,
+      };
+    });
+    scored.sort((left, right) => right.gapScore - left.gapScore);
+    matrix = {
+      domains,
+      keywords: scored.map(({ cuid, keyword, volume, gapScore }) => ({
+        cuid,
+        keyword,
+        volume,
+        gapScore,
+      })),
+      cells: scored.map((entry) => entry.cells),
+      unknown: scored.map((entry) => entry.unknown),
+      checkedDepth: scored.map((entry) => entry.checkedDepth),
     };
-  });
-  scored.sort((left, right) => right.gapScore - left.gapScore);
+  } else {
+    matrix = emptyMatrix();
+  }
 
   return {
     ownDomain,
@@ -521,18 +590,7 @@ export async function buildCompetitorBoard(
       gaps: gapsOf(participant.domain),
     })),
     ranking,
-    matrix: {
-      domains,
-      keywords: scored.map(({ cuid, keyword, volume, gapScore }) => ({
-        cuid,
-        keyword,
-        volume,
-        gapScore,
-      })),
-      cells: scored.map((entry) => entry.cells),
-      unknown: scored.map((entry) => entry.unknown),
-      checkedDepth: scored.map((entry) => entry.checkedDepth),
-    },
+    matrix,
     ownOnDay: keywords.flatMap((keyword) => {
       const position = asOf?.day?.ranks.get(keyword.serpKeywordId);
       return position === undefined
@@ -695,12 +753,18 @@ export async function getVisibilityFigures(
     const competitorDomains = competitors.map((row) =>
       normalizeDomain(row.domain),
     );
+    const domainCache =
+      competitorDomains.length > 0 ? new Map<string, string>() : undefined;
     const rows = sources.map((row) => {
       const list = items.get(row.serpKeywordId) ?? [];
       const { complete } = coverage({ ...row, date: row.measuredOn });
+      const byDomain =
+        competitorDomains.length > 0
+          ? firstRankByDomain(list, domainCache)
+          : null;
       const ranks = new Map<string, number | null>();
       for (const domain of competitorDomains) {
-        const rank = rankFor(list, domain);
+        const rank = byDomain?.get(domain) ?? null;
         if (rank !== null || complete) ranks.set(domain, rank);
       }
       return { serpKeywordId: row.serpKeywordId, date: day, ranks };
