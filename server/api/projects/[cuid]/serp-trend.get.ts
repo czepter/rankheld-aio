@@ -2,12 +2,7 @@ import { defineEventHandler, getQuery, getRouterParams } from "h3";
 
 import { requireProjectAccess } from "#server/services/projects/access";
 import { projectDomain } from "#server/services/serp/constants";
-import { serpDepthOfProject } from "#server/services/serp/depth";
-import {
-  getProjectSerpComparison,
-  getProjectSerpLatestDayBreakdown,
-  getProjectSerpTrend,
-} from "#server/services/serp/trend";
+import { getProjectSerpTrendBundle } from "#server/services/serp/trend";
 import { normalizeProjectPerformanceRequestDateRange } from "#server/utils/project-performance-filters";
 import { handleServiceError } from "#server/utils/service-error-http";
 import { auth } from "#server/utils/auth";
@@ -44,33 +39,11 @@ export default defineEventHandler(async (event): Promise<SerpTrendResponse> => {
     const compare =
       firstQueryValue(query.compare) === "year" ? "year" : "previous";
 
-    const trendOfWindow = getProjectSerpTrend(
-      project.id,
-      domain,
+    return await getProjectSerpTrendBundle(project.id, domain, {
       startDate,
       endDate,
-    );
-    const [trend, comparison, latestDay, measurementDepth] = await Promise.all([
-      trendOfWindow,
-      getProjectSerpComparison(project.id, domain, {
-        startDate,
-        endDate,
-        compare,
-      }),
-      getProjectSerpLatestDayBreakdown(project.id, domain, startDate, endDate, {
-        trend: trendOfWindow,
-      }),
-      serpDepthOfProject(project.id),
-    ]);
-
-    return {
-      trend,
-      summary: comparison.summary,
-      comparisonSummary: comparison.comparisonSummary,
-      deltas: comparison.deltas,
-      latestDay,
-      measurementDepth,
-    };
+      compare,
+    });
   } catch (error) {
     handleServiceError(error);
   }
