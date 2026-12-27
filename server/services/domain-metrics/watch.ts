@@ -113,7 +113,12 @@ async function priceWatch(
   project: ProjectRow,
   interval: DomainWatchInterval,
 ) {
-  const one = await estimateDomain(await readOf(actor, project));
+  // Quote the recurring uncached cost so a warm morning cache entry from
+  // `backlink_archive` or an earlier `domain_watch` run never underquotes the
+  // monthly commitment.
+  const one = await estimateDomain(await readOf(actor, project), {
+    cache: "refresh",
+  });
   const runs = DOMAIN_WATCH_RUNS[interval];
   return {
     expectedUsd: roundUsd(one.expectedUsd * runs),

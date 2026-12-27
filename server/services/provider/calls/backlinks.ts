@@ -23,9 +23,9 @@ import {
  * `BACKLINK_PRICES` ($0.024 per task + $0.000036 per row, checked 2026-12-12).
  *
  * Feature key `backlinks` (6 h cache, `adhoc`) for a user's request and
- * `backlink_archive` (never cached, `scheduled`) for the archive cron; the
- * caller picks it through its context. Backlink data has no market: requests
- * carry no location or language.
+ * `backlink_archive` (6 h cache, `scheduled`; called with `cache: "refresh"`)
+ * for the archive cron; the caller picks it through its context. Backlink data
+ * has no market: requests carry no location or language.
  *
  * `repeatable: false` on every call: a request that was billed and failed, or
  * timed out, is never sent a second time by the gateway.
