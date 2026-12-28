@@ -39,6 +39,8 @@ const projectsState = computed(() =>
 const teamList = useTeams();
 await teamList.ready;
 const team = teamList.selected;
+const teamCuid = computed(() => team.value?.cuid ?? null);
+const teamQuery = () => (teamCuid.value ? { team: teamCuid.value } : undefined);
 const listed = computed(() => inTeam(projects.value, team.value));
 const { t, locale } = useI18n();
 const formatCount = localeNumber({});
@@ -46,11 +48,19 @@ const formatCount = localeNumber({});
 /* "Verbrauch". Fetched in the browser alone and not awaited, so it never holds
    up or breaks the list above it. */
 const { data: usage, status: usageStatus } = useAsyncData(
-  "user-usage",
-  () => $fetch<UserUsageResponse>("/api/user/usage"),
+  computed(() => `user-usage:${teamCuid.value ?? "all"}`),
+  () =>
+    $fetch<UserUsageResponse>("/api/user/usage", {
+      query: teamQuery(),
+    }),
   { server: false, default: () => null as UserUsageResponse | null },
 );
 const usageState = computed(() => sectionState(usageStatus.value, usage.value));
+const usageScope = computed(() =>
+  team.value
+    ? t("dashboard.usage.teamScope", { team: team.value.name })
+    : t("dashboard.usage.scope"),
+);
 const usageRows = computed(() =>
   usageState.value === "ready"
     ? [
@@ -68,8 +78,11 @@ const usageRows = computed(() =>
 
 /* "Letzte Aktivität". Loaded like the usage: in the browser, not awaited. */
 const { data: activity, status: activityStatus } = useAsyncData(
-  "user-activity",
-  () => $fetch<UserActivityResponse>("/api/user/activity"),
+  computed(() => `user-activity:${teamCuid.value ?? "all"}`),
+  () =>
+    $fetch<UserActivityResponse>("/api/user/activity", {
+      query: teamQuery(),
+    }),
   { server: false, default: () => null as UserActivityResponse | null },
 );
 const activityState = computed(() =>
@@ -360,7 +373,7 @@ const createProject = async () => {
           v-for="row in usageRows"
           :key="row.label"
           :primary="row.label"
-          :secondary="t('dashboard.usage.scope')"
+          :secondary="usageScope"
           :value="row.value"
           wrap
         />

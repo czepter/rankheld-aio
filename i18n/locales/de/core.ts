@@ -205,6 +205,7 @@ export default {
       title: "Verbrauch",
       link: "Konto öffnen",
       scope: "Über alle Properties",
+      teamScope: "In Team {team}",
       keywords: "Aktive getrackte Keywords",
       pages: "Erfasste Seiten",
     },
