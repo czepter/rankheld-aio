@@ -24,6 +24,7 @@ import { componentLogger } from "#server/infra/logger";
 import { SERP_CATCH_UP_CRON } from "#server/services/serp/catch-up";
 
 const ACCOUNT_DELETION_SWEEP_CRON = "*/15 * * * *";
+const CRON_OPTIONS = { timezone: "UTC" } as const;
 const DAILY_PAGE_DISCOVERY_CRON = "0 2 * * *";
 const DAILY_SITE_AUDIT_CRON = "30 0 * * *";
 const GSC_FRESHNESS_PROBE_CRON = "0 */3 * * *";
@@ -115,7 +116,7 @@ async function scheduleSingleFanoutJob({
 }) {
   const log = scheduleLogger(taskName, cronExpression);
 
-  const cron = new Cron(cronExpression, async () => {
+  const cron = new Cron(cronExpression, CRON_OPTIONS, async () => {
     log.info("cron trigger fired");
     await recordWorkerTaskEvent({
       source: "cron",
@@ -230,7 +231,7 @@ export async function scheduleWeeklyAiVisibility() {
  */
 export async function scheduleAiVisibilitySweep() {
   const log = scheduleLogger("ai-visibility-sweep", AI_VISIBILITY_SWEEP_CRON);
-  const cron = new Cron(AI_VISIBILITY_SWEEP_CRON, async () => {
+  const cron = new Cron(AI_VISIBILITY_SWEEP_CRON, CRON_OPTIONS, async () => {
     try {
       if ((await getAiVisibilityAccess()) === "off") return;
       if (!(await hasActiveAiVisibilitySweepWork())) return;
@@ -286,7 +287,7 @@ export async function scheduleWeeklyRankingSummary() {
 export async function scheduleDailyOnpageRollup() {
   const log = scheduleLogger("daily-onpage-rollup", DAILY_ONPAGE_ROLLUP_CRON);
 
-  const cron = new Cron(DAILY_ONPAGE_ROLLUP_CRON, async () => {
+  const cron = new Cron(DAILY_ONPAGE_ROLLUP_CRON, CRON_OPTIONS, async () => {
     log.info("cron trigger fired");
     await recordWorkerTaskEvent({
       source: "cron",
@@ -335,7 +336,7 @@ export async function scheduleDailyOnpageRollup() {
 export async function scheduleDailySerpTracking() {
   const log = scheduleLogger("daily-serp-tracking", DAILY_SERP_TRACKING_CRON);
 
-  const cron = new Cron(DAILY_SERP_TRACKING_CRON, async () => {
+  const cron = new Cron(DAILY_SERP_TRACKING_CRON, CRON_OPTIONS, async () => {
     log.info("cron trigger fired");
     await recordWorkerTaskEvent({
       source: "cron",
@@ -399,7 +400,7 @@ export async function scheduleSerpCatchUp() {
 export async function scheduleSerpReconcile() {
   const log = scheduleLogger("serp-reconcile", SERP_RECONCILE_CRON);
 
-  const cron = new Cron(SERP_RECONCILE_CRON, async () => {
+  const cron = new Cron(SERP_RECONCILE_CRON, CRON_OPTIONS, async () => {
     if (!isDataForSeoConfigured()) {
       log.debug("DataForSEO not configured; skipping serp-reconcile");
       return;
@@ -455,7 +456,7 @@ export async function scheduleSerpReconcile() {
 export async function scheduleDailySearchVolume() {
   const log = scheduleLogger("daily-search-volume", DAILY_SEARCH_VOLUME_CRON);
 
-  const cron = new Cron(DAILY_SEARCH_VOLUME_CRON, async () => {
+  const cron = new Cron(DAILY_SEARCH_VOLUME_CRON, CRON_OPTIONS, async () => {
     log.info("cron trigger fired");
     await recordWorkerTaskEvent({
       source: "cron",
@@ -507,44 +508,48 @@ export async function scheduleMonthlyDataForSeoLocationsSync() {
     MONTHLY_DATAFORSEO_LOCATIONS_SYNC_CRON,
   );
 
-  const cron = new Cron(MONTHLY_DATAFORSEO_LOCATIONS_SYNC_CRON, async () => {
-    log.info("cron trigger fired");
-    await recordWorkerTaskEvent({
-      source: "cron",
-      eventType: "scheduled",
-      taskName: "monthly-dataforseo-locations-sync",
-      cronExpression: MONTHLY_DATAFORSEO_LOCATIONS_SYNC_CRON,
-      triggeredBy: "monthly-cron",
-      status: "running",
-    });
+  const cron = new Cron(
+    MONTHLY_DATAFORSEO_LOCATIONS_SYNC_CRON,
+    CRON_OPTIONS,
+    async () => {
+      log.info("cron trigger fired");
+      await recordWorkerTaskEvent({
+        source: "cron",
+        eventType: "scheduled",
+        taskName: "monthly-dataforseo-locations-sync",
+        cronExpression: MONTHLY_DATAFORSEO_LOCATIONS_SYNC_CRON,
+        triggeredBy: "monthly-cron",
+        status: "running",
+      });
 
-    try {
-      const jobId = `dataforseo-locations-sync-cron-${Date.now()}`;
-      await queues.dataforseoLocationsSync.add(jobId, {
-        triggeredBy: "monthly-cron",
-      });
-      await recordWorkerTaskEvent({
-        source: "cron",
-        eventType: "completed",
-        taskName: "monthly-dataforseo-locations-sync",
-        cronExpression: MONTHLY_DATAFORSEO_LOCATIONS_SYNC_CRON,
-        triggeredBy: "monthly-cron",
-        status: "success",
-        summary: { queued: 1 },
-      });
-    } catch (error) {
-      log.error({ err: error }, "cron trigger failed");
-      await recordWorkerTaskEvent({
-        source: "cron",
-        eventType: "failed",
-        taskName: "monthly-dataforseo-locations-sync",
-        cronExpression: MONTHLY_DATAFORSEO_LOCATIONS_SYNC_CRON,
-        triggeredBy: "monthly-cron",
-        status: "failure",
-        errorMessage: error instanceof Error ? error.message : String(error),
-      });
-    }
-  });
+      try {
+        const jobId = `dataforseo-locations-sync-cron-${Date.now()}`;
+        await queues.dataforseoLocationsSync.add(jobId, {
+          triggeredBy: "monthly-cron",
+        });
+        await recordWorkerTaskEvent({
+          source: "cron",
+          eventType: "completed",
+          taskName: "monthly-dataforseo-locations-sync",
+          cronExpression: MONTHLY_DATAFORSEO_LOCATIONS_SYNC_CRON,
+          triggeredBy: "monthly-cron",
+          status: "success",
+          summary: { queued: 1 },
+        });
+      } catch (error) {
+        log.error({ err: error }, "cron trigger failed");
+        await recordWorkerTaskEvent({
+          source: "cron",
+          eventType: "failed",
+          taskName: "monthly-dataforseo-locations-sync",
+          cronExpression: MONTHLY_DATAFORSEO_LOCATIONS_SYNC_CRON,
+          triggeredBy: "monthly-cron",
+          status: "failure",
+          errorMessage: error instanceof Error ? error.message : String(error),
+        });
+      }
+    },
+  );
 
   log.info("cron schedule activated");
   return cron;
@@ -558,7 +563,7 @@ export async function scheduleDailyPageDiscovery() {
 
   try {
     // Schedule for 2 AM UTC every day
-    const cron = new Cron(DAILY_PAGE_DISCOVERY_CRON, async () => {
+    const cron = new Cron(DAILY_PAGE_DISCOVERY_CRON, CRON_OPTIONS, async () => {
       log.info("cron trigger fired");
       await recordWorkerTaskEvent({
         source: "cron",
@@ -680,7 +685,7 @@ export async function scheduleGscFreshnessProbe() {
   const log = scheduleLogger("gsc-freshness-probe", GSC_FRESHNESS_PROBE_CRON);
 
   try {
-    const cron = new Cron(GSC_FRESHNESS_PROBE_CRON, async () => {
+    const cron = new Cron(GSC_FRESHNESS_PROBE_CRON, CRON_OPTIONS, async () => {
       log.info("cron trigger fired");
       await recordWorkerTaskEvent({
         source: "cron",
@@ -820,93 +825,98 @@ export async function scheduleWeeklyRenderingDetection() {
 
   try {
     // Schedule for Sunday at 3 AM UTC
-    const cron = new Cron(WEEKLY_RENDERING_DETECTION_CRON, async () => {
-      log.info("cron trigger fired");
-      await recordWorkerTaskEvent({
-        source: "cron",
-        eventType: "scheduled",
-        taskName: "weekly-rendering-detection",
-        cronExpression: WEEKLY_RENDERING_DETECTION_CRON,
-        triggeredBy: "weekly-cron",
-        status: "running",
-      });
+    const cron = new Cron(
+      WEEKLY_RENDERING_DETECTION_CRON,
+      CRON_OPTIONS,
+      async () => {
+        log.info("cron trigger fired");
+        await recordWorkerTaskEvent({
+          source: "cron",
+          eventType: "scheduled",
+          taskName: "weekly-rendering-detection",
+          cronExpression: WEEKLY_RENDERING_DETECTION_CRON,
+          triggeredBy: "weekly-cron",
+          status: "running",
+        });
 
-      try {
-        // Get all projects
-        const allProjects = await listAllProjects();
-        let queued = 0;
-        let failed = 0;
+        try {
+          // Get all projects
+          const allProjects = await listAllProjects();
+          let queued = 0;
+          let failed = 0;
 
-        log.info({ projects: allProjects.length }, "fanning out");
+          log.info({ projects: allProjects.length }, "fanning out");
 
-        // Queue a detection job for each project
-        for (const project of allProjects) {
-          try {
-            const jobId = `rendering-detect-cron-${project.id}-${Date.now()}`;
-            await queues.renderingDetect.add(jobId, {
-              projectId: project.id,
-              triggeredBy: "weekly-cron",
-            });
+          // Queue a detection job for each project
+          for (const project of allProjects) {
+            try {
+              const jobId = `rendering-detect-cron-${project.id}-${Date.now()}`;
+              await queues.renderingDetect.add(jobId, {
+                projectId: project.id,
+                triggeredBy: "weekly-cron",
+              });
 
-            log.debug({ projectId: project.id, jobId }, "queued fan-out job");
-            queued++;
-            await recordWorkerTaskEvent({
-              source: "cron",
-              eventType: "queued",
-              taskName: "rendering-detect",
-              queueName: "rendering-detect",
-              jobId,
-              cronExpression: WEEKLY_RENDERING_DETECTION_CRON,
-              triggeredBy: "weekly-cron",
-              projectId: project.id,
-              status: "pending",
-            });
-          } catch (error) {
-            log.error(
-              { err: error, projectId: project.id },
-              "failed to queue fan-out job",
-            );
-            // A fan-out item that fails to enqueue used to leave only this
-            // console line: it appeared in neither `queued` nor `skipped`,
-            // and the run still reported success. One audit row per failed
-            // item is what makes it countable at all.
-            failed++;
-            await recordWorkerTaskEvent({
-              source: "cron",
-              eventType: "failed",
-              taskName: "rendering-detect",
-              queueName: "rendering-detect",
-              cronExpression: WEEKLY_RENDERING_DETECTION_CRON,
-              triggeredBy: "weekly-cron",
-              projectId: project.id,
-              status: "failure",
-              errorMessage:
-                error instanceof Error ? error.message : String(error),
-            });
+              log.debug({ projectId: project.id, jobId }, "queued fan-out job");
+              queued++;
+              await recordWorkerTaskEvent({
+                source: "cron",
+                eventType: "queued",
+                taskName: "rendering-detect",
+                queueName: "rendering-detect",
+                jobId,
+                cronExpression: WEEKLY_RENDERING_DETECTION_CRON,
+                triggeredBy: "weekly-cron",
+                projectId: project.id,
+                status: "pending",
+              });
+            } catch (error) {
+              log.error(
+                { err: error, projectId: project.id },
+                "failed to queue fan-out job",
+              );
+              // A fan-out item that fails to enqueue used to leave only this
+              // console line: it appeared in neither `queued` nor `skipped`,
+              // and the run still reported success. One audit row per failed
+              // item is what makes it countable at all.
+              failed++;
+              await recordWorkerTaskEvent({
+                source: "cron",
+                eventType: "failed",
+                taskName: "rendering-detect",
+                queueName: "rendering-detect",
+                cronExpression: WEEKLY_RENDERING_DETECTION_CRON,
+                triggeredBy: "weekly-cron",
+                projectId: project.id,
+                status: "failure",
+                errorMessage:
+                  error instanceof Error ? error.message : String(error),
+              });
+            }
           }
+          await recordWorkerTaskEvent({
+            source: "cron",
+            eventType: "completed",
+            taskName: "weekly-rendering-detection",
+            cronExpression: WEEKLY_RENDERING_DETECTION_CRON,
+            triggeredBy: "weekly-cron",
+            status: failed > 0 ? "failure" : "success",
+            summary: { projects: allProjects.length, queued, failed },
+          });
+        } catch (error) {
+          log.error({ err: error }, "cron trigger failed");
+          await recordWorkerTaskEvent({
+            source: "cron",
+            eventType: "failed",
+            taskName: "weekly-rendering-detection",
+            cronExpression: WEEKLY_RENDERING_DETECTION_CRON,
+            triggeredBy: "weekly-cron",
+            status: "failure",
+            errorMessage:
+              error instanceof Error ? error.message : String(error),
+          });
         }
-        await recordWorkerTaskEvent({
-          source: "cron",
-          eventType: "completed",
-          taskName: "weekly-rendering-detection",
-          cronExpression: WEEKLY_RENDERING_DETECTION_CRON,
-          triggeredBy: "weekly-cron",
-          status: failed > 0 ? "failure" : "success",
-          summary: { projects: allProjects.length, queued, failed },
-        });
-      } catch (error) {
-        log.error({ err: error }, "cron trigger failed");
-        await recordWorkerTaskEvent({
-          source: "cron",
-          eventType: "failed",
-          taskName: "weekly-rendering-detection",
-          cronExpression: WEEKLY_RENDERING_DETECTION_CRON,
-          triggeredBy: "weekly-cron",
-          status: "failure",
-          errorMessage: error instanceof Error ? error.message : String(error),
-        });
-      }
-    });
+      },
+    );
 
     log.info("cron schedule activated");
     return cron;
@@ -924,7 +934,7 @@ export async function scheduleMonthlyCloudCwv() {
 
   try {
     // Schedule for 1st of month at 3 AM UTC
-    const cron = new Cron(MONTHLY_CWV_CRON, async () => {
+    const cron = new Cron(MONTHLY_CWV_CRON, CRON_OPTIONS, async () => {
       log.info("cron trigger fired");
       await recordWorkerTaskEvent({
         source: "cron",
@@ -1041,89 +1051,94 @@ export async function scheduleMonthlyT2Derivation() {
 
   try {
     // Schedule for 1st of month at 00:00 UTC (which is the end of the prior month)
-    const cron = new Cron(MONTHLY_T2_DERIVATION_CRON, async () => {
-      log.info("cron trigger fired");
-      await recordWorkerTaskEvent({
-        source: "cron",
-        eventType: "scheduled",
-        taskName: "monthly-t2-derivation",
-        cronExpression: MONTHLY_T2_DERIVATION_CRON,
-        triggeredBy: "monthly-cron",
-        status: "running",
-      });
+    const cron = new Cron(
+      MONTHLY_T2_DERIVATION_CRON,
+      CRON_OPTIONS,
+      async () => {
+        log.info("cron trigger fired");
+        await recordWorkerTaskEvent({
+          source: "cron",
+          eventType: "scheduled",
+          taskName: "monthly-t2-derivation",
+          cronExpression: MONTHLY_T2_DERIVATION_CRON,
+          triggeredBy: "monthly-cron",
+          status: "running",
+        });
 
-      try {
-        // Get all projects
-        const allProjects = await listAllProjects();
-        let queued = 0;
-        let failed = 0;
+        try {
+          // Get all projects
+          const allProjects = await listAllProjects();
+          let queued = 0;
+          let failed = 0;
 
-        log.info({ projects: allProjects.length }, "fanning out");
+          log.info({ projects: allProjects.length }, "fanning out");
 
-        // Queue a T2 derivation job for each project
-        for (const project of allProjects) {
-          try {
-            const jobId = `t2-derive-cron-${project.id}-${Date.now()}`;
-            await queues.t2Derive.add(jobId, {
-              projectId: project.id,
-              triggeredBy: "monthly-cron",
-            });
+          // Queue a T2 derivation job for each project
+          for (const project of allProjects) {
+            try {
+              const jobId = `t2-derive-cron-${project.id}-${Date.now()}`;
+              await queues.t2Derive.add(jobId, {
+                projectId: project.id,
+                triggeredBy: "monthly-cron",
+              });
 
-            log.debug({ projectId: project.id, jobId }, "queued fan-out job");
-            queued++;
-            await recordWorkerTaskEvent({
-              source: "cron",
-              eventType: "queued",
-              taskName: "t2-derive",
-              queueName: "t2-derive",
-              jobId,
-              cronExpression: MONTHLY_T2_DERIVATION_CRON,
-              triggeredBy: "monthly-cron",
-              projectId: project.id,
-              status: "pending",
-            });
-          } catch (error) {
-            log.error(
-              { err: error, projectId: project.id },
-              "failed to queue fan-out job",
-            );
-            failed++;
-            await recordWorkerTaskEvent({
-              source: "cron",
-              eventType: "failed",
-              taskName: "t2-derive",
-              queueName: "t2-derive",
-              cronExpression: MONTHLY_T2_DERIVATION_CRON,
-              triggeredBy: "monthly-cron",
-              projectId: project.id,
-              status: "failure",
-              errorMessage:
-                error instanceof Error ? error.message : String(error),
-            });
+              log.debug({ projectId: project.id, jobId }, "queued fan-out job");
+              queued++;
+              await recordWorkerTaskEvent({
+                source: "cron",
+                eventType: "queued",
+                taskName: "t2-derive",
+                queueName: "t2-derive",
+                jobId,
+                cronExpression: MONTHLY_T2_DERIVATION_CRON,
+                triggeredBy: "monthly-cron",
+                projectId: project.id,
+                status: "pending",
+              });
+            } catch (error) {
+              log.error(
+                { err: error, projectId: project.id },
+                "failed to queue fan-out job",
+              );
+              failed++;
+              await recordWorkerTaskEvent({
+                source: "cron",
+                eventType: "failed",
+                taskName: "t2-derive",
+                queueName: "t2-derive",
+                cronExpression: MONTHLY_T2_DERIVATION_CRON,
+                triggeredBy: "monthly-cron",
+                projectId: project.id,
+                status: "failure",
+                errorMessage:
+                  error instanceof Error ? error.message : String(error),
+              });
+            }
           }
+          await recordWorkerTaskEvent({
+            source: "cron",
+            eventType: "completed",
+            taskName: "monthly-t2-derivation",
+            cronExpression: MONTHLY_T2_DERIVATION_CRON,
+            triggeredBy: "monthly-cron",
+            status: failed > 0 ? "failure" : "success",
+            summary: { projects: allProjects.length, queued, failed },
+          });
+        } catch (error) {
+          log.error({ err: error }, "cron trigger failed");
+          await recordWorkerTaskEvent({
+            source: "cron",
+            eventType: "failed",
+            taskName: "monthly-t2-derivation",
+            cronExpression: MONTHLY_T2_DERIVATION_CRON,
+            triggeredBy: "monthly-cron",
+            status: "failure",
+            errorMessage:
+              error instanceof Error ? error.message : String(error),
+          });
         }
-        await recordWorkerTaskEvent({
-          source: "cron",
-          eventType: "completed",
-          taskName: "monthly-t2-derivation",
-          cronExpression: MONTHLY_T2_DERIVATION_CRON,
-          triggeredBy: "monthly-cron",
-          status: failed > 0 ? "failure" : "success",
-          summary: { projects: allProjects.length, queued, failed },
-        });
-      } catch (error) {
-        log.error({ err: error }, "cron trigger failed");
-        await recordWorkerTaskEvent({
-          source: "cron",
-          eventType: "failed",
-          taskName: "monthly-t2-derivation",
-          cronExpression: MONTHLY_T2_DERIVATION_CRON,
-          triggeredBy: "monthly-cron",
-          status: "failure",
-          errorMessage: error instanceof Error ? error.message : String(error),
-        });
-      }
-    });
+      },
+    );
 
     log.info("cron schedule activated");
     return cron;
@@ -1153,7 +1168,7 @@ export function stopCronJob(cron: CronSchedule) {
 export async function scheduleGscSiteHealth() {
   const log = scheduleLogger("gsc-site-health", GSC_SITE_HEALTH_CRON);
 
-  const cron = new Cron(GSC_SITE_HEALTH_CRON, async () => {
+  const cron = new Cron(GSC_SITE_HEALTH_CRON, CRON_OPTIONS, async () => {
     log.info("cron trigger fired");
     await recordWorkerTaskEvent({
       source: "cron",
@@ -1261,7 +1276,7 @@ export async function scheduleGscSiteHealth() {
 export async function scheduleGaIncremental() {
   const log = scheduleLogger("ga-incremental", GA_INCREMENTAL_CRON);
 
-  const cron = new Cron(GA_INCREMENTAL_CRON, async () => {
+  const cron = new Cron(GA_INCREMENTAL_CRON, CRON_OPTIONS, async () => {
     log.info("cron trigger fired");
     await recordWorkerTaskEvent({
       source: "cron",
@@ -1361,7 +1376,7 @@ export async function scheduleGaIncremental() {
 export async function scheduleBingSync() {
   const log = scheduleLogger("bing-sync", BING_SYNC_CRON);
 
-  const cron = new Cron(BING_SYNC_CRON, async () => {
+  const cron = new Cron(BING_SYNC_CRON, CRON_OPTIONS, async () => {
     log.info("cron trigger fired");
     await recordWorkerTaskEvent({
       source: "cron",
@@ -1434,7 +1449,7 @@ export async function scheduleAccountDeletionSweep() {
     ACCOUNT_DELETION_SWEEP_CRON,
   );
 
-  const cron = new Cron(ACCOUNT_DELETION_SWEEP_CRON, async () => {
+  const cron = new Cron(ACCOUNT_DELETION_SWEEP_CRON, CRON_OPTIONS, async () => {
     try {
       const queued = await enqueueStaleAccountDeletions();
       if (queued === 0) return;
