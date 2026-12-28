@@ -3,11 +3,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const capturedCronCallbacks = vi.hoisted(
   () => new Map<string, () => Promise<void>>(),
 );
+const capturedCronOptions = vi.hoisted(
+  () => new Map<string, { timezone?: string } | undefined>(),
+);
 const cronStopMock = vi.hoisted(() => vi.fn());
 
 vi.mock("croner", () => ({
-  Cron: vi.fn(function (expression: string, callback: () => Promise<void>) {
+  Cron: vi.fn(function (
+    expression: string,
+    optionsOrCallback: { timezone?: string } | (() => Promise<void>),
+    maybeCallback?: () => Promise<void>,
+  ) {
+    const callback =
+      typeof optionsOrCallback === "function"
+        ? optionsOrCallback
+        : maybeCallback!;
+    const options =
+      typeof optionsOrCallback === "function" ? undefined : optionsOrCallback;
     capturedCronCallbacks.set(expression, callback);
+    capturedCronOptions.set(expression, options);
     return { stop: cronStopMock };
   }),
 }));
@@ -68,6 +82,7 @@ function restoreDataForSeoEnv() {
 describe("scheduleAiVisibilitySweep", () => {
   beforeEach(() => {
     capturedCronCallbacks.clear();
+    capturedCronOptions.clear();
     aiVisibilitySweepAddMock.mockClear();
     recordWorkerTaskEventMock.mockClear();
     getAiVisibilityAccessMock.mockReset().mockResolvedValue("all");
@@ -79,6 +94,7 @@ describe("scheduleAiVisibilitySweep", () => {
     await scheduleAiVisibilitySweep();
     const tick = capturedCronCallbacks.get("*/5 * * * *");
     expect(tick).toBeDefined();
+    expect(capturedCronOptions.get("*/5 * * * *")).toEqual({ timezone: "UTC" });
 
     // Simulate a full idle day (288 five-minute ticks).
     for (let i = 0; i < 288; i += 1) {
@@ -141,6 +157,7 @@ describe("scheduleAiVisibilitySweep", () => {
 describe("scheduleSerpReconcile", () => {
   beforeEach(() => {
     capturedCronCallbacks.clear();
+    capturedCronOptions.clear();
     serpReconcileAddMock.mockClear();
     recordWorkerTaskEventMock.mockClear();
   });
@@ -156,6 +173,9 @@ describe("scheduleSerpReconcile", () => {
     await scheduleSerpReconcile();
     const tick = capturedCronCallbacks.get("*/30 * * * *");
     expect(tick).toBeDefined();
+    expect(capturedCronOptions.get("*/30 * * * *")).toEqual({
+      timezone: "UTC",
+    });
 
     // Simulate a full day (48 thirty-minute ticks) on an unconfigured instance.
     for (let i = 0; i < 48; i += 1) {
