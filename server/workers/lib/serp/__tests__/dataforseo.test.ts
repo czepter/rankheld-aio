@@ -9,6 +9,7 @@ import {
   ownRankForDomain,
   parseSerpPayload,
   parseVolumePayload,
+  parseVolumeStatus,
   parseVolumeTaskRequest,
 } from "../dataforseo";
 import { buildFeatureOwnership } from "#server/services/serp/ranking-shapes";
@@ -1285,6 +1286,67 @@ describe("parseVolumeTaskRequest", () => {
       locationCode: 2276,
       languageCode: "de",
     });
+  });
+});
+
+describe("parseVolumeStatus", () => {
+  it("parses actual_data, date_update and latest monthly_searches period", () => {
+    expect(
+      parseVolumeStatus({
+        status_code: 20000,
+        tasks: [
+          {
+            status_code: 20000,
+            status_message: "Ok.",
+            result: [
+              {
+                actual_data: true,
+                date_update: "2026-12-10",
+                last_year_in_monthly_searches: 2026,
+                last_month_in_monthly_searches: 11,
+              },
+            ],
+          },
+        ],
+      }),
+    ).toEqual({
+      actualData: true,
+      dateUpdate: "2026-12-10",
+      lastYear: 2026,
+      lastMonth: 11,
+    });
+  });
+
+  it("drops malformed date_update strings to null", () => {
+    expect(
+      parseVolumeStatus({
+        tasks: [
+          {
+            status_code: 20000,
+            result: [{ actual_data: false, date_update: "not-a-date" }],
+          },
+        ],
+      }),
+    ).toEqual({
+      actualData: false,
+      dateUpdate: null,
+      lastYear: null,
+      lastMonth: null,
+    });
+  });
+
+  it("throws when DataForSEO returns a non-20000 task status code", () => {
+    expect(() =>
+      parseVolumeStatus({
+        tasks: [
+          {
+            status_code: 50000,
+            status_message: "Internal Error",
+            result: null,
+          },
+        ],
+      }),
+    ).toThrow(/50000/);
   });
 });
 

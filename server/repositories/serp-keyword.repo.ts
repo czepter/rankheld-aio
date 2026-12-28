@@ -1,4 +1,15 @@
-import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  or,
+  sql,
+} from "drizzle-orm";
 
 import { db } from "#server/db";
 import { keywordSearchVolume, serpKeywords } from "#server/db/schema.postgres";
@@ -234,17 +245,23 @@ export type PendingVolumeUnitRow = {
 
 /**
  * Distinct measurable technical units (not admin-paused and actively tracked by
- * some project) with no `keyword_search_volume` row for the current calendar
- * month, optionally restricted to a set of serp_keyword ids
- * (the on-add first-fetch path). Moved as-is from
- * server/utils/serp-volume-pending.ts's `selectPendingVolumeUnits` — consumed
- * by the volume-refresh worker (sub-project 5's scope), which this task does
- * not touch.
+ * some project) with no `keyword_search_volume` row fetched on or after
+ * `freshSince` (defaults to the start of the current UTC calendar month),
+ * optionally restricted to a set of serp_keyword ids (the on-add first-fetch
+ * path).
+ *
+ * Scheduled sweeps pass `freshSince` derived from DataForSEO's free
+ * `google_ads/status` (`date_update`) so monthly refreshes wait until Google
+ * Ads actually publishes the previous month's numbers (mid-month) instead of
+ * burning the monthly quota on the 1st against stale data.
  */
 export async function selectPendingVolumeUnits(
   serpKeywordIds?: number[],
+  freshSince?: Date,
 ): Promise<PendingVolumeUnitRow[]> {
-  const monthStart = sql`date_trunc('month', now())`;
+  const freshnessCondition = freshSince
+    ? gte(keywordSearchVolume.fetchedAt, freshSince)
+    : sql`${keywordSearchVolume.fetchedAt} >= date_trunc('month', now())`;
 
   const rows = await db
     .select({
@@ -263,7 +280,7 @@ export async function selectPendingVolumeUnits(
         ),
         eq(keywordSearchVolume.locationCode, serpKeywords.locationCode),
         eq(keywordSearchVolume.languageCode, serpKeywords.languageCode),
-        sql`${keywordSearchVolume.fetchedAt} >= ${monthStart}`,
+        freshnessCondition,
       ),
     )
     .where(

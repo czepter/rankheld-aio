@@ -15,6 +15,7 @@ import type {
   SerpResult,
   SerpTaskPost,
   RejectedVolumeGroup,
+  VolumeDatasetStatus,
   VolumeFetchInput,
   VolumeResult,
   VolumeTaskPost,
@@ -46,6 +47,7 @@ export const SERP_TASK_POST_PATH = "/v3/serp/google/organic/task_post";
 export const SERP_LIVE_PATH = "/v3/serp/google/organic/live/advanced";
 export const VOLUME_TASK_POST_PATH =
   "/v3/keywords_data/google_ads/search_volume/task_post";
+export const VOLUME_STATUS_PATH = "/v3/keywords_data/google_ads/status";
 const SERP_TASKS_READY_PATH = "/v3/serp/google/organic/tasks_ready";
 const SERP_TASK_GET_PATH = "/v3/serp/google/organic/task_get/advanced";
 const VOLUME_TASKS_READY_PATH =
@@ -852,6 +854,38 @@ export function isVolumePostback(payload: unknown): boolean {
 }
 
 /**
+ * Parse a `GET /v3/keywords_data/google_ads/status` response. Pure — unit-tested.
+ * Throws if DataForSEO returned a non-20000 task status code so callers do not
+ * mistake an upstream error for "no update yet".
+ */
+export function parseVolumeStatus(payload: unknown): VolumeDatasetStatus {
+  const task = firstTask(payload);
+  const statusCode = asNumberOrNull(task?.status_code);
+  if (statusCode !== null && statusCode !== 20000) {
+    throw new Error(
+      `DataForSEO ${VOLUME_STATUS_PATH} task failed: ${statusCode} ${asString(task?.status_message)}`,
+    );
+  }
+  const rows = resultRows(task);
+  const row =
+    rows.length > 0 && isRecord(rows[0])
+      ? rows[0]
+      : isRecord(task?.result)
+        ? (task.result as Record<string, unknown>)
+        : null;
+  const rawDateUpdate = asString(row?.date_update).trim();
+  const dateUpdate = /^\d{4}-\d{2}-\d{2}$/.test(rawDateUpdate)
+    ? rawDateUpdate
+    : null;
+  return {
+    actualData: row?.actual_data === true,
+    dateUpdate,
+    lastYear: asNumberOrNull(row?.last_year_in_monthly_searches),
+    lastMonth: asNumberOrNull(row?.last_month_in_monthly_searches),
+  };
+}
+
+/**
  * Parse a tasks_ready response (SERP or volume — same shape) into the ready
  * task ids + tags. Entries with an empty/missing id are dropped; a task
  * genuinely has no id to retrieve by, so there's nothing to do with it.
@@ -1187,6 +1221,11 @@ export class DataForSeoSerpProvider
 
   async fetchVolumeTaskResult(providerTaskId: string): Promise<unknown> {
     return this.get(`${VOLUME_TASK_GET_PATH}/${providerTaskId}`);
+  }
+
+  async fetchVolumeStatus(): Promise<VolumeDatasetStatus> {
+    const payload = await this.get(VOLUME_STATUS_PATH);
+    return parseVolumeStatus(payload);
   }
 }
 

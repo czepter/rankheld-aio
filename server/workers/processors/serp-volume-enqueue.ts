@@ -1,7 +1,11 @@
 import { componentLogger } from "#server/infra/logger";
 import { getRedis } from "#server/infra/redis";
 import { DataForSeoSerpProvider } from "../lib/serp/dataforseo";
-import type { VolumeFetchInput, VolumeTaskPost } from "../lib/serp/provider";
+import type {
+  VolumeDatasetStatus,
+  VolumeFetchInput,
+  VolumeTaskPost,
+} from "../lib/serp/provider";
 import {
   ProviderError,
   allTasksRefusedError,
@@ -50,7 +54,40 @@ type VolumeProvider = {
     tasks: VolumeTaskPost[];
     rejected: { keywords: string[]; statusCode: number }[];
   }>;
+  /**
+   * Free Google Ads status check (`GET /v3/keywords_data/google_ads/status`):
+   * reports when Google Ads last refreshed its monthly search-volume dataset.
+   */
+  fetchVolumeStatus?: () => Promise<VolumeDatasetStatus>;
 };
+
+/**
+ * Turn DataForSEO's `google_ads/status.date_update` (YYYY-MM-DD) into a UTC
+ * freshness cutoff for `selectPendingVolumeUnits`.
+ *
+ * Clamped to the start of today (UTC) so a future date from upstream clock
+ * skew can never produce `freshSince > now`, which would otherwise re-select
+ * freshly fetched rows on every run.
+ */
+export function volumeFreshSince(
+  status: VolumeDatasetStatus,
+  now: Date = new Date(),
+): Date | undefined {
+  if (!status.dateUpdate || !/^\d{4}-\d{2}-\d{2}$/.test(status.dateUpdate)) {
+    return undefined;
+  }
+  const parsed = new Date(`${status.dateUpdate}T00:00:00.000Z`);
+  if (
+    Number.isNaN(parsed.getTime()) ||
+    parsed.toISOString().slice(0, 10) !== status.dateUpdate
+  ) {
+    return undefined;
+  }
+  const todayUtc = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+  );
+  return parsed.getTime() > todayUtc.getTime() ? todayUtc : parsed;
+}
 
 export type VolumeInFlightUnit = {
   normalizedKeyword: string;
@@ -181,7 +218,25 @@ export async function processSerpVolumeEnqueue(
 
   const ids = job.data?.serpKeywordIds;
   const explicitIds = Array.isArray(ids) && ids.length > 0;
-  const units = await selectPending(explicitIds ? ids : undefined);
+
+  let freshSince: Date | undefined;
+  if (!explicitIds && provider.fetchVolumeStatus) {
+    let status: VolumeDatasetStatus;
+    try {
+      status = await provider.fetchVolumeStatus();
+    } catch (error) {
+      throw toJobError(error);
+    }
+    freshSince = volumeFreshSince(status);
+    if (!freshSince) {
+      log.warn(
+        { status },
+        "google_ads/status returned no valid date_update; falling back to calendar-month freshness",
+      );
+    }
+  }
+
+  const units = await selectPending(explicitIds ? ids : undefined, freshSince);
 
   if (units.length === 0) return { enqueued: 0, unconfirmed: 0, deferred: 0 };
 

@@ -10,6 +10,7 @@ import {
   groupAndChunkVolumeUnits,
   processSerpVolumeEnqueue,
   redisVolumeInFlightClaims,
+  volumeFreshSince,
   volumeInFlightKey,
   type VolumeInFlightClaims,
   type VolumeInFlightUnit,
@@ -515,6 +516,128 @@ describe("processSerpVolumeEnqueue", () => {
       await expect(
         redisVolumeInFlightClaims.release(units),
       ).resolves.toBeUndefined();
+    });
+  });
+
+  describe("Google Ads dataset freshness gating", () => {
+    it("turns date_update into a UTC midnight cutoff and clamps future clock skew", () => {
+      const now = new Date("2026-12-28T06:00:00.000Z");
+      expect(
+        volumeFreshSince(
+          {
+            actualData: true,
+            dateUpdate: "2026-12-10",
+            lastYear: 2026,
+            lastMonth: 11,
+          },
+          now,
+        ),
+      ).toEqual(new Date("2026-12-10T00:00:00.000Z"));
+
+      // Future date_update is clamped to today 00:00 UTC so freshly fetched rows
+      // cannot fall behind freshSince and loop.
+      expect(
+        volumeFreshSince(
+          {
+            actualData: true,
+            dateUpdate: "2026-12-29",
+            lastYear: 2026,
+            lastMonth: 11,
+          },
+          now,
+        ),
+      ).toEqual(new Date("2026-12-28T00:00:00.000Z"));
+
+      expect(
+        volumeFreshSince(
+          {
+            actualData: false,
+            dateUpdate: "2026-02-31",
+            lastYear: null,
+            lastMonth: null,
+          },
+          now,
+        ),
+      ).toBeUndefined();
+
+      expect(
+        volumeFreshSince(
+          {
+            actualData: false,
+            dateUpdate: null,
+            lastYear: null,
+            lastMonth: null,
+          },
+          now,
+        ),
+      ).toBeUndefined();
+    });
+
+    it("passes date_update as freshSince on scheduled runs", async () => {
+      const selectPending = vi.fn(async () => []);
+      const fetchVolumeStatus = vi.fn(async () => ({
+        actualData: true,
+        dateUpdate: "2026-12-10",
+        lastYear: 2026,
+        lastMonth: 11,
+      }));
+
+      await processSerpVolumeEnqueue(
+        { data: { triggeredBy: "daily-cron" } },
+        {
+          selectPendingVolumeUnits: selectPending,
+          provider: {
+            enqueueVolume: vi.fn(),
+            fetchVolumeStatus,
+          },
+        },
+      );
+
+      expect(fetchVolumeStatus).toHaveBeenCalledTimes(1);
+      expect(selectPending).toHaveBeenCalledWith(
+        undefined,
+        new Date("2026-12-10T00:00:00.000Z"),
+      );
+    });
+
+    it("skips fetchVolumeStatus for explicit on-add serpKeywordIds", async () => {
+      const selectPending = vi.fn(async () => []);
+      const fetchVolumeStatus = vi.fn();
+
+      await processSerpVolumeEnqueue(
+        { data: { serpKeywordIds: [42] } },
+        {
+          selectPendingVolumeUnits: selectPending,
+          provider: {
+            enqueueVolume: vi.fn(),
+            fetchVolumeStatus,
+          },
+        },
+      );
+
+      expect(fetchVolumeStatus).not.toHaveBeenCalled();
+      expect(selectPending).toHaveBeenCalledWith([42], undefined);
+    });
+
+    it("propagates fetchVolumeStatus failures instead of falling back to stale monthStart", async () => {
+      const selectPending = vi.fn(async () => []);
+
+      await expect(
+        processSerpVolumeEnqueue(
+          { data: { triggeredBy: "daily-cron" } },
+          {
+            selectPendingVolumeUnits: selectPending,
+            provider: {
+              enqueueVolume: vi.fn(),
+              fetchVolumeStatus: async () => {
+                throw new ProviderError("provider_unavailable", "timeout");
+              },
+            },
+          },
+        ),
+      ).rejects.toThrow();
+
+      expect(selectPending).not.toHaveBeenCalled();
     });
   });
 });
