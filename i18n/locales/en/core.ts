@@ -205,6 +205,7 @@ export default {
       title: "Usage",
       link: "Open account",
       scope: "Across all properties",
+      teamScope: "In team {team}",
       keywords: "Active tracked keywords",
       pages: "Pages found",
     },

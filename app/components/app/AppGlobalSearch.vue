@@ -7,6 +7,7 @@ import {
   DialogRoot,
   DialogTitle,
 } from "reka-ui";
+import { useTeams } from "~/composables/useTeams";
 import {
   createRemoteSearch,
   matchesSearch,
@@ -18,6 +19,7 @@ import {
 import { projectPagePath } from "~/utils/project-page-paths";
 import { displayDomain, displayUrl } from "~/utils/prototype-format";
 import { sectionState } from "~/utils/section-state";
+import { inTeam } from "~/utils/teams";
 import {
   PROJECT_SEARCH_MAX_LENGTH,
   type ProjectSearchKeyword,
@@ -62,7 +64,14 @@ useEventListener("keydown", (event: KeyboardEvent) => {
 
 /* Everything bound to the instance comes before the await. */
 const uid = useId();
-const { projects, projectsStatus } = await useProjectData();
+const teamList = useTeams();
+const [{ projects, projectsStatus }] = await Promise.all([
+  useProjectData(),
+  teamList.ready,
+]);
+const listedProjects = computed(() =>
+  inTeam(projects.value, teamList.selected.value),
+);
 
 const listId = `${uid}-search-list`;
 const optionId = (key: string) => `${uid}-search-${key}`;
@@ -180,7 +189,7 @@ const localGroups = computed<Group[]>(() => {
   const properties =
     inProject.value || propertiesState.value !== "ready"
       ? []
-      : projects.value
+      : listedProjects.value
           .filter((project) =>
             matchesSearch(query.value, project.name, project.domain),
           )

@@ -147,12 +147,19 @@ export async function listOwnedByUser(userId: string): Promise<ProjectRow[]> {
 
 /**
  * Every project a person can open: the ones they own and the ones they reach
- * as a project or team member, each once, with the role they hold.
+ * as a project or team member, each once, with the role they hold. When
+ * `teamId` is given, only projects in that team are returned.
  */
 export async function listForMember(
   userId: string,
+  teamId?: number,
 ): Promise<ProjectWithRole[]> {
-  const rows = await selectAccess(userId).where(reachableBy(userId));
+  const rows = await selectAccess(userId).where(
+    and(
+      reachableBy(userId),
+      teamId === undefined ? undefined : eq(projects.teamId, teamId),
+    ),
+  );
   return rows.map((row) => ({
     ...row.project,
     role: effectiveRole(row, userId),

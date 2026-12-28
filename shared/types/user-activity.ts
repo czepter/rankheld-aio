@@ -1,6 +1,7 @@
 /**
- * GET /api/user/activity: the newest events over all of the user's
- * properties. Event texts and internal ids are never sent.
+ * GET /api/user/activity (optionally narrowed by `?team=<teamCuid>`): the
+ * newest events over the user's properties or one team's properties. Event
+ * texts and internal ids are never sent.
  */
 export type UserActivityArea = "search-console" | "serp" | "onpage";
 

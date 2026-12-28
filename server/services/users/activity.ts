@@ -1,5 +1,6 @@
 import * as projectRepo from "#server/repositories/project.repo";
 import * as syncEventRepo from "#server/repositories/sync-event.repo";
+import { resolveTeamScope } from "#server/services/teams/access";
 import type {
   UserActivityArea,
   UserActivityItem,
@@ -32,11 +33,16 @@ export const ACTIVITY_PHRASES: Record<
   },
 };
 
-/** The user's newest events over their own properties, never anyone else's. */
+/**
+ * The user's newest events over their accessible properties (or one team's
+ * properties when `teamCuid` is given), never anyone else's.
+ */
 export async function getUserActivity(
   userId: string,
+  teamCuid?: string,
 ): Promise<UserActivityResponse> {
-  const projects = await projectRepo.listForMember(userId);
+  const teamId = await resolveTeamScope(userId, teamCuid);
+  const projects = await projectRepo.listForMember(userId, teamId);
   if (projects.length === 0) return { items: [] };
 
   const byId = new Map(
