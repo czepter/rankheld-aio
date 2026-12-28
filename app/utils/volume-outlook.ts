@@ -26,6 +26,7 @@ export type VolumeOutlook = {
 
 export function volumeOutlook(
   history: readonly MeasuredMonth[] | null | undefined,
+  now: Date = new Date(),
 ): VolumeOutlook {
   const index = (entry: { year: number; month: number }) =>
     entry.year * 12 + entry.month - 1;
@@ -35,15 +36,25 @@ export function volumeOutlook(
   const last = measured.at(-1);
   if (!last) return { months: [], nextThree: null, peak: null };
 
-  const byIndex = new Map(
-    measured.map((entry) => [index(entry), entry.searchVolume]),
-  );
+  // Latest measured volume per calendar month (1..12); oldest-first order
+  // guarantees a newer year wins if the same month ever appears twice.
+  const byMonth = new Map<number, number | null>();
+  for (const entry of measured) {
+    byMonth.set(entry.month, entry.searchVolume);
+  }
+
+  // Never forecast into months that have already passed (e.g. while Google Ads
+  // has not yet published last month's numbers, or for a paused keyword).
+  const currentMonth = now.getUTCFullYear() * 12 + now.getUTCMonth();
+  const start = Math.max(index(last) + 1, currentMonth);
+
   const expected: OutlookMonth[] = Array.from({ length: 12 }, (_, offset) => {
-    const at = index(last) + offset + 1;
+    const at = start + offset;
+    const month = (at % 12) + 1;
     return {
       year: Math.floor(at / 12),
-      month: (at % 12) + 1,
-      value: byIndex.get(at - 12) ?? null,
+      month,
+      value: byMonth.get(month) ?? null,
       expected: true,
     };
   });

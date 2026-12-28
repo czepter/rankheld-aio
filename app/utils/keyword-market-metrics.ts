@@ -22,8 +22,9 @@ export function volumeMetric(
   t: Translate,
   detail: KeywordRankingDetail,
   locale: string,
+  now: Date = new Date(),
 ): DetailChartMetric | null {
-  const outlook = volumeOutlook(detail.monthlySearches);
+  const outlook = volumeOutlook(detail.monthlySearches, now);
   if (
     detail.searchVolume === null ||
     !outlook.months.some((month) => month.value !== null)
