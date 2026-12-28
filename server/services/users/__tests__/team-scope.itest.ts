@@ -4,10 +4,14 @@
  * `czepter` and `50mm-freunde`); selecting one team must never surface
  * properties, counts, events, or alerts from the other team.
  */
+import { eq } from "drizzle-orm";
 import { expect, it } from "vitest";
 
 import { db } from "#server/db";
-import { projectGscProperties } from "#server/db/schema.postgres";
+import {
+  gscConnections,
+  projectGscProperties,
+} from "#server/db/schema.postgres";
 import * as projectRepo from "#server/repositories/project.repo";
 import { getUserInbox } from "#server/services/notifications/inbox";
 import { updateInstanceSettings } from "#server/services/settings/instance-settings";
@@ -18,6 +22,7 @@ import {
   makeGscProperty,
   makePage,
   makeProject,
+  makeSerpKeyword,
   makeSyncEvent,
   makeTeam,
   makeTeamMember,
@@ -25,7 +30,21 @@ import {
   makeUser,
 } from "#server/test/factories";
 import { describeIntegration, withCleanDb } from "#server/test/harness";
-import { eq } from "drizzle-orm";
+
+async function markReauthRequired(projectGscPropertyId: number, at: Date) {
+  const [row] = await db
+    .select({ connectionId: projectGscProperties.gscConnectionId })
+    .from(projectGscProperties)
+    .where(eq(projectGscProperties.id, projectGscPropertyId))
+    .limit(1);
+  if (!row?.connectionId) {
+    throw new Error(`Missing gscConnectionId for ${projectGscPropertyId}`);
+  }
+  await db
+    .update(gscConnections)
+    .set({ reauthRequiredAt: at })
+    .where(eq(gscConnections.id, row.connectionId));
+}
 
 describeIntegration("team-scoped user activity, usage, and inbox", () => {
   it("isolates one user's two teams across activity, usage, and notifications", async () => {
@@ -54,12 +73,10 @@ describeIntegration("team-scoped user activity, usage, and inbox", () => {
 
       const teamCzepter = await makeTeam({
         userId: owner,
-        name: "czepter",
         projectIds: [czepterProj.id],
       });
       const teamFreunde = await makeTeam({
         userId: owner,
-        name: "50mm-freunde",
         projectIds: [freundeProj.id],
       });
       await makeTeamMember({
@@ -79,9 +96,15 @@ describeIntegration("team-scoped user activity, usage, and inbox", () => {
         url: "https://solo.example/",
       });
 
+      const serpKw = await makeSerpKeyword({
+        keyword: "50mm objektiv",
+        normalizedKeyword: "50mm objektiv",
+      });
       await makeTrackedKeyword({
         projectId: freundeProj.id,
+        serpKeywordId: serpKw.id,
         keyword: "50mm objektiv",
+        normalizedKeyword: "50mm objektiv",
       });
 
       await makeSyncEvent({
@@ -103,19 +126,21 @@ describeIntegration("team-scoped user activity, usage, and inbox", () => {
       const czepterGsc = await makeGscProperty({
         projectId: czepterProj.id,
         userId: owner,
+        propertyUrl: "sc-domain:rankheld.de",
       });
       const freundeGsc = await makeGscProperty({
         projectId: freundeProj.id,
         userId: owner,
+        propertyUrl: "sc-domain:50mm.de",
       });
-      await db
-        .update(projectGscProperties)
-        .set({ reauthRequiredAt: new Date("2026-07-14T12:00:00.000Z") })
-        .where(eq(projectGscProperties.id, czepterGsc.id));
-      await db
-        .update(projectGscProperties)
-        .set({ reauthRequiredAt: new Date("2026-07-15T09:00:00.000Z") })
-        .where(eq(projectGscProperties.id, freundeGsc.id));
+      await markReauthRequired(
+        czepterGsc.id,
+        new Date("2026-07-14T12:00:00.000Z"),
+      );
+      await markReauthRequired(
+        freundeGsc.id,
+        new Date("2026-07-15T09:00:00.000Z"),
+      );
 
       // Repository filter
       expect(
