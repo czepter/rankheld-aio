@@ -42,6 +42,23 @@ const allSelected = computed(
     props.rows.length > 0 && props.rows.every((row) => isSelected(row.keyword)),
 );
 const HEAD = "px-3.5 py-3 font-normal whitespace-nowrap";
+const MOBILE_SORT_COLUMNS: readonly DomainKeywordSortKey[] = [
+  "traffic",
+  "rank",
+  "volume",
+  "cpc",
+  "difficulty",
+];
+const mobileSortOptions = computed(() =>
+  MOBILE_SORT_COLUMNS.map((value) => ({
+    value,
+    label: t(`research.domain.sort.columns.${value}`),
+  })),
+);
+function onMobileSortChange(value: string) {
+  const column = value as DomainKeywordSortKey;
+  if (column !== props.sort.key) emit("sort", column);
+}
 </script>
 
 <template>
@@ -162,6 +179,29 @@ const HEAD = "px-3.5 py-3 font-normal whitespace-nowrap";
     </table>
   </div>
 
+  <div
+    class="flex items-center justify-between gap-2 border-b border-line-soft px-3.5 py-2.5 text-[13px] text-fg-2 sm:hidden"
+  >
+    <AppFilterSelect
+      :model-value="sort.key"
+      :label="t('research.keywords.filters.sort')"
+      :options="mobileSortOptions"
+      data-domain-keywords-mobile-sort
+      @update:model-value="onMobileSortChange"
+    />
+    <button
+      type="button"
+      class="inline-flex h-[34px] shrink-0 cursor-pointer items-center justify-center rounded-md bg-raised px-2.5 text-[13px] font-medium text-fg hover:bg-btn-hover"
+      :aria-label="
+        sort.dir === 'asc' ? t('list.sortAscending') : t('list.sortDescending')
+      "
+      data-domain-keywords-mobile-sort-dir
+      @click="emit('sort', sort.key)"
+    >
+      {{ sort.dir === "asc" ? "↑" : "↓" }}
+    </button>
+  </div>
+
   <ul class="sm:hidden" data-domain-keywords-mobile>
     <li
       v-for="row in rows"
@@ -194,6 +234,10 @@ const HEAD = "px-3.5 py-3 font-normal whitespace-nowrap";
           <div v-if="row.volume !== null" class="flex gap-1">
             <dt class="text-fg-3">{{ t("research.shared.volumeShort") }}</dt>
             <dd>{{ number(row.volume) }}</dd>
+          </div>
+          <div v-if="row.cpc !== null" class="flex gap-1" data-mobile-cpc>
+            <dt class="text-fg-3">{{ t("research.shared.cpc") }}</dt>
+            <dd class="whitespace-nowrap tabular-nums">{{ cpc(row.cpc) }}</dd>
           </div>
           <div v-if="row.difficulty !== null" class="flex gap-1">
             <dt class="text-fg-3">{{ t("research.shared.difficulty") }}</dt>

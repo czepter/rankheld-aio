@@ -276,6 +276,41 @@ const tabCount = (count: number | null) =>
 const tabQuery = (key: Tab) => (key === "overview" ? {} : { tab: key });
 const tabClass = (current: boolean) =>
   current ? "border-fg text-fg" : "border-transparent text-fg-2 hover:text-fg";
+
+const tabNav = ref<HTMLElement | null>(null);
+const canScrollTabsRight = ref(false);
+let tabResizeObserver: ResizeObserver | null = null;
+
+function updateTabScrollHint() {
+  const el = tabNav.value;
+  if (!el) {
+    canScrollTabsRight.value = false;
+    return;
+  }
+  canScrollTabsRight.value =
+    el.scrollWidth - el.clientWidth - el.scrollLeft > 2;
+}
+
+onMounted(() => {
+  updateTabScrollHint();
+  if (typeof ResizeObserver !== "undefined" && tabNav.value) {
+    tabResizeObserver = new ResizeObserver(updateTabScrollHint);
+    tabResizeObserver.observe(tabNav.value);
+  }
+});
+
+watch(
+  tabs,
+  () => {
+    void nextTick(updateTabScrollHint);
+  },
+  { deep: true },
+);
+
+onBeforeUnmount(() => {
+  tabResizeObserver?.disconnect();
+  tabResizeObserver = null;
+});
 </script>
 
 <template>
@@ -411,26 +446,36 @@ const tabClass = (current: boolean) =>
       <template v-else>
         <AppAuditRunNotice class="mb-5" :project-id="projectId" :run="run" />
 
-        <nav
-          class="mb-5 flex gap-3 overflow-x-auto sm:gap-5 shadow-[inset_0_-1px_0_var(--color-line)] text-sm"
-          :aria-label="$t('audit.run.tabs.label')"
-        >
-          <NuxtLink
-            v-for="item in tabs"
-            :key="item.key"
-            :to="{ query: tabQuery(item.key) }"
-            class="border-b-2 px-1 py-2.5 whitespace-nowrap"
-            :class="tabClass(tab === item.key)"
-            :aria-current="tab === item.key ? 'page' : undefined"
+        <div class="relative mb-5">
+          <nav
+            ref="tabNav"
+            class="flex gap-2.5 overflow-x-auto text-[13px] shadow-[inset_0_-1px_0_var(--color-line)] sm:gap-5 sm:text-sm"
+            :aria-label="$t('audit.run.tabs.label')"
+            @scroll="updateTabScrollHint"
           >
-            {{
-              item.key === "performance"
-                ? $t("auditLighthouse.tab")
-                : $t(`audit.run.tabs.${item.key}`)
-            }}
-            <span class="text-fg-2">{{ tabCount(item.count) }}</span>
-          </NuxtLink>
-        </nav>
+            <NuxtLink
+              v-for="item in tabs"
+              :key="item.key"
+              :to="{ query: tabQuery(item.key) }"
+              class="border-b-2 px-0.5 py-2.5 whitespace-nowrap sm:px-1"
+              :class="tabClass(tab === item.key)"
+              :aria-current="tab === item.key ? 'page' : undefined"
+            >
+              {{
+                item.key === "performance"
+                  ? $t("auditLighthouse.tab")
+                  : $t(`audit.run.tabs.${item.key}`)
+              }}
+              <span class="text-fg-2">{{ tabCount(item.count) }}</span>
+            </NuxtLink>
+          </nav>
+          <span
+            v-if="canScrollTabsRight"
+            aria-hidden="true"
+            data-tab-scroll-hint
+            class="pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-bg to-transparent sm:hidden"
+          />
+        </div>
 
         <AppAuditRunOverview
           v-if="tab === 'overview'"

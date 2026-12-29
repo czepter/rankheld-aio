@@ -13,7 +13,7 @@ defineProps<{
       v-if="title || subtitle || $slots.actions"
       class="flex flex-wrap items-start gap-x-4 gap-y-2"
     >
-      <div class="min-w-0 flex-1">
+      <div class="min-w-[11rem] max-w-full flex-1">
         <h3 v-if="title" class="text-[15px] font-medium text-fg">
           {{ title }}
         </h3>
@@ -21,7 +21,10 @@ defineProps<{
           {{ subtitle }}
         </p>
       </div>
-      <div v-if="$slots.actions" class="flex shrink-0 items-center gap-3.5">
+      <div
+        v-if="$slots.actions"
+        class="flex shrink-0 flex-wrap items-center gap-x-3.5 gap-y-2"
+      >
         <slot name="actions" />
       </div>
     </div>
