@@ -263,7 +263,7 @@ describe("docker-compose.prod.yml credential hygiene", () => {
       BETTER_AUTH_SECRET: "secret-value",
     };
 
-    // Fresh Coolify install: primary key is 64-hex, legacy env holds non-hex base64
+    // Fresh Coolify v4.0.0+ install: primary key is 64-hex, legacy env holds non-hex base64
     expect(() =>
       parseServerEnv(
         {
@@ -275,24 +275,76 @@ describe("docker-compose.prod.yml credential hygiene", () => {
       ),
     ).not.toThrow();
 
-    // Existing Coolify install: both primary and legacy keys are 64-hex
+    // Fresh Coolify pre-v4.0.0 install: SERVICE_HEX_64 produces 128 hex chars
     expect(() =>
       parseServerEnv(
         {
           ...baseEnv,
-          GSC_TOKEN_ENC_KEY: "b".repeat(64),
+          GSC_TOKEN_ENC_KEY: "a".repeat(128),
+          GSC_TOKEN_ENC_KEY_LEGACY: "CoolifyBase64AutoValue+/",
+        },
+        "server",
+      ),
+    ).not.toThrow();
+
+    // Existing Coolify install: both primary (64- or 128-hex) and legacy (64-hex) are valid
+    expect(() =>
+      parseServerEnv(
+        {
+          ...baseEnv,
+          GSC_TOKEN_ENC_KEY: "b".repeat(128),
           GSC_TOKEN_ENC_KEY_LEGACY: "c".repeat(64),
         },
         "worker",
       ),
     ).not.toThrow();
 
-    // Primary key still fails fast if misconfigured (e.g. raw base64)
+    // Boot succeeds when GSC_TOKEN_ENC_KEY is unusable/unset but GSC_TOKEN_ENC_KEY_LEGACY is valid 64-hex
     expect(() =>
       parseServerEnv(
         {
           ...baseEnv,
           GSC_TOKEN_ENC_KEY: "CoolifyBase64AutoValue+/",
+          GSC_TOKEN_ENC_KEY_LEGACY: "d".repeat(64),
+        },
+        "server",
+      ),
+    ).not.toThrow();
+    expect(() =>
+      parseServerEnv(
+        {
+          ...baseEnv,
+          GSC_TOKEN_ENC_KEY_LEGACY: "d".repeat(64),
+        },
+        "server",
+      ),
+    ).not.toThrow();
+
+    // Boot fails ONLY when at least one key var is set and NEITHER is usable
+    expect(() =>
+      parseServerEnv(
+        {
+          ...baseEnv,
+          GSC_TOKEN_ENC_KEY: "CoolifyBase64AutoValue+/",
+        },
+        "server",
+      ),
+    ).toThrow(/GSC_TOKEN_ENC_KEY/);
+    expect(() =>
+      parseServerEnv(
+        {
+          ...baseEnv,
+          GSC_TOKEN_ENC_KEY: "CoolifyBase64AutoValue+/",
+          GSC_TOKEN_ENC_KEY_LEGACY: "AlsoNotHex==",
+        },
+        "server",
+      ),
+    ).toThrow(/GSC_TOKEN_ENC_KEY/);
+    expect(() =>
+      parseServerEnv(
+        {
+          ...baseEnv,
+          GSC_TOKEN_ENC_KEY_LEGACY: "AlsoNotHex==",
         },
         "server",
       ),
