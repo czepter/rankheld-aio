@@ -1,5 +1,8 @@
 import { componentLogger } from "#server/infra/logger";
-import { getRateLimiter } from "#server/utils/rate-limiter";
+import {
+  checkRedisRateLimitWithTimeout,
+  rateLimitIpKey,
+} from "#server/utils/rate-limit-safe";
 
 const log = componentLogger("shareRateLimit");
 
@@ -21,24 +24,16 @@ export async function shareRetryAfterSeconds(
   id: string,
 ): Promise<number | null> {
   const rate = SHARE_RATE_LIMITS[scope];
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const { allowed } = await Promise.race([
-      getRateLimiter().then((limiter) =>
-        limiter.checkRateLimit(`share:${scope}:${id}`, 1, rate, WINDOW_SECONDS),
-      ),
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(
-          () => reject(new Error("Redis did not answer")),
-          WAIT_MS,
-        );
-      }),
-    ]);
-    return allowed ? null : Math.ceil(WINDOW_SECONDS / rate);
-  } catch (error) {
-    log.warn({ err: error, scope }, "share rate limit check failed");
-    return null;
-  } finally {
-    clearTimeout(timer);
+  const normalizedId = scope === "ip" ? rateLimitIpKey(id) : id;
+  const outcome = await checkRedisRateLimitWithTimeout(
+    `share:${scope}:${normalizedId}`,
+    rate,
+    WINDOW_SECONDS,
+    WAIT_MS,
+  );
+  if (outcome.ok) {
+    return outcome.allowed ? null : Math.ceil(WINDOW_SECONDS / rate);
   }
+  log.warn({ err: outcome.error, scope }, "share rate limit check failed");
+  return null;
 }

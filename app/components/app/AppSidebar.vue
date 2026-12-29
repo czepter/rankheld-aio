@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { isNavGroupOpen, type NavItem } from "~/composables/useAppNav";
-import type { ProjectSummary } from "~/composables/useProjectData";
+import {
+  PROJECTS_DATA_KEY,
+  useProjectList,
+  type ProjectSummary,
+} from "~/composables/useProjectData";
 import { useTeams } from "~/composables/useTeams";
 import { propertyGroups, type PropertyGroup } from "~/utils/property-groups";
 import { displayDomain } from "~/utils/prototype-format";
-import { inTeam, teamPath } from "~/utils/teams";
+import { teamPath } from "~/utils/teams";
 
 /* A link was chosen. The drawer closes on it. */
 const emit = defineEmits<{ navigate: [] }>();
@@ -16,13 +20,17 @@ const groupId = (key: string) => `${uid}-nav-group-${key}`;
 const route = useRoute();
 const localePath = useLocalePath();
 const { t, locale } = useI18n();
-const { projects } = await useProjectData();
 const teamList = useTeams();
 await teamList.ready;
 const { teams, selected: team } = teamList;
-/* The team chosen in the switcher above narrows the list. The property the
-   page is about stays named even when it is not in it. */
-const listed = computed(() => inTeam(projects.value, team.value));
+const teamCuid = computed(() => team.value?.cuid ?? null);
+/* The team chosen in the switcher above narrows the list server-side. The
+   property the page is about stays named even when it is not in it. */
+const scopedList = await useProjectList(teamCuid);
+const listed = computed(() => scopedList.data.value.projects);
+const unscopedProjects = useNuxtData<{ projects: ProjectSummary[] }>(
+  PROJECTS_DATA_KEY,
+);
 const {
   projectId,
   inProject,
@@ -64,7 +72,11 @@ const groupBadge = (group: { items: Pick<NavItem, "badge">[] }) =>
 
 const currentProject = computed(() =>
   projectId.value
-    ? (projects.value.find((project) => project.id === projectId.value) ?? null)
+    ? (listed.value.find((project) => project.id === projectId.value) ??
+      unscopedProjects.data.value?.projects.find(
+        (project) => project.id === projectId.value,
+      ) ??
+      null)
     : null,
 );
 

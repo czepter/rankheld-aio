@@ -58,15 +58,12 @@ async function send() {
   // Better Auth swallows the send hook's errors — this one awaits SMTP and
   // reports the real outcome.
   try {
-    const result = await $fetch<{ ok: boolean; sent: boolean }>(
-      "/api/resend-verification",
-      {
-        method: "POST",
-        body: { email: email.value, callbackURL: localePath("/dashboard") },
-      },
-    );
+    await $fetch<{ ok: true }>("/api/resend-verification", {
+      method: "POST",
+      body: { email: email.value, callbackURL: localePath("/dashboard") },
+    });
     sentCookie.value = "1";
-    state.value = result.sent ? "sent" : "notSent";
+    state.value = "sent";
   } catch (error) {
     state.value = "error";
     errorKey.value = authErrorKey(

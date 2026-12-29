@@ -44,6 +44,8 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+    networks:
+      - browserless-network
 
   app:
     image: "ghcr.io/czepter/rankheld-aio:${VERSION:-latest}"
@@ -65,6 +67,9 @@ services:
       timeout: 5s
       retries: 3
       start_period: 120s
+    networks:
+      - default
+      - browserless-network
     environment:
       - NODE_ENV=production
       - HOST=0.0.0.0
@@ -77,7 +82,8 @@ services:
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:?GOOGLE_CLIENT_ID is required}
       - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:?GOOGLE_CLIENT_SECRET is required}
       - OAUTH_STATE_SECRET=${SERVICE_BASE64_OAUTH}
-      - GSC_TOKEN_ENC_KEY=${SERVICE_BASE64_GSC_TOKEN}
+      - GSC_TOKEN_ENC_KEY=${SERVICE_HEX_64_GSCTOKEN}
+      - GSC_TOKEN_ENC_KEY_LEGACY=${SERVICE_BASE64_GSC_TOKEN}
       - BING_CLIENT_ID=${BING_CLIENT_ID:-}
       - BING_CLIENT_SECRET=${BING_CLIENT_SECRET:-}
       - BETTER_AUTH_SECRET=${SERVICE_BASE64_BETTER_AUTH}
@@ -116,6 +122,9 @@ services:
         condition: service_healthy
       browserless:
         condition: service_healthy
+    networks:
+      - default
+      - browserless-network
     environment:
       - NODE_ENV=production
       - APP_KEY=${SERVICE_BASE64_APPKEY}
@@ -127,7 +136,8 @@ services:
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:?GOOGLE_CLIENT_ID is required}
       - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:?GOOGLE_CLIENT_SECRET is required}
       - OAUTH_STATE_SECRET=${SERVICE_BASE64_OAUTH}
-      - GSC_TOKEN_ENC_KEY=${SERVICE_BASE64_GSC_TOKEN}
+      - GSC_TOKEN_ENC_KEY=${SERVICE_HEX_64_GSCTOKEN}
+      - GSC_TOKEN_ENC_KEY_LEGACY=${SERVICE_BASE64_GSC_TOKEN}
       - BING_CLIENT_ID=${BING_CLIENT_ID:-}
       - BING_CLIENT_SECRET=${BING_CLIENT_SECRET:-}
       - DATAFORSEO_LOGIN=${DATAFORSEO_LOGIN:?DATAFORSEO_LOGIN is required}
@@ -154,3 +164,7 @@ volumes:
   timescaledb_data:
   redis_data:
   serp_raw_data:
+
+networks:
+  browserless-network:
+    driver: bridge

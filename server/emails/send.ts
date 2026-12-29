@@ -56,7 +56,7 @@ import {
   teamInvitation,
   type TeamInvitationProps,
 } from "./templates/teamInvitation";
-import { emailStrings, type EmailLocale } from "./i18n";
+import { emailStrings, normalizeEmailLocale, type EmailLocale } from "./i18n";
 import { componentLogger } from "#server/infra/logger";
 
 /**
@@ -238,7 +238,7 @@ export async function sendEmail<T extends TemplateName>(args: {
    */
   subject?: string;
 }) {
-  const locale: EmailLocale = args.locale ?? "en";
+  const locale: EmailLocale = normalizeEmailLocale(args.locale);
   const render = renderers[args.template];
   const mjmlSource = render({ ...args.props, locale } as never);
   const html = await compileMjml(mjmlSource);

@@ -3,13 +3,17 @@ services:
     image: timescale/timescaledb:2.32.3-pg18
     restart: unless-stopped
     environment:
-      POSTGRES_USER: app
-      POSTGRES_PASSWORD: app
-      POSTGRES_DB: app
+      POSTGRES_USER: ${POSTGRES_USER:-app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-app}
     volumes:
       - timescaledb_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U app -d app"]
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U $${POSTGRES_USER:-app} -d $${POSTGRES_DB:-app}",
+        ]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -34,10 +38,10 @@ services:
     restart: unless-stopped
     environment:
       - CONCURRENT=3
-      - TOKEN=rankheld-browserless-token
+      - TOKEN=${BROWSERLESS_TOKEN:?BROWSERLESS_TOKEN is required}
       - TIMEOUT=120000
     networks:
-      - rankheld-network
+      - browserless-network
 
   app:
     image: ghcr.io/rankheld/rankheld-aio:latest
@@ -58,10 +62,10 @@ services:
       NODE_ENV: production
       HOST: 0.0.0.0
       PORT: 3000
-      DATABASE_URL: postgres://app:app@timescaledb:5432/app
+      DATABASE_URL: postgres://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@timescaledb:5432/${POSTGRES_DB:-app}
       REDIS_URL: redis://redis:6379
       BROWSERLESS_URL: http://browserless:3000
-      BROWSERLESS_TOKEN: rankheld-browserless-token
+      BROWSERLESS_TOKEN: ${BROWSERLESS_TOKEN:?BROWSERLESS_TOKEN is required}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?GOOGLE_CLIENT_ID is required}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?GOOGLE_CLIENT_SECRET is required}
       OAUTH_STATE_SECRET: ${OAUTH_STATE_SECRET:?OAUTH_STATE_SECRET is required}
@@ -80,6 +84,13 @@ services:
       NUXT_SMTP_SECURE: ${NUXT_SMTP_SECURE:?NUXT_SMTP_SECURE is required}
       NUXT_MAIL_FROM: ${NUXT_MAIL_FROM:?NUXT_MAIL_FROM is required}
       ADMIN_MCP_TOKEN: ${ADMIN_MCP_TOKEN:-}
+      # Number of trusted reverse proxies in front of the app (default: 1).
+      # Set to 0 when exposed directly, 1 behind a single reverse proxy or
+      # cloudflared, or 2 behind Cloudflare + another proxy.
+      # TRUSTED_PROXY_COUNT: 1
+    networks:
+      - rankheld-network
+      - browserless-network
     # Readiness, not liveness: /api/health is 503 unless Postgres and Redis are
     # both reachable, which is what makes "deployed but cannot reach the
     # database" report as a failed deploy instead of a successful one. See the
@@ -126,11 +137,11 @@ services:
         condition: service_started
     environment:
       NODE_ENV: production
-      DATABASE_URL: postgres://app:app@timescaledb:5432/app
+      DATABASE_URL: postgres://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@timescaledb:5432/${POSTGRES_DB:-app}
       REDIS_URL: redis://redis:6379
       BETTER_AUTH_URL: ${BETTER_AUTH_URL:?BETTER_AUTH_URL is required}
       BROWSERLESS_URL: http://browserless:3000
-      BROWSERLESS_TOKEN: rankheld-browserless-token
+      BROWSERLESS_TOKEN: ${BROWSERLESS_TOKEN:?BROWSERLESS_TOKEN is required}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?GOOGLE_CLIENT_ID is required}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?GOOGLE_CLIENT_SECRET is required}
       OAUTH_STATE_SECRET: ${OAUTH_STATE_SECRET:?OAUTH_STATE_SECRET is required}
@@ -143,6 +154,9 @@ services:
       NUXT_SMTP_PASS: ${NUXT_SMTP_PASS:?NUXT_SMTP_PASS is required}
       NUXT_SMTP_SECURE: ${NUXT_SMTP_SECURE:?NUXT_SMTP_SECURE is required}
       NUXT_MAIL_FROM: ${NUXT_MAIL_FROM:?NUXT_MAIL_FROM is required}
+    networks:
+      - rankheld-network
+      - browserless-network
     # The worker serves no HTTP, so it checks its own heartbeat file, written
     # every 15s by the same timer that publishes worker liveness to Redis
     # (server/services/health/worker-heartbeat.ts). Deliberately local: a
@@ -165,6 +179,19 @@ services:
 
   cloudflared:
     image: cloudflare/cloudflared:latest
-    env:
+    environment:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN}
     restart: unless-stopped
+    networks:
+      - rankheld-network
+
+volumes:
+  timescaledb_data:
+  redis_data:
+  serp_raw_data:
+
+networks:
+  rankheld-network:
+    driver: bridge
+  browserless-network:
+    driver: bridge

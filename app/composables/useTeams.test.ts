@@ -139,4 +139,54 @@ describe("useTeams", () => {
       expect(list.teams.value).toEqual([]);
     });
   });
+
+  describe("team cookie secure attribute", () => {
+    it("sets secure: true over HTTPS and secure: false for local HTTP development", async () => {
+      const seenOptions: Array<Record<string, unknown> | undefined> = [];
+      const { shouldUseSecureCookie, useTeamChoice } =
+        await import("./useTeams");
+
+      expect(shouldUseSecureCookie({ protocol: "https:" })).toBe(true);
+      expect(
+        shouldUseSecureCookie({
+          protocol: "http:",
+          forwardedProto: "https",
+        }),
+      ).toBe(true);
+      expect(
+        shouldUseSecureCookie({
+          protocol: "http:",
+          betterAuthUrl: "https://aio.rankheld.de",
+        }),
+      ).toBe(true);
+      expect(
+        shouldUseSecureCookie({
+          protocol: "http:",
+          betterAuthUrl: "http://localhost:9999",
+        }),
+      ).toBe(false);
+      expect(shouldUseSecureCookie({ protocol: "http:" })).toBe(false);
+
+      vi.stubGlobal("useState", (_key: string, init: () => unknown) =>
+        vue.ref(init()),
+      );
+      vi.stubGlobal(
+        "useCookie",
+        (_name: string, options?: Record<string, unknown>) => {
+          seenOptions.push(options);
+          return vue.ref(null);
+        },
+      );
+      vi.stubGlobal("useRequestHeaders", () => ({
+        "x-forwarded-proto": "https",
+      }));
+
+      useTeamChoice();
+      expect(seenOptions[0]).toMatchObject({
+        sameSite: "lax",
+        path: "/",
+        secure: true,
+      });
+    });
+  });
 });

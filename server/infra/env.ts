@@ -91,6 +91,14 @@ export const serverEnvSchema = z.object({
       "must be 64 hex characters (32 bytes for aes-256-gcm)",
     )
     .optional(),
+  /**
+   * Optional read-only fallback key for decrypting provider tokens encrypted
+   * with a previous 64-hex key (used by docker-compose.coolify.yml to keep
+   * existing SERVICE_BASE64_GSC_TOKEN installations readable after switching
+   * the primary key to SERVICE_HEX_64_GSCTOKEN). Not format-restricted here so
+   * Coolify's auto-generated non-hex value on fresh installs does not block boot.
+   */
+  GSC_TOKEN_ENC_KEY_LEGACY: z.string().min(1).optional(),
 
   // ---------------------------------------------------------------------
   // Optional: Bing Webmaster Tools integration. OAuth client registered inside

@@ -16,6 +16,7 @@ import {
   promoteFirstUserToAdmin,
 } from "#server/services/auth/bootstrap";
 
+import { normalizeEmailLocale } from "../emails/i18n";
 import { sendEmail } from "../emails/send";
 import { buildTrustedOrigins } from "./auth-origins";
 import {
@@ -23,6 +24,7 @@ import {
   beforeAccountCreate,
   beforeSignUp,
   beforeUserCreate,
+  beforeUserUpdate,
 } from "./auth-registration";
 import { componentLogger } from "#server/infra/logger";
 
@@ -72,7 +74,7 @@ export const auth = betterAuth({
       await sendEmail({
         template: "PasswordReset",
         to: data.user.email,
-        locale: data.user.locale ?? "en",
+        locale: normalizeEmailLocale(data.user.locale),
         props: { name: data.user.name, link: data.url, expiresInHours: 1 },
       });
     },
@@ -98,7 +100,7 @@ export const auth = betterAuth({
         sendEmail({
           template: "VerifyEmail",
           to: data.user.email,
-          locale: data.user.locale ?? "en",
+          locale: normalizeEmailLocale(data.user.locale),
           props: { name: data.user.name, link: data.url, expiresInHours: 24 },
         }),
       );
@@ -139,7 +141,7 @@ export const auth = betterAuth({
         await sendEmail({
           template: "EmailChange",
           to: data.newEmail,
-          locale: data.user.locale ?? "en",
+          locale: normalizeEmailLocale(data.user.locale),
           props: {
             name: data.user.name,
             oldEmail: data.user.email,
@@ -162,6 +164,9 @@ export const auth = betterAuth({
         after: async (createdUser: { id: string }) => {
           await promoteFirstUserToAdmin(createdUser.id);
         },
+      },
+      update: {
+        before: beforeUserUpdate,
       },
     },
     session: {
