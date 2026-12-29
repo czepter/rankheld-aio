@@ -7,9 +7,11 @@
 // Never log, assert on, or snapshot the minted token here — only the
 // account email and locale are logged, exactly as the original adapter did.
 
+import { randomInt } from "node:crypto";
 import { createEmailVerificationToken } from "better-auth/api";
 
 import * as userRepo from "#server/repositories/user.repo";
+import { normalizeEmailLocale } from "#server/emails/i18n";
 import { sendEmail } from "#server/emails/send";
 import { ServiceError } from "#server/services/errors";
 import { componentLogger } from "#server/infra/logger";
@@ -18,13 +20,26 @@ import { redactPath } from "#server/infra/redact-path";
 const log = componentLogger("resendVerification");
 
 const VERIFY_EMAIL_EXPIRES_IN_HOURS = 24;
+const DEFAULT_MIN_RESPONSE_MS = process.env.VITEST ? 0 : 250;
+const JITTER_MAX_MS = 40;
 
 export type ResendVerificationInput = {
   email?: string;
   callbackURL?: string;
 };
 
-export type ResendVerificationResult = { ok: true; sent: boolean };
+export type ResendVerificationResult = { ok: true };
+
+export type ResendVerificationTimingOptions = {
+  minResponseMs?: number;
+  sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
+};
+
+const defaultSleep = (ms: number) =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
 
 // Only accept same-origin relative paths for the post-verification redirect.
 // `callbackURL` is embedded in the link Better Auth redirects to after
@@ -43,11 +58,29 @@ function safeCallbackPath(value: unknown): string {
   return "/";
 }
 
+async function padResponseTime(
+  startedAt: number,
+  options?: ResendVerificationTimingOptions,
+): Promise<void> {
+  const floorMs = options?.minResponseMs ?? DEFAULT_MIN_RESPONSE_MS;
+  if (floorMs <= 0) return;
+  const now = options?.now ?? Date.now;
+  const sleep = options?.sleep ?? defaultSleep;
+  const targetMs = floorMs + (options?.sleep ? 0 : randomInt(0, JITTER_MAX_MS));
+  const remaining = targetMs - (now() - startedAt);
+  if (remaining > 0) {
+    await sleep(remaining);
+  }
+}
+
 export async function resendVerification(
   input: ResendVerificationInput,
   baseURL: string,
   secret: string | undefined,
+  timingOptions?: ResendVerificationTimingOptions,
 ): Promise<ResendVerificationResult> {
+  const now = timingOptions?.now ?? Date.now;
+  const startedAt = now();
   const email =
     typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
   log.debug({ email: email || null }, "resend-verification request received");
@@ -62,26 +95,35 @@ export async function resendVerification(
   }
 
   const account = await userRepo.findByEmailForVerification(email);
+  const expiresIn = VERIFY_EMAIL_EXPIRES_IN_HOURS * 60 * 60;
 
-  // Enumeration-safe: report success without sending when there is nothing to
-  // send. Only a real, still-unverified account triggers an actual delivery —
-  // and that delivery's failure is the one we deliberately surface below.
+  // Enumeration-safe: mint a token in every branch (discarded when nothing is
+  // sent), pad to a uniform minimum duration, and always return `{ ok: true }`
+  // without disclosing whether an unverified account exists.
   if (!account) {
+    await createEmailVerificationToken(secret, email, undefined, expiresIn);
+    await padResponseTime(startedAt, timingOptions);
     log.info(
       { email, sent: false, reason: "no-account" },
       "returning ok without sending",
     );
-    return { ok: true, sent: false };
+    return { ok: true };
   }
   if (account.emailVerified) {
+    await createEmailVerificationToken(
+      secret,
+      account.email,
+      undefined,
+      expiresIn,
+    );
+    await padResponseTime(startedAt, timingOptions);
     log.info(
       { email, sent: false, reason: "already-verified" },
       "returning ok without sending",
     );
-    return { ok: true, sent: false };
+    return { ok: true };
   }
 
-  const expiresIn = VERIFY_EMAIL_EXPIRES_IN_HOURS * 60 * 60;
   const token = await createEmailVerificationToken(
     secret,
     account.email,
@@ -93,38 +135,38 @@ export async function resendVerification(
     callbackURL,
   )}`;
 
+  const safeLocale = normalizeEmailLocale(account.locale);
   log.debug(
     {
       email: account.email,
-      locale: account.locale ?? "en",
+      locale: safeLocale,
       /* May be the invitation page, whose path holds its token. */
       callbackURL: redactPath(callbackURL),
     },
-    "sending the verification email",
+    "dispatching verification email",
   );
-  try {
-    await sendEmail({
-      template: "VerifyEmail",
-      to: account.email,
-      locale: account.locale ?? "en",
-      props: {
-        name: account.name,
-        link,
-        expiresInHours: VERIFY_EMAIL_EXPIRES_IN_HOURS,
-      },
+  // Dispatch SMTP asynchronously so neither slow relays nor SMTP errors (502)
+  // can act as an account-existence oracle. Failures are logged server-side.
+  void sendEmail({
+    template: "VerifyEmail",
+    to: account.email,
+    locale: safeLocale,
+    props: {
+      name: account.name,
+      link,
+      expiresInHours: VERIFY_EMAIL_EXPIRES_IN_HOURS,
+    },
+  })
+    .then(() => {
+      log.info(
+        { email: account.email, sent: true },
+        "verification email delivered",
+      );
+    })
+    .catch((error) => {
+      log.error({ err: error, email: account.email }, "SMTP delivery failed");
     });
-  } catch (error) {
-    // Log the raw SMTP error server-side only. Forwarding `error.message`
-    // to the client would disclose mail-relay hostnames/config — the rest
-    // of the codebase already suppresses `error.message` for statusCode >=
-    // 500, so this ServiceError carries a fixed, client-safe message instead.
-    log.error({ err: error, email: account.email }, "SMTP delivery failed");
-    throw new ServiceError(502, "Email delivery failed");
-  }
 
-  log.info(
-    { email: account.email, sent: true },
-    "verification email delivered",
-  );
-  return { ok: true, sent: true };
+  await padResponseTime(startedAt, timingOptions);
+  return { ok: true };
 }

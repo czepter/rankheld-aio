@@ -465,35 +465,37 @@ const connectLinkClass =
           {{ $t("bing.settings.datasets") }}
         </h3>
         <div class="overflow-hidden rounded-xl bg-card shadow-card">
-          <AppPrototypeDataTable
-            appearance="rh"
-            :columns="[
-              { key: 'label', label: $t('bing.settings.dataset') },
-              { key: 'status', label: $t('bing.settings.status') },
-              {
-                key: 'rows',
-                label: $t('bing.settings.rowsColumn'),
-                align: 'right',
-              },
-              {
-                key: 'last',
-                label: $t('bing.settings.lastFetch'),
-                align: 'right',
-              },
-            ]"
-            :rows="datasetRows"
-            :sort-value-for="sortValue"
-            :sort-ascending-label="$t('list.sortAscending')"
-            :sort-descending-label="$t('list.sortDescending')"
-            :empty-text="$t('bing.noData')"
-          >
-            <template #cell-status="{ row }">
-              <RhChip v-if="toneOf(row)" :tone="toneOf(row)!">
-                {{ row.status }}
-              </RhChip>
-              <template v-else>-</template>
-            </template>
-          </AppPrototypeDataTable>
+          <div class="overflow-x-auto">
+            <AppPrototypeDataTable
+              appearance="rh"
+              :columns="[
+                { key: 'label', label: $t('bing.settings.dataset') },
+                { key: 'status', label: $t('bing.settings.status') },
+                {
+                  key: 'rows',
+                  label: $t('bing.settings.rowsColumn'),
+                  align: 'right',
+                },
+                {
+                  key: 'last',
+                  label: $t('bing.settings.lastFetch'),
+                  align: 'right',
+                },
+              ]"
+              :rows="datasetRows"
+              :sort-value-for="sortValue"
+              :sort-ascending-label="$t('list.sortAscending')"
+              :sort-descending-label="$t('list.sortDescending')"
+              :empty-text="$t('bing.noData')"
+            >
+              <template #cell-status="{ row }">
+                <RhChip v-if="toneOf(row)" :tone="toneOf(row)!">
+                  {{ row.status }}
+                </RhChip>
+                <template v-else>-</template>
+              </template>
+            </AppPrototypeDataTable>
+          </div>
         </div>
       </section>
     </template>

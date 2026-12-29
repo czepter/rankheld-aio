@@ -280,12 +280,11 @@ async function accept() {
 
 async function sendVerification() {
   try {
-    const result = await $fetch<{ sent: boolean }>("/api/resend-verification", {
+    await $fetch<{ ok: true }>("/api/resend-verification", {
       method: "POST",
       body: { email: invitation.value?.email, callbackURL: invitePath },
     });
-    if (result.sent) $toast.success(t("invite.verifySent"));
-    else $toast.error(t("invite.verifyNotSent"));
+    $toast.success(t("invite.verifySent"));
   } catch {
     $toast.error(t("invite.verifyNotSent"));
   }

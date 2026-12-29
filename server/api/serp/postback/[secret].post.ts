@@ -1,4 +1,5 @@
-import { defineEventHandler, getRouterParam, readRawBody } from "h3";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { defineEventHandler, getRouterParam } from "h3";
 import { gunzipSync } from "node:zlib";
 
 import {
@@ -14,8 +15,30 @@ import {
   importVolumeResult,
 } from "#server/services/serp/import";
 import { componentLogger } from "#server/infra/logger";
+import {
+  PayloadTooLargeError,
+  readBoundedRawBody,
+} from "#server/utils/read-bounded-body";
 
 const log = componentLogger("serpPostback");
+
+/** Upper bound for incoming compressed/uncompressed postback bodies (16 MiB). */
+export const POSTBACK_MAX_BYTES = 16 * 1024 * 1024;
+
+/**
+ * Constant-time comparison of the postback path secret against the configured
+ * secret. Hashing both sides to fixed-length SHA-256 digests prevents leaking
+ * the expected secret's length via early returns.
+ */
+export function verifyPostbackSecret(
+  provided: string | undefined,
+  expected: string | undefined,
+): boolean {
+  if (!provided || !expected) return false;
+  const providedDigest = createHash("sha256").update(provided).digest();
+  const expectedDigest = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(providedDigest, expectedDigest);
+}
 
 /**
  * DataForSEO postback receiver (public route — secured by a secret path
@@ -27,30 +50,41 @@ const log = componentLogger("serpPostback");
 export default defineEventHandler(async (event) => {
   const secret = getRouterParam(event, "secret");
   const expected = process.env.DATAFORSEO_POSTBACK_SECRET;
-  if (!expected || secret !== expected) {
+  if (!verifyPostbackSecret(secret, expected)) {
     throw createError({ statusCode: 403 });
   }
 
-  // h3 v2's readRawBody(event, false) resolves via event.req.arrayBuffer(),
-  // giving a plain Uint8Array — never a Node Buffer, so Buffer.isBuffer()
-  // must not gate this branch (it did, and silently produced an empty
-  // string here on every real postback).
-  const raw = await readRawBody(event, false);
-  const bytes =
-    raw instanceof Uint8Array
-      ? Buffer.from(raw)
-      : Buffer.isBuffer(raw)
-        ? raw
-        : null;
+  // Stream with a hard byte ceiling so chunked requests without Content-Length
+  // cannot buffer unbounded memory before the size check runs.
+  let bytes: Buffer;
+  try {
+    bytes = await readBoundedRawBody(event, POSTBACK_MAX_BYTES);
+  } catch (error) {
+    if (error instanceof PayloadTooLargeError) {
+      throw createError({ statusCode: 413, message: "Payload too large" });
+    }
+    throw error;
+  }
+
   let text: string;
-  if (bytes) {
+  const isGzip = bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
+  if (isGzip) {
     try {
-      text = gunzipSync(bytes).toString("utf8");
-    } catch {
-      text = bytes.toString("utf8");
+      text = gunzipSync(bytes, {
+        maxOutputLength: POSTBACK_MAX_BYTES,
+      }).toString("utf8");
+    } catch (error) {
+      if (
+        error &&
+        typeof error === "object" &&
+        (error as { code?: string }).code === "ERR_BUFFER_TOO_LARGE"
+      ) {
+        throw createError({ statusCode: 413, message: "Payload too large" });
+      }
+      throw createError({ statusCode: 400, message: "Invalid gzip body" });
     }
   } else {
-    text = typeof raw === "string" ? raw : "";
+    text = bytes.toString("utf8");
   }
 
   let payload: unknown;

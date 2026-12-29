@@ -2,6 +2,7 @@
 import { z } from "zod";
 
 import { Switch } from "~/components/ui/switch";
+import { detectSecureCookie } from "~/composables/useSecureCookie";
 import { authErrorKey } from "~/utils/auth-error";
 import {
   emailField,
@@ -93,6 +94,7 @@ const onSubmit = handleSubmit(async (values) => {
       const pendingEmail = useCookie<string | null>("vep_email", {
         maxAge: 60 * 10,
         sameSite: "lax",
+        secure: detectSecureCookie(),
       });
       pendingEmail.value = values.email;
       // `useCookie` is reactive: it only writes `document.cookie` on the next

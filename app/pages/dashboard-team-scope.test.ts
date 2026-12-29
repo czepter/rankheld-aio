@@ -1,6 +1,7 @@
 /* Dashboard, header notifications, and global search must stay within the
    chosen team and never leak another team's properties, counts, or events. */
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { MaybeRefOrGetter } from "vue";
 
 import type { ProjectSummary } from "../composables/useProjectData";
 import { germanT } from "../test/locale-t";
@@ -115,7 +116,7 @@ const passThrough = (tag?: string) =>
 /** Minimal reactive-key useAsyncData stand-in that re-executes on key change. */
 function makeUseAsyncData() {
   return (
-    keyOrRef: string | ReturnType<typeof sfcVue.computed<string>>,
+    keyOrRef: string | { value: string },
     handler: () => Promise<unknown>,
     options?: { default?: () => unknown },
   ) => {
@@ -145,7 +146,9 @@ function makeUseAsyncData() {
       });
     }
 
-    return Object.assign(done, { data, status, refresh: run });
+    const handle = { data, status, refresh: run };
+    const promise = done.then(() => handle);
+    return Object.assign(promise, handle);
   };
 }
 
@@ -157,6 +160,13 @@ describe("dashboard team scoping", () => {
       async (url: string, options?: { query?: Record<string, unknown> }) => {
         calls.push({ url, query: options?.query });
         const team = options?.query?.team;
+        if (url === "/api/projects") {
+          return {
+            projects: team
+              ? PROJECTS.filter((p) => p.team?.cuid === team)
+              : PROJECTS,
+          };
+        }
         if (url === "/api/user/usage") {
           if (team === "team-czepter") return { trackedKeywords: 0, pages: 14 };
           if (team === "team-50mm") return { trackedKeywords: 26, pages: 163 };
@@ -190,11 +200,33 @@ describe("dashboard team scoping", () => {
       },
     );
 
+    const useAsyncData = makeUseAsyncData();
+    const useProjectList = (
+      teamCuid?: MaybeRefOrGetter<string | null | undefined>,
+    ) => {
+      const resolved = sfcVue.computed(() => sfcVue.toValue(teamCuid) || null);
+      const key = sfcVue.computed(() =>
+        resolved.value ? `projects:team:${resolved.value}` : "projects",
+      );
+      return useAsyncData(
+        key,
+        () =>
+          $fetch(
+            "/api/projects",
+            resolved.value ? { query: { team: resolved.value } } : undefined,
+          ),
+        { default: () => ({ projects: [] }) },
+      );
+    };
+
     const Page = await loadSfc("app/pages/dashboard.vue", {
       render: true,
       modules: {
         vue: { ...sfcVue, vModelText },
-        "~/composables/useProjectData": { PROJECTS_DATA_KEY: "projects" },
+        "~/composables/useProjectData": {
+          PROJECTS_DATA_KEY: "projects",
+          useProjectList,
+        },
         "~/composables/useTeams": {
           useTeams: () => ({
             ready: Promise.resolve(),
@@ -213,16 +245,12 @@ describe("dashboard team scoping", () => {
       globals: {
         ...VUE_GLOBALS,
         definePageMeta: () => {},
-        useProjectData: async () => ({
-          projects: sfcVue.ref(PROJECTS),
-          projectsStatus: sfcVue.ref("success"),
-        }),
         useI18n: () => ({ t: germanT, locale: sfcVue.ref("de") }),
         useLocalePath: () => (path: string) => path,
         useRoute: () => ({ query: {} }),
         useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
         useNuxtApp: () => ({ $toast: { error: vi.fn() } }),
-        useAsyncData: makeUseAsyncData(),
+        useAsyncData,
         refreshNuxtData: vi.fn(),
         navigateTo: vi.fn(),
         $fetch,
@@ -296,6 +324,7 @@ describe("dashboard team scoping", () => {
     await settle();
 
     expect(calls).toEqual([
+      { url: "/api/projects", query: { team: "team-czepter" } },
       { url: "/api/user/usage", query: { team: "team-czepter" } },
       { url: "/api/user/activity", query: { team: "team-czepter" } },
     ]);
@@ -309,7 +338,8 @@ describe("dashboard team scoping", () => {
     selected.value = null;
     await settle();
 
-    expect(calls.slice(2)).toEqual([
+    expect(calls.slice(3)).toEqual([
+      { url: "/api/projects", query: undefined },
       { url: "/api/user/usage", query: undefined },
       { url: "/api/user/activity", query: undefined },
     ]);
@@ -320,8 +350,42 @@ describe("dashboard team scoping", () => {
 });
 
 describe("AppGlobalSearch team scoping", () => {
-  it("lists only properties belonging to the selected team", async () => {
+  it("lists only properties belonging to the selected team via server-side ?team= filtering", async () => {
     const selected = sfcVue.ref<teamUtils.Team | null>(TEAM_CZEPTER);
+    const searchCalls: Array<{ url: string; query?: Record<string, unknown> }> =
+      [];
+    const $fetch = vi.fn(
+      async (url: string, options?: { query?: Record<string, unknown> }) => {
+        searchCalls.push({ url, query: options?.query });
+        const team = options?.query?.team;
+        if (url === "/api/projects") {
+          return {
+            projects: team
+              ? PROJECTS.filter((p) => p.team?.cuid === team)
+              : PROJECTS,
+          };
+        }
+        return { keywords: [], pages: [] };
+      },
+    );
+    const useAsyncData = makeUseAsyncData();
+    const useProjectList = (
+      teamCuid?: MaybeRefOrGetter<string | null | undefined>,
+    ) => {
+      const resolved = sfcVue.computed(() => sfcVue.toValue(teamCuid) || null);
+      const key = sfcVue.computed(() =>
+        resolved.value ? `projects:team:${resolved.value}` : "projects",
+      );
+      return useAsyncData(
+        key,
+        () =>
+          $fetch(
+            "/api/projects",
+            resolved.value ? { query: { team: resolved.value } } : undefined,
+          ),
+        { default: () => ({ projects: [] }) },
+      );
+    };
 
     const Component = await loadSfc("app/components/app/AppGlobalSearch.vue", {
       render: true,
@@ -341,6 +405,7 @@ describe("AppGlobalSearch team scoping", () => {
           DialogContent: passThrough("div"),
           DialogTitle: passThrough("h2"),
         },
+        "~/composables/useProjectData": { useProjectList },
         "~/composables/useTeams": {
           useTeams: () => ({
             ready: Promise.resolve(),
@@ -367,12 +432,8 @@ describe("AppGlobalSearch team scoping", () => {
           globalNav: sfcVue.ref([]),
           adminNav: sfcVue.ref(null),
         }),
-        useProjectData: async () => ({
-          projects: sfcVue.ref(PROJECTS),
-          projectsStatus: sfcVue.ref("success"),
-        }),
         navigateTo: vi.fn(),
-        $fetch: vi.fn(),
+        $fetch,
       },
     });
 
@@ -392,6 +453,9 @@ describe("AppGlobalSearch team scoping", () => {
     await settle();
 
     const czepterText = textOf(root);
+    expect(searchCalls).toEqual([
+      { url: "/api/projects", query: { team: "team-czepter" } },
+    ]);
     expect(czepterText).toContain("czepter.de");
     expect(czepterText).not.toContain("50mm-freunde.de");
     expect(czepterText).not.toContain("50mm freunde");
@@ -399,6 +463,10 @@ describe("AppGlobalSearch team scoping", () => {
     selected.value = null;
     await settle();
 
+    expect(searchCalls).toEqual([
+      { url: "/api/projects", query: { team: "team-czepter" } },
+      { url: "/api/projects", query: undefined },
+    ]);
     const allText = textOf(root);
     expect(allText).toContain("czepter.de");
     expect(allText).toContain("50mm-freunde.de");

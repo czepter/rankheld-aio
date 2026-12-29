@@ -1,25 +1,19 @@
-// Honest verification-email resend.
+// Verification-email resend endpoint.
 //
-// Better Auth runs its `sendVerificationEmail` hook through
-// `runInBackgroundOrAwait`, which awaits the promise but *swallows* any
-// rejection (it logs and resolves). As a result `client.sendVerificationEmail`
-// — and Better Auth's own sign-in/sign-up sends — always report success even
-// when SMTP delivery fails. That is why the pending page could claim a mail was
-// sent while nothing arrived.
-//
-// This route mints the exact verification token Better Auth's `/verify-email`
-// endpoint expects, then calls the EmailService directly and *awaits* it, so a
-// real SMTP failure surfaces to the caller instead of being hidden.
-//
-// The actual lookup/token-mint/send logic lives in
-// #server/services/auth/resend-verification — this adapter only parses the
-// request and translates ServiceError into the exact createError shapes the
-// original inline handler used (statusMessage "Email delivery failed" for a
-// 502, distinct from the underlying SMTP error carried in `message`).
+// Always answers with the same `{ ok: true }` shape without leaking whether an
+// account exists or whether SMTP succeeded, and enforces per-IP and per-email
+// rate limits so the endpoint cannot be abused for mail-bombing.
 
-import { createError, defineEventHandler, readBody } from "h3";
+import {
+  createError,
+  defineEventHandler,
+  readBody,
+  setResponseHeader,
+} from "h3";
 
-import { ServiceError } from "#server/services/errors";
+import { clientAddressOf } from "#server/utils/client-address";
+import { resendVerificationRetryAfterSeconds } from "#server/utils/resend-verification-rate-limit";
+import { handleServiceError } from "#server/utils/service-error-http";
 import {
   resendVerification,
   type ResendVerificationInput,
@@ -32,6 +26,18 @@ export default defineEventHandler(async (event) => {
     ((await readBody(event).catch(() => ({}))) as ResendVerificationInput) ??
     {};
 
+  const retryAfter = await resendVerificationRetryAfterSeconds(
+    clientAddressOf(event),
+    typeof body.email === "string" ? body.email : undefined,
+  );
+  if (retryAfter !== null) {
+    setResponseHeader(event, "retry-after", retryAfter);
+    throw createError({
+      statusCode: 429,
+      statusMessage: "Too many requests",
+    });
+  }
+
   try {
     return await resendVerification(
       body,
@@ -39,25 +45,6 @@ export default defineEventHandler(async (event) => {
       process.env.BETTER_AUTH_SECRET,
     );
   } catch (error) {
-    if (error instanceof ServiceError) {
-      if (error.statusCode === 400) {
-        throw createError({ statusCode: 400, statusMessage: "Missing email" });
-      }
-      if (error.statusCode === 500) {
-        throw createError({
-          statusCode: 500,
-          statusMessage: "Auth secret not configured",
-        });
-      }
-      if (error.statusCode === 502) {
-        throw createError({
-          statusCode: 502,
-          statusMessage: "Email delivery failed",
-          message: error.message,
-        });
-      }
-      throw createError({ statusCode: error.statusCode });
-    }
-    throw error;
+    handleServiceError(error);
   }
 });

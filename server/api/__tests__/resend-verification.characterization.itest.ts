@@ -50,12 +50,11 @@ describeIntegration("POST /api/resend-verification characterization", () => {
         locale: "de",
       });
 
-      const result = await callEndpoint<{ ok: boolean; sent: boolean }>(
-        handler,
-        { body: { email: account.email, callbackURL: "/dashboard" } },
-      );
+      const result = await callEndpoint<{ ok: boolean }>(handler, {
+        body: { email: account.email, callbackURL: "/dashboard" },
+      });
 
-      expect(result).toEqual({ ok: true, sent: true });
+      expect(result).toEqual({ ok: true });
       expect(mocks.sendEmail).toHaveBeenCalledTimes(1);
 
       const arg = mocks.sendEmail.mock.calls[0]![0] as {
@@ -79,12 +78,11 @@ describeIntegration("POST /api/resend-verification characterization", () => {
     await withCleanDb(async () => {
       mocks.sendEmail.mockClear();
 
-      const result = await callEndpoint<{ ok: boolean; sent: boolean }>(
-        handler,
-        { body: { email: "nobody@example.com" } },
-      );
+      const result = await callEndpoint<{ ok: boolean }>(handler, {
+        body: { email: "nobody@example.com" },
+      });
 
-      expect(result).toEqual({ ok: true, sent: false });
+      expect(result).toEqual({ ok: true });
       expect(mocks.sendEmail).not.toHaveBeenCalled();
     });
   });
@@ -99,12 +97,11 @@ describeIntegration("POST /api/resend-verification characterization", () => {
         emailVerified: true,
       });
 
-      const result = await callEndpoint<{ ok: boolean; sent: boolean }>(
-        handler,
-        { body: { email: account.email } },
-      );
+      const result = await callEndpoint<{ ok: boolean }>(handler, {
+        body: { email: account.email },
+      });
 
-      expect(result).toEqual({ ok: true, sent: false });
+      expect(result).toEqual({ ok: true });
       expect(mocks.sendEmail).not.toHaveBeenCalled();
     });
   });
@@ -141,7 +138,7 @@ describeIntegration("POST /api/resend-verification characterization", () => {
     });
   });
 
-  it("surfaces SMTP delivery failures as a 502 instead of hiding them", async () => {
+  it("keeps the same ok response when SMTP delivery fails (no existence oracle)", async () => {
     await withCleanDb(async () => {
       mocks.sendEmail.mockClear();
       mocks.sendEmail.mockRejectedValueOnce(new Error("connect ECONNREFUSED"));
@@ -152,9 +149,10 @@ describeIntegration("POST /api/resend-verification characterization", () => {
         emailVerified: false,
       });
 
-      await expect(
-        callEndpoint(handler, { body: { email: account.email } }),
-      ).rejects.toMatchObject({ statusCode: 502 });
+      const result = await callEndpoint<{ ok: boolean }>(handler, {
+        body: { email: account.email },
+      });
+      expect(result).toEqual({ ok: true });
     });
   });
 });

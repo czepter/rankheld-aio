@@ -1,3 +1,4 @@
+import { hasUsableTokenEncryptionKey } from "#server/infra/token-encryption-key";
 import {
   createSignedOAuthState,
   verifySignedOAuthState,
@@ -57,6 +58,6 @@ export function isBingOAuthConfigured(): boolean {
     process.env.BING_CLIENT_ID &&
     process.env.BING_CLIENT_SECRET &&
     process.env.OAUTH_STATE_SECRET &&
-    process.env.GSC_TOKEN_ENC_KEY,
+    hasUsableTokenEncryptionKey(),
   );
 }

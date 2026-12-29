@@ -1,3 +1,4 @@
+import { clientAddressOf } from "#server/utils/client-address";
 import {
   exchangeAuthorizationCode,
   refreshMcpAccessToken,
@@ -6,8 +7,16 @@ import {
   oauthError,
   toOAuthErrorResponse,
 } from "#server/utils/mcp/oauth-error";
+import { oauthTokenRetryAfterSeconds } from "#server/utils/mcp/oauth-token-rate-limit";
 import { createPostgresMcpOAuthStore } from "#server/utils/mcp/oauth-store";
 import { getMcpTokenIssuerOptions } from "#server/utils/mcp/oauth-runtime";
+import {
+  PayloadTooLargeError,
+  readBoundedFormOrJsonBody,
+} from "#server/utils/read-bounded-body";
+
+/** Maximum request body size accepted by the OAuth 2.0 token endpoint. */
+export const OAUTH_TOKEN_MAX_BODY_BYTES = 16 * 1024;
 
 function stringField(body: Record<string, unknown>, key: string) {
   const value = body[key];
@@ -20,7 +29,33 @@ export default defineEventHandler(async (event) => {
   setResponseHeader(event, "Pragma", "no-cache");
 
   try {
-    const body = ((await readBody(event)) ?? {}) as Record<string, unknown>;
+    const retryAfter = await oauthTokenRetryAfterSeconds(
+      "token",
+      clientAddressOf(event),
+    );
+    if (retryAfter !== null) {
+      setResponseHeader(event, "retry-after", retryAfter);
+      setResponseStatus(event, 429);
+      return {
+        error: "too_many_requests",
+        error_description: "Too many token requests; try again later",
+      };
+    }
+
+    let body: Record<string, unknown>;
+    try {
+      body = await readBoundedFormOrJsonBody(event, OAUTH_TOKEN_MAX_BODY_BYTES);
+    } catch (error) {
+      if (error instanceof PayloadTooLargeError) {
+        throw oauthError(
+          413,
+          "invalid_request",
+          "Token request payload too large",
+        );
+      }
+      throw error;
+    }
+
     const grantType = stringField(body, "grant_type");
     const clientId = stringField(body, "client_id");
     const resource = stringField(body, "resource");

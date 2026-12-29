@@ -418,34 +418,36 @@ const disconnectGsc = async () => {
           {{ $t("searchConsole.sync.dataLevels") }}
         </h3>
         <div class="overflow-hidden rounded-xl bg-card shadow-card">
-          <AppPrototypeDataTable
-            appearance="rh"
-            :columns="[
-              { key: 'label', label: $t('searchConsole.sync.level') },
-              { key: 'status', label: $t('searchConsole.sync.status') },
-              {
-                key: 'rows',
-                label: $t('searchConsole.sync.rowsColumn'),
-                align: 'right',
-              },
-              {
-                key: 'coverage',
-                label: $t('searchConsole.sync.coverage'),
-                align: 'right',
-              },
-            ]"
-            :rows="levelRows"
-            :sort-value-for="levelSortValue"
-            :sort-ascending-label="$t('list.sortAscending')"
-            :sort-descending-label="$t('list.sortDescending')"
-            :empty-text="backfillEmptyText"
-          >
-            <template #cell-status="{ row }">
-              <RhChip :tone="chipToneOf(row)">
-                {{ row.status }}
-              </RhChip>
-            </template>
-          </AppPrototypeDataTable>
+          <div class="overflow-x-auto">
+            <AppPrototypeDataTable
+              appearance="rh"
+              :columns="[
+                { key: 'label', label: $t('searchConsole.sync.level') },
+                { key: 'status', label: $t('searchConsole.sync.status') },
+                {
+                  key: 'rows',
+                  label: $t('searchConsole.sync.rowsColumn'),
+                  align: 'right',
+                },
+                {
+                  key: 'coverage',
+                  label: $t('searchConsole.sync.coverage'),
+                  align: 'right',
+                },
+              ]"
+              :rows="levelRows"
+              :sort-value-for="levelSortValue"
+              :sort-ascending-label="$t('list.sortAscending')"
+              :sort-descending-label="$t('list.sortDescending')"
+              :empty-text="backfillEmptyText"
+            >
+              <template #cell-status="{ row }">
+                <RhChip :tone="chipToneOf(row)">
+                  {{ row.status }}
+                </RhChip>
+              </template>
+            </AppPrototypeDataTable>
+          </div>
         </div>
       </section>
     </template>

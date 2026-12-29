@@ -103,7 +103,7 @@ async function mountInvite({
   let current = session;
   const $fetch = vi.fn(async (url: string, _options?: unknown) => {
     if (url === "/api/invitations/accept") return accept();
-    if (url === "/api/resend-verification") return { sent: true };
+    if (url === "/api/resend-verification") return { ok: true };
     if (url === "/api/teams") return { teams };
     if (url === "/api/registration") return { inviteRequired };
     return preview();

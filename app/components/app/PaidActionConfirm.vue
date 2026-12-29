@@ -45,7 +45,14 @@
  *   that opened it is gone, e.g. a trigger behind `v-if="paid.phase === 'closed'"`.
  *   Called after the closed state has rendered, so that trigger exists again.
  */
-import { computed, nextTick, ref, watch } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from "vue";
 
 import type { PaidAction, LimitNotice } from "~/composables/usePaidAction";
 import type { CostRow } from "~/composables/useMoney";
@@ -379,6 +386,12 @@ const activeOpener = (): HTMLElement | null => {
   const active = document.activeElement as HTMLElement | null;
   return active && active !== document.body ? active : null;
 };
+/* Capture the opener synchronously before a parent re-render can remove it,
+   and also schedule return-focus on close from the sync watcher so it still
+   runs if the parent unmounts the bar on close. Focus into the newly rendered
+   cancel button runs in a post-flush watcher once `cancelButton.value` is
+   guaranteed to be mounted in the DOM (avoiding the sync-watcher `nextTick()`
+   race that left focus on the trigger button). */
 watch(
   open,
   async (isOpen) => {
@@ -391,11 +404,46 @@ watch(
       return;
     }
     opener = activeOpener();
-    await nextTick();
-    cancelButton.value?.focus?.();
   },
   { flush: "sync" },
 );
+watch(
+  open,
+  (isOpen) => {
+    if (!isOpen) return;
+    cancelButton.value?.focus?.();
+  },
+  { flush: "post" },
+);
+
+function onGlobalKeydown(event: KeyboardEvent) {
+  if (event.key !== "Escape" || !open.value || running.value) return;
+  event.preventDefault();
+  event.stopPropagation();
+  props.action.cancel();
+}
+
+onMounted(() => {
+  if (open.value) {
+    opener = activeOpener();
+    cancelButton.value?.focus?.();
+  }
+  if (
+    typeof document !== "undefined" &&
+    typeof document.addEventListener === "function"
+  ) {
+    document.addEventListener("keydown", onGlobalKeydown);
+  }
+});
+
+onBeforeUnmount(() => {
+  if (
+    typeof document !== "undefined" &&
+    typeof document.removeEventListener === "function"
+  ) {
+    document.removeEventListener("keydown", onGlobalKeydown);
+  }
+});
 
 /* A failure replaces the focused confirm button with "Erneut versuchen";
    the keyboard follows it instead of falling to <body>. */
@@ -459,7 +507,7 @@ const SECONDARY = computed(
     data-paid-confirm
     :data-phase="phase"
     class="rounded-md border border-line bg-card-2 px-4 py-3.5 text-left"
-    @keydown.escape="action.cancel()"
+    @keydown.escape.prevent.stop="!running && action.cancel()"
   >
     <div
       class="flex"

@@ -70,6 +70,16 @@ export class RateLimiter {
   }
 
   /**
+   * Whether the underlying Redis client is currently ready to serve commands.
+   * When ioredis is disconnected (`reconnecting`, `close`, `end`), returning
+   * `false` lets callers avoid piling up offline commands.
+   */
+  isReady(): boolean {
+    const status = (this.redis as { status?: string } | undefined)?.status;
+    return typeof status !== "string" || status === "ready";
+  }
+
+  /**
    * Initialize the rate limiter by loading the Lua script
    */
   async initialize(): Promise<void> {

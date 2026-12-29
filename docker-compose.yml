@@ -65,7 +65,7 @@ services:
         reservations:
           memory: 2G
     networks:
-      - rankheld-network
+      - browserless-network
 
   app:
     image: "ghcr.io/czepter/rankheld-aio:latest"
@@ -93,7 +93,7 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?GOOGLE_CLIENT_ID is required}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?GOOGLE_CLIENT_SECRET is required}
       OAUTH_STATE_SECRET: ${SERVICE_BASE64_OAUTH:-dev-base64-oauth-secret}
-      GSC_TOKEN_ENC_KEY: ${SERVICE_BASE64_GSC_TOKEN:-dev-base64-gsc-key}
+      GSC_TOKEN_ENC_KEY: ${SERVICE_BASE64_GSC_TOKEN:-}
       BING_CLIENT_ID: ${BING_CLIENT_ID:-}
       BING_CLIENT_SECRET: ${BING_CLIENT_SECRET:-}
       BETTER_AUTH_SECRET: ${SERVICE_BASE64_BETTER_AUTH:-dev-base64-auth-secret}
@@ -116,6 +116,7 @@ services:
       - "3000:3000"
     networks:
       - rankheld-network
+      - browserless-network
 
   worker:
     image: "ghcr.io/czepter/rankheld-aio:latest"
@@ -141,7 +142,7 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?GOOGLE_CLIENT_ID is required}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?GOOGLE_CLIENT_SECRET is required}
       OAUTH_STATE_SECRET: ${SERVICE_BASE64_OAUTH:-dev-base64-oauth-secret}
-      GSC_TOKEN_ENC_KEY: ${SERVICE_BASE64_GSC_TOKEN:-dev-base64-gsc-key}
+      GSC_TOKEN_ENC_KEY: ${SERVICE_BASE64_GSC_TOKEN:-}
       BING_CLIENT_ID: ${BING_CLIENT_ID:-}
       BING_CLIENT_SECRET: ${BING_CLIENT_SECRET:-}
       DATAFORSEO_LOGIN: ${DATAFORSEO_LOGIN}
@@ -151,6 +152,7 @@ services:
       DATAFORSEO_SERP_DEPTH: ${DATAFORSEO_SERP_DEPTH:-20}
     networks:
       - rankheld-network
+      - browserless-network
 
 volumes:
   mailpit_data:
@@ -160,4 +162,6 @@ volumes:
 
 networks:
   rankheld-network:
+    driver: bridge
+  browserless-network:
     driver: bridge

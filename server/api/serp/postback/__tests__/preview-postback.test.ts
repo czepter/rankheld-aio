@@ -1,3 +1,5 @@
+import { PassThrough } from "node:stream";
+import { gzipSync } from "node:zlib";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -74,5 +76,80 @@ describe("POST /api/serp/postback/[secret] with a preview tag", () => {
       } as never),
     ).rejects.toMatchObject({ statusCode: 403 });
     expect(mocks.acceptPreviewPostback).not.toHaveBeenCalled();
+  });
+
+  it("compares postback secrets in constant time across equal and differing lengths", async () => {
+    const mod = await import("../[secret].post");
+    expect(mod.verifyPostbackSecret("test-secret", "test-secret")).toBe(true);
+    expect(mod.verifyPostbackSecret("test-secreX", "test-secret")).toBe(false);
+    expect(mod.verifyPostbackSecret("short", "test-secret")).toBe(false);
+    expect(mod.verifyPostbackSecret("", "test-secret")).toBe(false);
+    expect(mod.verifyPostbackSecret("test-secret", "")).toBe(false);
+    expect(mod.verifyPostbackSecret(undefined, "test-secret")).toBe(false);
+  });
+
+  it("accepts a valid gzip-compressed postback within the size limit", async () => {
+    const handler = (await import("../[secret].post")).default;
+    const compressed = gzipSync(
+      Buffer.from(JSON.stringify(previewPayload("rhpv|abc123|2"))),
+    );
+    const result = await handler({
+      params: { secret: "test-secret" },
+      rawBody: compressed,
+    } as never);
+
+    expect(result).toEqual({ ok: true, kind: "serp-preview", queued: true });
+  });
+
+  it("rejects a gzip bomb exceeding the decompressed size limit with 413", async () => {
+    const mod = await import("../[secret].post");
+    const handler = mod.default;
+    // 17 MiB of zeros compresses to ~17 KiB, exercising maxOutputLength.
+    const bomb = gzipSync(Buffer.alloc(17 * 1024 * 1024, 0x61));
+    expect(bomb.length).toBeLessThan(100 * 1024);
+
+    await expect(
+      handler({
+        params: { secret: "test-secret" },
+        rawBody: bomb,
+      } as never),
+    ).rejects.toMatchObject({ statusCode: 413 });
+    expect(mocks.importSerpResult).not.toHaveBeenCalled();
+  });
+
+  it("rejects an oversized uncompressed body with 413", async () => {
+    const handler = (await import("../[secret].post")).default;
+    const huge = Buffer.alloc(17 * 1024 * 1024, 0x7b);
+
+    await expect(
+      handler({
+        params: { secret: "test-secret" },
+        rawBody: huge,
+      } as never),
+    ).rejects.toMatchObject({ statusCode: 413 });
+  });
+
+  it("aborts a chunked postback stream without Content-Length exceeding 16 MiB with 413", async () => {
+    const handler = (await import("../[secret].post")).default;
+    const stream = new PassThrough();
+    const req = Object.assign(stream, {
+      headers: { "transfer-encoding": "chunked" },
+    });
+
+    const pending = handler({
+      params: { secret: "test-secret" },
+      node: { req },
+    } as never);
+
+    // Push 1 MiB chunks until past 16 MiB; stream must pause without destroying socket.
+    const oneMiB = Buffer.alloc(1024 * 1024, 0x7b);
+    for (let i = 0; i < 18; i++) {
+      stream.write(oneMiB);
+    }
+    stream.end();
+
+    await expect(pending).rejects.toMatchObject({ statusCode: 413 });
+    expect(stream.isPaused()).toBe(true);
+    expect(mocks.importSerpResult).not.toHaveBeenCalled();
   });
 });

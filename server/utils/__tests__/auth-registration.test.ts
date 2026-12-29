@@ -13,6 +13,7 @@ import {
   beforeAccountCreate,
   beforeSignUp,
   beforeUserCreate,
+  beforeUserUpdate,
 } from "#server/utils/auth-registration";
 
 type Invitation = {
@@ -240,5 +241,30 @@ describe("registration hooks", () => {
       ),
     ).rejects.toMatchObject({ body: { code: "INVITATION_REQUIRED" } });
     expect(emails()).toEqual(["admin@example.com"]);
+  });
+
+  it("normalizes arbitrary user.locale values on create and update", async () => {
+    state.inviteOnly = false;
+    const created = await beforeUserCreate(
+      { email: "u@example.com", locale: 'fr"><script>' },
+      {},
+    );
+    expect(created).toEqual({
+      data: { email: "u@example.com", locale: "en" },
+    });
+
+    const createdDe = await beforeUserCreate(
+      { email: "u@example.com", locale: "de" },
+      {},
+    );
+    expect(createdDe).toEqual({
+      data: { email: "u@example.com", locale: "de" },
+    });
+
+    const updated = await beforeUserUpdate({ locale: "__proto__" });
+    expect(updated).toEqual({ data: { locale: "en" } });
+
+    const updatedNoLocale = await beforeUserUpdate({ name: "Alice" });
+    expect(updatedNoLocale).toBeUndefined();
   });
 });

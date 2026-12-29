@@ -143,27 +143,29 @@ const loadOlderEvents = async () => {
         {{ eventsError }}
       </p>
       <div class="overflow-hidden rounded-xl bg-card shadow-card">
-        <AppPrototypeDataTable
-          appearance="rh"
-          :columns="[
-            { key: 'time', label: $t('analyticsUi.events.time') },
-            { key: 'sourceLabel', label: $t('bing.sync.source') },
-            { key: 'title', label: $t('analyticsUi.events.event') },
-            {
-              key: 'detail',
-              label: $t('analyticsUi.events.detail'),
-              align: 'right',
-            },
-          ]"
-          :rows="logRows"
-          :sort-ascending-label="$t('list.sortAscending')"
-          :sort-descending-label="$t('list.sortDescending')"
-          :empty-text="logEmptyText"
-        >
-          <template #cell-sourceLabel="{ row }">
-            <span :class="sourceClassOf(row)">{{ row.sourceLabel }}</span>
-          </template>
-        </AppPrototypeDataTable>
+        <div class="overflow-x-auto">
+          <AppPrototypeDataTable
+            appearance="rh"
+            :columns="[
+              { key: 'time', label: $t('analyticsUi.events.time') },
+              { key: 'sourceLabel', label: $t('bing.sync.source') },
+              { key: 'title', label: $t('analyticsUi.events.event') },
+              {
+                key: 'detail',
+                label: $t('analyticsUi.events.detail'),
+                align: 'right',
+              },
+            ]"
+            :rows="logRows"
+            :sort-ascending-label="$t('list.sortAscending')"
+            :sort-descending-label="$t('list.sortDescending')"
+            :empty-text="logEmptyText"
+          >
+            <template #cell-sourceLabel="{ row }">
+              <span :class="sourceClassOf(row)">{{ row.sourceLabel }}</span>
+            </template>
+          </AppPrototypeDataTable>
+        </div>
         <div
           v-if="logNextCursor"
           class="flex justify-end border-t border-line-soft p-3"

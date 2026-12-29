@@ -18,6 +18,7 @@ import {
   listAnalyticsAccess,
   type AnalyticsAccess,
 } from "#server/services/settings/analytics-gate";
+import { resolveTeamScope } from "#server/services/teams/access";
 import { isTeamsEnabled } from "#server/services/teams/gate";
 import { subtractDaysIso } from "#server/utils/date-window";
 import type { ProjectRole } from "~~/shared/utils/project-capabilities";
@@ -138,9 +139,11 @@ export type ProjectTeamInfo = {
 export async function listProjectsForUser(
   userId: string,
   now: Date = new Date(),
+  teamCuid?: string,
 ): Promise<ProjectListItem[]> {
-  // Wave 1: membership-scoped project list (early return if empty).
-  const userProjects = await projectRepo.listForMember(userId);
+  // Wave 1: optional team scope check + membership-scoped project list.
+  const teamId = await resolveTeamScope(userId, teamCuid);
+  const userProjects = await projectRepo.listForMember(userId, teamId);
 
   if (userProjects.length === 0) return [];
 

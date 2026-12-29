@@ -1,4 +1,6 @@
 import { auth } from "#server/utils/auth";
+import { handleServiceError } from "#server/utils/service-error-http";
+import { parseTeamQuery } from "#server/utils/team-query";
 import { listProjectsForUser } from "#server/services/projects/list";
 
 export default defineEventHandler(async (event) => {
@@ -8,7 +10,18 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 401 });
   }
 
-  const projectList = await listProjectsForUser(session.user.id);
+  const teamCuid = parseTeamQuery(event);
+
+  let projectList;
+  try {
+    projectList = await listProjectsForUser(
+      session.user.id,
+      new Date(),
+      teamCuid,
+    );
+  } catch (error) {
+    handleServiceError(error);
+  }
 
   return {
     projects: projectList.map((project) => ({

@@ -119,12 +119,12 @@ Never commit real values. `.gitignore` excludes `.env` and `.env.*` except `.env
 
 **Health.** `GET /api/health` is the readiness check (database and Redis), `GET /api/health/live` is liveness without I/O, `GET /api/health/worker` reports whether a worker is alive (the worker publishes a heartbeat through Redis). Admins see queues, schedules and task events at `/admin/workers`.
 
-**Client address.** The request limits count per client address: the entry `TRUSTED_PROXY_COUNT` places from the right in `X-Forwarded-For` (default 1, for one proxy in front of the app), else the address of the connection. Set it to the number of proxies of your own in front of the app; 0 means none.
+**Client address.** The request limits count per client address: the entry `TRUSTED_PROXY_COUNT` places from the right in `X-Forwarded-For` (default `1`, for one reverse proxy in front of the app), else the address of the connection. IPv6 addresses are grouped by `/64` prefix in rate-limit keys. Set `TRUSTED_PROXY_COUNT` to the exact number of trusted proxies you control in front of the app: `0` when exposed directly without a proxy (so a client-supplied `X-Forwarded-For` header is never trusted), `1` behind a single reverse proxy or Cloudflare Tunnel, `2` behind Cloudflare + another proxy.
 
 **Deployment files.**
 
 - `docker-compose.coolify.yml`: template for Coolify. Secrets come from Coolify's `SERVICE_*` variables.
-- `docker-compose.prod.yml`: plain Compose deployment. It requires the variables marked `:?` in the file (Google, `OAUTH_STATE_SECRET`, `GSC_TOKEN_ENC_KEY`, `BETTER_AUTH_*`, `OG_IMAGE_SECRET`, `NUXT_SMTP_*`, `NUXT_MAIL_FROM`). The database credentials and the Browserless token are written into the file, so change them before you use it. It does not publish the app port; put a reverse proxy in front.
+- `docker-compose.prod.yml`: plain Compose deployment. It requires the variables marked `:?` in the file (`POSTGRES_PASSWORD`, `BROWSERLESS_TOKEN`, Google, `OAUTH_STATE_SECRET`, `GSC_TOKEN_ENC_KEY`, `BETTER_AUTH_*`, `OG_IMAGE_SECRET`, `NUXT_SMTP_*`, `NUXT_MAIL_FROM`). Existing installations whose Postgres volume was initialized with the previous default password must either rotate the role password in Postgres before setting a new `POSTGRES_PASSWORD` or set `POSTGRES_PASSWORD` to the volume's existing password until rotated. It does not publish the app port; put a reverse proxy in front.
 - The image names in the Compose files are fixed. Publishing a GitHub release whose commit is in `main` pushes the image to `ghcr.io/<owner>/<repository>` (`.github/workflows/docker-ci.yml`), so make sure the name in the file you deploy is the one your CI pushes.
 
 **Backups.** `pnpm db:dump` writes `backups/<db>-<timestamp>.dump`. Restoring needs the TimescaleDB pre- and post-restore calls; see the header of `scripts/db-dump.mjs`.

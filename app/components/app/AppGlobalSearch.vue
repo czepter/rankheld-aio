@@ -7,6 +7,7 @@ import {
   DialogRoot,
   DialogTitle,
 } from "reka-ui";
+import { useProjectList } from "~/composables/useProjectData";
 import { useTeams } from "~/composables/useTeams";
 import {
   createRemoteSearch,
@@ -19,7 +20,6 @@ import {
 import { projectPagePath } from "~/utils/project-page-paths";
 import { displayDomain, displayUrl } from "~/utils/prototype-format";
 import { sectionState } from "~/utils/section-state";
-import { inTeam } from "~/utils/teams";
 import {
   PROJECT_SEARCH_MAX_LENGTH,
   type ProjectSearchKeyword,
@@ -65,13 +65,11 @@ useEventListener("keydown", (event: KeyboardEvent) => {
 /* Everything bound to the instance comes before the await. */
 const uid = useId();
 const teamList = useTeams();
-const [{ projects, projectsStatus }] = await Promise.all([
-  useProjectData(),
-  teamList.ready,
-]);
-const listedProjects = computed(() =>
-  inTeam(projects.value, teamList.selected.value),
-);
+await teamList.ready;
+const teamCuid = computed(() => teamList.selected.value?.cuid ?? null);
+const scopedList = await useProjectList(teamCuid);
+const listedProjects = computed(() => scopedList.data.value.projects);
+const projectsStatus = computed(() => scopedList.status.value);
 
 const listId = `${uid}-search-list`;
 const optionId = (key: string) => `${uid}-search-${key}`;
@@ -170,7 +168,7 @@ const remoteGroups = computed<Group[]>(() => {
 });
 
 const propertiesState = computed(() =>
-  sectionState(projectsStatus.value, projects.value),
+  sectionState(projectsStatus.value, listedProjects.value),
 );
 
 const localGroups = computed<Group[]>(() => {

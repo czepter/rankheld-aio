@@ -326,26 +326,61 @@ const hasPageCuid = <T extends { id?: string }>(
  * The one request for the project list, shared by everyone who reads it.
  * Awaitable like `useAsyncData`; without the await a component still waits for
  * it while rendering on the server.
+ *
+ * When `teamCuid` is provided, the list is filtered server-side via
+ * `GET /api/projects?team=<cuid>` and refetches reactively on team switch.
  */
-export function useProjectList() {
+export function useProjectList(
+  teamCuid?: MaybeRefOrGetter<string | null | undefined>,
+) {
   const fetchOptions = import.meta.server
     ? { headers: useRequestHeaders(["cookie"]) }
     : undefined;
 
+  if (teamCuid === undefined) {
+    return useAsyncData(
+      PROJECTS_DATA_KEY,
+      () =>
+        $fetch<{ projects: ProjectSummary[] }>("/api/projects", fetchOptions),
+      {
+        default: () => ({ projects: [] as ProjectSummary[] }),
+        /* Every locked control reads this list. Readers that start together,
+           on the server or in the browser, share the one request: the default
+           would cancel the first and send a new one for each further reader. */
+        dedupe: "defer" as const,
+        /* While rendering on the server a loaded key would be asked again, once
+           per reader, so there they read what the first one fetched. */
+        ...(import.meta.server && {
+          getCachedData: (key: string, nuxtApp: NuxtApp) =>
+            nuxtApp.payload.data[key] as
+              { projects: ProjectSummary[] } | undefined,
+        }),
+      },
+    );
+  }
+
+  const resolvedTeam = computed(() => toValue(teamCuid) || null);
+  const key = computed(() =>
+    resolvedTeam.value
+      ? `${PROJECTS_DATA_KEY}:team:${resolvedTeam.value}`
+      : PROJECTS_DATA_KEY,
+  );
+
   return useAsyncData(
-    PROJECTS_DATA_KEY,
-    () => $fetch<{ projects: ProjectSummary[] }>("/api/projects", fetchOptions),
+    key,
+    () => {
+      const team = resolvedTeam.value;
+      return $fetch<{ projects: ProjectSummary[] }>("/api/projects", {
+        ...fetchOptions,
+        ...(team ? { query: { team } } : {}),
+      });
+    },
     {
       default: () => ({ projects: [] as ProjectSummary[] }),
-      /* Every locked control reads this list. Readers that start together,
-         on the server or in the browser, share the one request: the default
-         would cancel the first and send a new one for each further reader. */
       dedupe: "defer" as const,
-      /* While rendering on the server a loaded key would be asked again, once
-         per reader, so there they read what the first one fetched. */
       ...(import.meta.server && {
-        getCachedData: (key: string, nuxtApp: NuxtApp) =>
-          nuxtApp.payload.data[key] as
+        getCachedData: (cacheKey: string, nuxtApp: NuxtApp) =>
+          nuxtApp.payload.data[cacheKey] as
             { projects: ProjectSummary[] } | undefined,
       }),
     },

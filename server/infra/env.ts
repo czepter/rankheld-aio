@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { hasUsableTokenEncryptionKey } from "./token-encryption-key";
+
 /**
  * Fail-fast validation of the server-side environment.
  *
@@ -49,184 +51,205 @@ function compactEnv(source: NodeJS.ProcessEnv): Record<string, string> {
 const booleanish = z.enum(["true", "false"]);
 const positiveInt = z.coerce.number().int().positive();
 
-export const serverEnvSchema = z.object({
-  // ---------------------------------------------------------------------
-  // Required. Nothing in server/ works without these.
-  // ---------------------------------------------------------------------
+export const serverEnvSchema = z
+  .object({
+    // ---------------------------------------------------------------------
+    // Required. Nothing in server/ works without these.
+    // ---------------------------------------------------------------------
 
-  /** Postgres/TimescaleDB connection string. server/db/index.ts throws without it. */
-  DATABASE_URL: z.url(),
-  /** Redis connection string. Backs BullMQ, SSE pub/sub, metrics, caching, rate limiting. */
-  REDIS_URL: z.url(),
-  /**
-   * Public origin of the app. Required rather than defaulted: seven call sites
-   * used to fall back to "http://localhost:9999", which in production means
-   * OAuth redirect URIs, DataForSEO postback URLs and verification emails all
-   * silently point at localhost. That is the exact failure mode this file
-   * exists to stop.
-   */
-  BETTER_AUTH_URL: z.url(),
+    /** Postgres/TimescaleDB connection string. server/db/index.ts throws without it. */
+    DATABASE_URL: z.url(),
+    /** Redis connection string. Backs BullMQ, SSE pub/sub, metrics, caching, rate limiting. */
+    REDIS_URL: z.url(),
+    /**
+     * Public origin of the app. Required rather than defaulted: seven call sites
+     * used to fall back to "http://localhost:9999", which in production means
+     * OAuth redirect URIs, DataForSEO postback URLs and verification emails all
+     * silently point at localhost. That is the exact failure mode this file
+     * exists to stop.
+     */
+    BETTER_AUTH_URL: z.url(),
 
-  /**
-   * better-auth signing secret. Optional *in the schema* but required for the
-   * "server" entry point — see ENTRY_POINT_REQUIREMENTS below.
-   */
-  BETTER_AUTH_SECRET: z.string().min(1).optional(),
+    /**
+     * better-auth signing secret. Optional *in the schema* but required for the
+     * "server" entry point — see ENTRY_POINT_REQUIREMENTS below.
+     */
+    BETTER_AUTH_SECRET: z.string().min(1).optional(),
 
-  // ---------------------------------------------------------------------
-  // Optional: Google Search Console integration.
-  // A deployment that never connects a GSC property never reads these, and
-  // server/utils/gsc-oauth.ts already throws a named error ("OAUTH_STATE_SECRET
-  // not configured" / "GSC_TOKEN_ENC_KEY not configured") when they are needed
-  // and missing.
-  // ---------------------------------------------------------------------
-  GOOGLE_CLIENT_ID: z.string().min(1).optional(),
-  GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
-  OAUTH_STATE_SECRET: z.string().min(1).optional(),
-  /** 32 bytes of hex — fed to aes-256-gcm via Buffer.from(key, "hex"). */
-  GSC_TOKEN_ENC_KEY: z
-    .string()
-    .regex(
-      /^[0-9a-fA-F]{64}$/,
-      "must be 64 hex characters (32 bytes for aes-256-gcm)",
-    )
-    .optional(),
+    // ---------------------------------------------------------------------
+    // Optional: Google Search Console integration.
+    // A deployment that never connects a GSC property never reads these, and
+    // server/utils/gsc-oauth.ts already throws a named error ("OAUTH_STATE_SECRET
+    // not configured" / "GSC_TOKEN_ENC_KEY not configured") when they are needed
+    // and missing.
+    // ---------------------------------------------------------------------
+    GOOGLE_CLIENT_ID: z.string().min(1).optional(),
+    GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
+    OAUTH_STATE_SECRET: z.string().min(1).optional(),
+    /**
+     * 64 hex chars (or 128 hex chars from Coolify pre-v4.0.0 `SERVICE_HEX_64_*`,
+     * using the first 64 chars) — fed to aes-256-gcm via Buffer.from(key, "hex").
+     * Validated together with `GSC_TOKEN_ENC_KEY_LEGACY` below so boot fails only
+     * when key variables are set and neither yields a usable 32-byte hex key.
+     */
+    GSC_TOKEN_ENC_KEY: z.string().min(1).optional(),
+    /**
+     * Optional 64-hex key from existing Coolify installations
+     * (`SERVICE_BASE64_GSC_TOKEN`). When valid 64-hex, used as the active key so
+     * existing connections stay readable and a rollback to v0.3.1 remains intact;
+     * non-hex values (auto-generated on fresh Coolify installs) are ignored when
+     * `GSC_TOKEN_ENC_KEY` is usable.
+     */
+    GSC_TOKEN_ENC_KEY_LEGACY: z.string().min(1).optional(),
 
-  // ---------------------------------------------------------------------
-  // Optional: Bing Webmaster Tools integration. OAuth client registered inside
-  // Bing Webmaster Tools. Reuses OAUTH_STATE_SECRET and GSC_TOKEN_ENC_KEY.
-  // ---------------------------------------------------------------------
-  BING_CLIENT_ID: z.string().min(1).optional(),
-  BING_CLIENT_SECRET: z.string().min(1).optional(),
+    // ---------------------------------------------------------------------
+    // Optional: Bing Webmaster Tools integration. OAuth client registered inside
+    // Bing Webmaster Tools. Reuses OAUTH_STATE_SECRET and GSC_TOKEN_ENC_KEY.
+    // ---------------------------------------------------------------------
+    BING_CLIENT_ID: z.string().min(1).optional(),
+    BING_CLIENT_SECRET: z.string().min(1).optional(),
 
-  // ---------------------------------------------------------------------
-  // Optional: SERP rank tracking (DataForSEO).
-  // .env.example ships these blank; server/workers/lib/serp/dataforseo.ts
-  // treats blank credentials as "SERP dispatch disabled".
-  // ---------------------------------------------------------------------
-  DATAFORSEO_LOGIN: z.string().min(1).optional(),
-  DATAFORSEO_PASSWORD: z.string().min(1).optional(),
-  DATAFORSEO_BASE_URL: z.url().optional(),
-  DATAFORSEO_POSTBACK_SECRET: z.string().min(1).optional(),
-  DATAFORSEO_SERP_DEPTH: positiveInt.optional(),
+    // ---------------------------------------------------------------------
+    // Optional: SERP rank tracking (DataForSEO).
+    // .env.example ships these blank; server/workers/lib/serp/dataforseo.ts
+    // treats blank credentials as "SERP dispatch disabled".
+    // ---------------------------------------------------------------------
+    DATAFORSEO_LOGIN: z.string().min(1).optional(),
+    DATAFORSEO_PASSWORD: z.string().min(1).optional(),
+    DATAFORSEO_BASE_URL: z.url().optional(),
+    DATAFORSEO_POSTBACK_SECRET: z.string().min(1).optional(),
+    DATAFORSEO_SERP_DEPTH: positiveInt.optional(),
 
-  // ---------------------------------------------------------------------
-  // Optional: Browserless (rendering detection, CWV).
-  // server/workers/lib/browserless.ts has its own default URL and an
-  // isBrowserlessConfigured() gate, plus a cloud API-key fallback path.
-  // ---------------------------------------------------------------------
-  /**
-   * Deliberately NOT `z.url()`, though it should be. The developer .env in
-   * this repo holds a bare hostname with no scheme ("browserless.czpt.de"),
-   * which `new URL(...)` in createBrowserlessRequest() cannot parse — so it is
-   * already broken for anything that actually calls Browserless, and a URL
-   * check here would turn that into a hard boot failure for an unrelated
-   * variable. Fixing the value is a separate change with a separate blast
-   * radius; this schema is not the place to force it.
-   */
-  BROWSERLESS_URL: z.string().min(1).optional(),
-  BROWSERLESS_TOKEN: z.string().min(1).optional(),
-  BROWSERLESS_API_KEY: z.string().min(1).optional(),
+    // ---------------------------------------------------------------------
+    // Optional: Browserless (rendering detection, CWV).
+    // server/workers/lib/browserless.ts has its own default URL and an
+    // isBrowserlessConfigured() gate, plus a cloud API-key fallback path.
+    // ---------------------------------------------------------------------
+    /**
+     * Deliberately NOT `z.url()`, though it should be. The developer .env in
+     * this repo holds a bare hostname with no scheme ("browserless.czpt.de"),
+     * which `new URL(...)` in createBrowserlessRequest() cannot parse — so it is
+     * already broken for anything that actually calls Browserless, and a URL
+     * check here would turn that into a hard boot failure for an unrelated
+     * variable. Fixing the value is a separate change with a separate blast
+     * radius; this schema is not the place to force it.
+     */
+    BROWSERLESS_URL: z.string().min(1).optional(),
+    BROWSERLESS_TOKEN: z.string().min(1).optional(),
+    BROWSERLESS_API_KEY: z.string().min(1).optional(),
 
-  // ---------------------------------------------------------------------
-  // Optional: site audit (server/services/audit/limits.ts has the defaults).
-  // ---------------------------------------------------------------------
-  AUDIT_MAX_CONCURRENT_RUNS: positiveInt.optional(),
-  AUDIT_FULL_RUNS_KEPT: positiveInt.optional(),
-  AUDIT_MAX_RENDERED_PAGES: positiveInt.optional(),
+    // ---------------------------------------------------------------------
+    // Optional: site audit (server/services/audit/limits.ts has the defaults).
+    // ---------------------------------------------------------------------
+    AUDIT_MAX_CONCURRENT_RUNS: positiveInt.optional(),
+    AUDIT_FULL_RUNS_KEPT: positiveInt.optional(),
+    AUDIT_MAX_RENDERED_PAGES: positiveInt.optional(),
 
-  // ---------------------------------------------------------------------
-  // Optional: MCP.
-  // ADMIN_MCP_TOKEN is an optional static bearer for the admin MCP; unset
-  // only switches that header auth off (OAuth for admins still works).
-  // MCP_OAUTH_JWT_SECRET falls back to
-  // BETTER_AUTH_SECRET; MCP_INSTANCE_ID falls back to the pid.
-  // ---------------------------------------------------------------------
-  ADMIN_MCP_TOKEN: z.string().min(1).optional(),
-  MCP_OAUTH_JWT_SECRET: z.string().min(1).optional(),
-  MCP_INSTANCE_ID: z.string().min(1).optional(),
+    // ---------------------------------------------------------------------
+    // Optional: MCP.
+    // ADMIN_MCP_TOKEN is an optional static bearer for the admin MCP; unset
+    // only switches that header auth off (OAuth for admins still works).
+    // MCP_OAUTH_JWT_SECRET falls back to
+    // BETTER_AUTH_SECRET; MCP_INSTANCE_ID falls back to the pid.
+    // ---------------------------------------------------------------------
+    ADMIN_MCP_TOKEN: z.string().min(1).optional(),
+    MCP_OAUTH_JWT_SECRET: z.string().min(1).optional(),
+    MCP_INSTANCE_ID: z.string().min(1).optional(),
 
-  // ---------------------------------------------------------------------
-  // Optional: mail. server/emails/send.ts defaults to a localhost Mailpit.
-  // ---------------------------------------------------------------------
-  NUXT_SMTP_HOST: z.string().min(1).optional(),
-  NUXT_SMTP_PORT: positiveInt.optional(),
-  NUXT_SMTP_USER: z.string().min(1).optional(),
-  NUXT_SMTP_PASS: z.string().min(1).optional(),
-  NUXT_SMTP_SECURE: booleanish.optional(),
-  NUXT_MAIL_FROM: z.string().min(1).optional(),
-  MAIL_FROM: z.string().min(1).optional(),
+    // ---------------------------------------------------------------------
+    // Optional: mail. server/emails/send.ts defaults to a localhost Mailpit.
+    // ---------------------------------------------------------------------
+    NUXT_SMTP_HOST: z.string().min(1).optional(),
+    NUXT_SMTP_PORT: positiveInt.optional(),
+    NUXT_SMTP_USER: z.string().min(1).optional(),
+    NUXT_SMTP_PASS: z.string().min(1).optional(),
+    NUXT_SMTP_SECURE: booleanish.optional(),
+    NUXT_MAIL_FROM: z.string().min(1).optional(),
+    MAIL_FROM: z.string().min(1).optional(),
 
-  // ---------------------------------------------------------------------
-  // Optional: observability (server/infra/logger.ts, server/infra/sentry.ts).
-  // ---------------------------------------------------------------------
-  /**
-   * pino level. Unset means "decide from NODE_ENV" — info in production, debug
-   * in development, warn under test. Named explicitly rather than accepting
-   * any string so `LOG_LEVEL=verbose` fails at boot instead of silently
-   * disabling logging (pino throws on an unknown level at first use, which is
-   * a much later and much stranger failure).
-   */
-  LOG_LEVEL: z
-    .enum(["trace", "debug", "info", "warn", "error", "fatal", "silent"])
-    .optional(),
-  /**
-   * Force pretty-printing on or off. Unset means pretty everywhere except
-   * production and test. Exists so a developer debugging the prod log pipeline
-   * can turn JSON on locally without faking NODE_ENV.
-   */
-  LOG_PRETTY: booleanish.optional(),
-  /**
-   * Error tracking. Sentry-SDK-compatible, so this points at a self-hosted
-   * GlitchTip in this project's deployments rather than sentry.io — GlitchTip
-   * speaks the same ingest protocol and is AGPL, which is the standing
-   * preference here.
-   *
-   * Unset is a first-class state and the default: server/infra/sentry.ts does
-   * not even import @sentry/node without it, so a deployment that runs no
-   * collector pays nothing — no network calls, no instrumentation, no warning
-   * on every boot. Deliberately NOT `z.url()`: GlitchTip DSNs are URLs, but
-   * so is every typo, and the SDK reports a malformed DSN better than a
-   * regex here would.
-   */
-  SENTRY_DSN: z.string().min(1).optional(),
-  /** Environment tag on Sentry events. Falls back to NODE_ENV. */
-  SENTRY_ENVIRONMENT: z.string().min(1).optional(),
-  /** Release tag on Sentry events — a git sha in CI-built images. */
-  SENTRY_RELEASE: z.string().min(1).optional(),
+    // ---------------------------------------------------------------------
+    // Optional: observability (server/infra/logger.ts, server/infra/sentry.ts).
+    // ---------------------------------------------------------------------
+    /**
+     * pino level. Unset means "decide from NODE_ENV" — info in production, debug
+     * in development, warn under test. Named explicitly rather than accepting
+     * any string so `LOG_LEVEL=verbose` fails at boot instead of silently
+     * disabling logging (pino throws on an unknown level at first use, which is
+     * a much later and much stranger failure).
+     */
+    LOG_LEVEL: z
+      .enum(["trace", "debug", "info", "warn", "error", "fatal", "silent"])
+      .optional(),
+    /**
+     * Force pretty-printing on or off. Unset means pretty everywhere except
+     * production and test. Exists so a developer debugging the prod log pipeline
+     * can turn JSON on locally without faking NODE_ENV.
+     */
+    LOG_PRETTY: booleanish.optional(),
+    /**
+     * Error tracking. Sentry-SDK-compatible, so this points at a self-hosted
+     * GlitchTip in this project's deployments rather than sentry.io — GlitchTip
+     * speaks the same ingest protocol and is AGPL, which is the standing
+     * preference here.
+     *
+     * Unset is a first-class state and the default: server/infra/sentry.ts does
+     * not even import @sentry/node without it, so a deployment that runs no
+     * collector pays nothing — no network calls, no instrumentation, no warning
+     * on every boot. Deliberately NOT `z.url()`: GlitchTip DSNs are URLs, but
+     * so is every typo, and the SDK reports a malformed DSN better than a
+     * regex here would.
+     */
+    SENTRY_DSN: z.string().min(1).optional(),
+    /** Environment tag on Sentry events. Falls back to NODE_ENV. */
+    SENTRY_ENVIRONMENT: z.string().min(1).optional(),
+    /** Release tag on Sentry events — a git sha in CI-built images. */
+    SENTRY_RELEASE: z.string().min(1).optional(),
 
-  // ---------------------------------------------------------------------
-  // Optional: legal. Links shown on the sign-up forms; the app reads them as
-  // Nuxt public runtime config, production warns when one is missing.
-  // ---------------------------------------------------------------------
-  NUXT_PUBLIC_LEGAL_IMPRINT_URL: z.url().optional(),
-  NUXT_PUBLIC_LEGAL_PRIVACY_URL: z.url().optional(),
+    // ---------------------------------------------------------------------
+    // Optional: legal. Links shown on the sign-up forms; the app reads them as
+    // Nuxt public runtime config, production warns when one is missing.
+    // ---------------------------------------------------------------------
+    NUXT_PUBLIC_LEGAL_IMPRINT_URL: z.url().optional(),
+    NUXT_PUBLIC_LEGAL_PRIVACY_URL: z.url().optional(),
 
-  // ---------------------------------------------------------------------
-  // Optional: everything else server/ reads.
-  // ---------------------------------------------------------------------
-  NODE_ENV: z.enum(["development", "production", "test"]).optional(),
-  /** Per-process Postgres pool size. server/test/setup-integration.ts pins it to 1. */
-  DB_POOL_MAX: positiveInt.optional(),
-  AUTH_REQUIRE_EMAIL_VERIFICATION: booleanish.optional(),
-  /** Comma-separated origin list for better-auth. */
-  BETTER_AUTH_TRUSTED_ORIGINS: z.string().min(1).optional(),
-  /** Coolify-injected app origins, used as additional trusted origins. */
-  SERVICE_URL_APP: z.string().min(1).optional(),
-  SERVICE_FQDN_APP: z.string().min(1).optional(),
-  /** Signing secret for generated OG images. */
-  OG_IMAGE_SECRET: z.string().min(1).optional(),
-  /**
-   * Filesystem base for raw DataForSEO payloads (server/infra/serp-raw-storage.ts).
-   * Defaults to ./.data/serp-raw, resolved against the process cwd — /app in the
-   * container, where both compose files mount the serp_raw_data volume. Optional
-   * because a deployment that never sets it still gets the default; present so a
-   * deployment that mounts the volume elsewhere can say so.
-   */
-  SERP_RAW_BASE: z.string().min(1).optional(),
-  /** Test-only. Never read by production code; validated so a typo is visible. */
-  TEST_DATABASE_URL: z.url().optional(),
-});
+    // ---------------------------------------------------------------------
+    // Optional: everything else server/ reads.
+    // ---------------------------------------------------------------------
+    NODE_ENV: z.enum(["development", "production", "test"]).optional(),
+    /** Per-process Postgres pool size. server/test/setup-integration.ts pins it to 1. */
+    DB_POOL_MAX: positiveInt.optional(),
+    AUTH_REQUIRE_EMAIL_VERIFICATION: booleanish.optional(),
+    /** Comma-separated origin list for better-auth. */
+    BETTER_AUTH_TRUSTED_ORIGINS: z.string().min(1).optional(),
+    /** Coolify-injected app origins, used as additional trusted origins. */
+    SERVICE_URL_APP: z.string().min(1).optional(),
+    SERVICE_FQDN_APP: z.string().min(1).optional(),
+    /** Signing secret for generated OG images. */
+    OG_IMAGE_SECRET: z.string().min(1).optional(),
+    /**
+     * Filesystem base for raw DataForSEO payloads (server/infra/serp-raw-storage.ts).
+     * Defaults to ./.data/serp-raw, resolved against the process cwd — /app in the
+     * container, where both compose files mount the serp_raw_data volume. Optional
+     * because a deployment that never sets it still gets the default; present so a
+     * deployment that mounts the volume elsewhere can say so.
+     */
+    SERP_RAW_BASE: z.string().min(1).optional(),
+    /** Test-only. Never read by production code; validated so a typo is visible. */
+    TEST_DATABASE_URL: z.url().optional(),
+  })
+  .superRefine((data, ctx) => {
+    const hasAnyKeyInput =
+      data.GSC_TOKEN_ENC_KEY !== undefined ||
+      data.GSC_TOKEN_ENC_KEY_LEGACY !== undefined;
+    if (hasAnyKeyInput && !hasUsableTokenEncryptionKey(data)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["GSC_TOKEN_ENC_KEY"],
+        message:
+          "must be 64 or 128 hex characters (or provide a 64-hex GSC_TOKEN_ENC_KEY_LEGACY)",
+      });
+    }
+  });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
 
@@ -286,7 +309,11 @@ export function parseServerEnv(
         // "Invalid input: expected string, received undefined" is zod's way of
         // saying a required variable is absent. Say that instead: the person
         // reading this is looking at a crashed deployment, not a type error.
-        const missing = compacted[name] === undefined;
+        // Keep custom superRefine messages intact even when the issue path
+        // points to an unset optional variable (e.g. GSC_TOKEN_ENC_KEY unset
+        // while GSC_TOKEN_ENC_KEY_LEGACY holds an unusable value).
+        const missing =
+          issue.code !== "custom" && compacted[name] === undefined;
         return missing ? `${name} is missing` : `${name}: ${issue.message}`;
       });
 
