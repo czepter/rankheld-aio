@@ -309,7 +309,11 @@ export function parseServerEnv(
         // "Invalid input: expected string, received undefined" is zod's way of
         // saying a required variable is absent. Say that instead: the person
         // reading this is looking at a crashed deployment, not a type error.
-        const missing = compacted[name] === undefined;
+        // Keep custom superRefine messages intact even when the issue path
+        // points to an unset optional variable (e.g. GSC_TOKEN_ENC_KEY unset
+        // while GSC_TOKEN_ENC_KEY_LEGACY holds an unusable value).
+        const missing =
+          issue.code !== "custom" && compacted[name] === undefined;
         return missing ? `${name} is missing` : `${name}: ${issue.message}`;
       });
 

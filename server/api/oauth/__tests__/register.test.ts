@@ -307,7 +307,7 @@ describe("POST /api/oauth/register route guards and MCP connection flow", () => 
     expect(result).toMatchObject({ error: "invalid_request" });
   });
 
-  it("rejects chunked registration payloads without Content-Length exceeding 16 KiB and destroys the stream", async () => {
+  it("rejects chunked registration payloads without Content-Length exceeding 16 KiB and stops reading the stream", async () => {
     const { getStatus } = setupRouteGlobals({});
     // Do NOT allow readRawBody fallback to mask missing stream enforcement
     vi.stubGlobal("readRawBody", async () => {
@@ -327,15 +327,13 @@ describe("POST /api/oauth/register route guards and MCP connection flow", () => 
     const pending = endpoint.default(event as never);
     // Stream 20 KiB in 4 KiB chunks without any Content-Length header
     for (let i = 0; i < 5; i++) {
-      if (!stream.destroyed) {
-        stream.write(Buffer.alloc(4 * 1024, 0x61));
-      }
+      stream.write(Buffer.alloc(4 * 1024, 0x61));
     }
-    if (!stream.destroyed) stream.end();
+    stream.end();
 
     const result = await pending;
     expect(getStatus()).toBe(413);
-    expect(stream.destroyed).toBe(true);
+    expect(stream.isPaused()).toBe(true);
     expect(result).toMatchObject({ error: "invalid_request" });
   });
 

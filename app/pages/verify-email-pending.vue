@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { detectSecureCookie } from "~/composables/useSecureCookie";
 import { authErrorKey } from "~/utils/auth-error";
 
 definePageMeta({
@@ -22,6 +23,7 @@ const localePath = useLocalePath();
 const pendingEmailCookie = useCookie<string | null>("vep_email", {
   maxAge: 60 * 10,
   sameSite: "lax",
+  secure: detectSecureCookie(),
 });
 const sessionEmail = ref("");
 // Address sources, in priority order: the reactive session, the explicit
@@ -44,6 +46,7 @@ const errorKey = ref("auth.errors.generic");
 const sentCookie = useCookie<string | null>("vep_sent", {
   maxAge: 60 * 10,
   sameSite: "lax",
+  secure: detectSecureCookie(),
 });
 
 async function send() {

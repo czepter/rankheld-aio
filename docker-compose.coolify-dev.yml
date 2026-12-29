@@ -176,5 +176,6 @@ volumes:
   serp_raw_data:
 
 networks:
+  default:
   browserless-network:
     driver: bridge

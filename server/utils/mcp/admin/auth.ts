@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import type { AdminPrincipal } from "#server/utils/mcp/sdk/principal";
 import { ADMIN_MCP_SCOPE } from "#server/utils/mcp/metadata";
 import { hasScope, parseScopes } from "#server/utils/mcp/scope";
@@ -47,10 +47,9 @@ export function getAdminMcpStaticToken(): string | undefined {
 }
 
 function safeEqual(a: string, b: string): boolean {
-  const bufA = Buffer.from(a);
-  const bufB = Buffer.from(b);
-  if (bufA.length !== bufB.length) return false;
-  return timingSafeEqual(bufA, bufB);
+  const digestA = createHash("sha256").update(a).digest();
+  const digestB = createHash("sha256").update(b).digest();
+  return timingSafeEqual(digestA, digestB);
 }
 
 function bearerToken(authorizationHeader: string | undefined) {

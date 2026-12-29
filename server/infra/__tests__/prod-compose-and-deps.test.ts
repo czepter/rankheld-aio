@@ -192,14 +192,14 @@ describe("docker-compose.prod.yml credential hygiene", () => {
     // cloudflared must use valid Compose `environment:` instead of invalid `env:`.
     expect(prodCompose).not.toMatch(/^\s+env:\s*$/m);
     expect(prodCompose).toMatch(
-      /cloudflared:[\s\S]*?environment:\s*\n\s+TUNNEL_TOKEN:/,
+      /cloudflared:[\s\S]*?environment:\s*\n\s+TUNNEL_TOKEN:\s*\$\{TUNNEL_TOKEN:-\}/,
     );
 
     // TRUSTED_PROXY_COUNT is documented without altering its default (M-3).
     expect(prodCompose).toContain("TRUSTED_PROXY_COUNT");
   });
 
-  it("isolates browserless onto browserless-network across all compose stacks while keeping app & worker reachable (N-2)", () => {
+  it("isolates browserless onto browserless-network across all compose stacks while keeping app & worker reachable (N-2, M-2)", () => {
     for (const [file, backendNet] of [
       ["docker-compose.prod.yml", "rankheld-network"],
       ["docker-compose.yml", "rankheld-network"],
@@ -212,6 +212,12 @@ describe("docker-compose.prod.yml credential hygiene", () => {
       const redisNets = serviceNetworks(compose.services.redis);
       const appNets = serviceNetworks(compose.services.app);
       const workerNets = serviceNetworks(compose.services.worker);
+
+      // Top-level networks must explicitly declare every referenced network,
+      // including `default` in Coolify stacks so Compose config is explicit.
+      expect(compose.networks, `${file} top-level networks`).toEqual(
+        expect.arrayContaining([backendNet, "browserless-network"]),
+      );
 
       // Browserless sits exclusively on browserless-network (never shares a net with DB or Redis)
       expect(browserlessNets, `${file} browserless`).toEqual([
@@ -230,6 +236,17 @@ describe("docker-compose.prod.yml credential hygiene", () => {
         expect.arrayContaining([backendNet, "browserless-network"]),
       );
     }
+  });
+
+  it("keeps dev docker-compose.yml free of invalid non-hex GSC_TOKEN_ENC_KEY defaults (N-4)", () => {
+    const devCompose = readFileSync(
+      resolve(repoRoot, "docker-compose.yml"),
+      "utf8",
+    );
+    expect(devCompose).not.toContain("dev-base64-gsc-key");
+    expect(devCompose).toContain(
+      "GSC_TOKEN_ENC_KEY: ${SERVICE_BASE64_GSC_TOKEN:-}",
+    );
   });
 
   it("keeps Coolify SERVICE_* magic environment variables intact and boots fresh & upgraded installs", () => {
@@ -348,7 +365,7 @@ describe("docker-compose.prod.yml credential hygiene", () => {
         },
         "server",
       ),
-    ).toThrow(/GSC_TOKEN_ENC_KEY/);
+    ).toThrow(/must be 64 or 128 hex characters/);
   });
 });
 

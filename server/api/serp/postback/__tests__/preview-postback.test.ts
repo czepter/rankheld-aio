@@ -141,17 +141,15 @@ describe("POST /api/serp/postback/[secret] with a preview tag", () => {
       node: { req },
     } as never);
 
-    // Push 1 MiB chunks until past 16 MiB; stream must be destroyed early.
+    // Push 1 MiB chunks until past 16 MiB; stream must pause without destroying socket.
     const oneMiB = Buffer.alloc(1024 * 1024, 0x7b);
     for (let i = 0; i < 18; i++) {
-      if (!stream.destroyed) {
-        stream.write(oneMiB);
-      }
+      stream.write(oneMiB);
     }
-    if (!stream.destroyed) stream.end();
+    stream.end();
 
     await expect(pending).rejects.toMatchObject({ statusCode: 413 });
-    expect(stream.destroyed).toBe(true);
+    expect(stream.isPaused()).toBe(true);
     expect(mocks.importSerpResult).not.toHaveBeenCalled();
   });
 });

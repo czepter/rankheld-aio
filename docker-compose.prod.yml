@@ -180,7 +180,7 @@ services:
   cloudflared:
     image: cloudflare/cloudflared:latest
     environment:
-      TUNNEL_TOKEN: ${TUNNEL_TOKEN}
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
     restart: unless-stopped
     networks:
       - rankheld-network
