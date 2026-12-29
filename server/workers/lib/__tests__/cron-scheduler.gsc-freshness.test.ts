@@ -18,8 +18,15 @@ const mocks = vi.hoisted(() => {
   let capturedCallback: (() => Promise<void>) | null = null;
 
   class MockCron {
-    constructor(_expr: string, callback: () => Promise<void>) {
-      capturedCallback = callback;
+    constructor(
+      _expr: string,
+      optionsOrCallback: { timezone?: string } | (() => Promise<void>),
+      maybeCallback?: () => Promise<void>,
+    ) {
+      capturedCallback =
+        typeof optionsOrCallback === "function"
+          ? optionsOrCallback
+          : (maybeCallback ?? null);
     }
     stop() {}
   }

@@ -63,7 +63,7 @@
     "bullmq": "^6.0.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "croner": "^10.0.1",
+    "croner": "^11.0.1",
     "drizzle-orm": "^0.45.2",
     "google-auth-library": "11.0.0",
     "ioredis": "5.11.1",
@@ -124,7 +124,7 @@
       "@intlify/shared": ">=11.4.19",
       "zod@4": ">=4.6.6",
       "body-parser": ">=2.4.0",
-      "node-forge": ">=1.4.1",
+      "node-forge": ">=1.5.0",
       "cross-spawn@7": "^7.1.2",
       "ws@8": ">=8.23.0",
       "tar": ">=8.0.2"

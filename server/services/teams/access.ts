@@ -2,6 +2,8 @@ import * as teamRepo from "#server/repositories/team.repo";
 import { ServiceError } from "#server/services/errors";
 import { roleHasTeamCapability } from "~~/shared/utils/team-capabilities";
 
+import { assertTeamsEnabled } from "./gate";
+
 import type { TeamCapability } from "~~/shared/utils/team-capabilities";
 
 /**
@@ -26,4 +28,19 @@ export async function requireTeamAccess(
     });
   }
   return access;
+}
+
+/**
+ * Resolves an optional team filter to its internal id after checking that teams
+ * are enabled and the caller has read access to that team. Returns `undefined`
+ * when no team filter was requested.
+ */
+export async function resolveTeamScope(
+  userId: string,
+  teamCuid?: string,
+): Promise<number | undefined> {
+  if (!teamCuid) return undefined;
+  await assertTeamsEnabled();
+  const { team } = await requireTeamAccess(userId, teamCuid, "team.read");
+  return team.id;
 }

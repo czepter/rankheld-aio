@@ -270,7 +270,7 @@ type TriggerDependencies = {
 };
 
 function nextRunIso(cronExpression: string, from: Date) {
-  const cron = new Cron(cronExpression, { paused: true });
+  const cron = new Cron(cronExpression, { paused: true, timezone: "UTC" });
   return cron.nextRun(from)?.toISOString() ?? null;
 }
 

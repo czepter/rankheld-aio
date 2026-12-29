@@ -145,7 +145,18 @@ export interface SerpProvider {
   parse(payload: unknown): SerpResult;
 }
 
+export type VolumeDatasetStatus = {
+  /** Whether Google Ads has published the previous calendar month's data yet. */
+  actualData: boolean;
+  /** YYYY-MM-DD date of the latest Google Ads keyword-data refresh. */
+  dateUpdate: string | null;
+  lastYear: number | null;
+  lastMonth: number | null;
+};
+
 export interface KeywordVolumeProvider {
   enqueueVolume(inputs: VolumeFetchInput[]): Promise<VolumeTaskPost[]>;
   parseVolume(payload: unknown): VolumeResult[];
+  /** Free status endpoint reporting when Google Ads last refreshed monthly volumes. */
+  fetchVolumeStatus?(): Promise<VolumeDatasetStatus>;
 }

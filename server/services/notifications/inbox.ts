@@ -1,6 +1,7 @@
 import * as gscPropertyRepo from "#server/repositories/gsc-property.repo";
 import * as projectRepo from "#server/repositories/project.repo";
 import * as syncEventRepo from "#server/repositories/sync-event.repo";
+import { resolveTeamScope } from "#server/services/teams/access";
 import type {
   UserNotification,
   UserNotificationsResponse,
@@ -13,13 +14,16 @@ export const INBOX_EVENT_LIMIT = 20;
  * What the header's bell lists: Search Console connections that need a
  * reconnect, whatever their age, then the recent sync errors and failed SERP
  * measurements, one entry per property and kind. Nothing records what was
- * seen, so there is no unread state.
+ * seen, so there is no unread state. When `teamCuid` is given, only that
+ * team's properties are included.
  */
 export async function getUserInbox(
   userId: string,
   now: Date = new Date(),
+  teamCuid?: string,
 ): Promise<UserNotificationsResponse> {
-  const projects = await projectRepo.listForMember(userId);
+  const teamId = await resolveTeamScope(userId, teamCuid);
+  const projects = await projectRepo.listForMember(userId, teamId);
   if (projects.length === 0) return { items: [], more: false };
 
   const projectsById = new Map(

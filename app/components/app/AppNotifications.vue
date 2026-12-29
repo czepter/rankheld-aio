@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTeams } from "~/composables/useTeams";
 import { formatInboxTime, inboxPath, inboxTimeKey } from "~/utils/inbox";
 import { focusPopoverPanel } from "~/utils/popover-focus";
 import { sectionState, type SectionStatus } from "~/utils/section-state";
@@ -9,6 +10,8 @@ import type { UserNotificationsResponse } from "~~/shared/types/user-notificatio
 const localePath = useLocalePath();
 const route = useRoute();
 const { locale } = useI18n();
+const teamList = useTeams();
+const selectedTeamCuid = computed(() => teamList.selected.value?.cuid ?? null);
 
 const open = ref(false);
 const status = ref<SectionStatus>("idle");
@@ -22,8 +25,12 @@ async function load() {
   status.value = "pending";
   data.value = null;
   try {
+    await teamList.ready;
+    if (current !== sequence) return;
+    const teamCuid = selectedTeamCuid.value;
     const answer = await $fetch<UserNotificationsResponse>(
       "/api/user/notifications",
+      { query: teamCuid ? { team: teamCuid } : undefined },
     );
     if (current !== sequence) return;
     data.value = answer;
@@ -35,6 +42,15 @@ async function load() {
 
 watch(open, (isOpen) => {
   if (isOpen) void load();
+});
+watch(selectedTeamCuid, () => {
+  if (open.value) {
+    void load();
+  } else {
+    sequence++;
+    data.value = null;
+    status.value = "idle";
+  }
 });
 watch(
   () => route.fullPath,
