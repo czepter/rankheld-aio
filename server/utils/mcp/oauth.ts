@@ -11,6 +11,10 @@ import { signMcpAccessToken } from "./token";
 
 const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 const REFRESH_TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 30;
+export const MAX_OAUTH_CLIENT_NAME_LENGTH = 128;
+export const MAX_OAUTH_REDIRECT_URIS = 10;
+export const MAX_OAUTH_REDIRECT_URI_LENGTH = 512;
+export const MAX_OAUTH_SCOPE_LENGTH = 512;
 
 export type McpOAuthClientRecord = {
   clientId: string;
@@ -208,7 +212,11 @@ function isLocalhost(hostname: string) {
 }
 
 function validateRedirectUri(value: unknown) {
-  if (typeof value !== "string" || value.includes("*")) {
+  if (
+    typeof value !== "string" ||
+    value.length > MAX_OAUTH_REDIRECT_URI_LENGTH ||
+    value.includes("*")
+  ) {
     throw oauthError(400, "invalid_request", "Invalid redirect URI");
   }
 
@@ -239,12 +247,39 @@ export async function registerMcpClient(
   ) {
     throw oauthError(400, "invalid_request", "redirect_uris is required");
   }
+  if (payload.redirect_uris.length > MAX_OAUTH_REDIRECT_URIS) {
+    throw oauthError(
+      400,
+      "invalid_request",
+      `At most ${MAX_OAUTH_REDIRECT_URIS} redirect_uris are allowed`,
+    );
+  }
 
   const redirectUris = payload.redirect_uris.map(validateRedirectUri);
+  if (
+    typeof payload.client_name === "string" &&
+    payload.client_name.trim().length > MAX_OAUTH_CLIENT_NAME_LENGTH
+  ) {
+    throw oauthError(
+      400,
+      "invalid_request",
+      `client_name must be at most ${MAX_OAUTH_CLIENT_NAME_LENGTH} characters`,
+    );
+  }
   const clientName =
     typeof payload.client_name === "string" && payload.client_name.trim()
       ? payload.client_name.trim()
       : "Rankheld MCP Client";
+  if (
+    typeof payload.scope === "string" &&
+    payload.scope.length > MAX_OAUTH_SCOPE_LENGTH
+  ) {
+    throw oauthError(
+      400,
+      "invalid_request",
+      `scope must be at most ${MAX_OAUTH_SCOPE_LENGTH} characters`,
+    );
+  }
   // RFC 7591 makes `scope` optional at registration. Clients that omit it
   // (Claude's connectors among them) otherwise get a narrow default and then
   // hit `invalid_scope` at /authorize the moment they request the advertised
@@ -613,7 +648,9 @@ export async function refreshMcpAccessToken(
     throw oauthError(400, "invalid_grant", "Invalid refresh token");
   }
 
-  const resourceScopes = new Set(allowedScopesFor(token.resource, tokenOptions));
+  const resourceScopes = new Set(
+    allowedScopesFor(token.resource, tokenOptions),
+  );
   const tokenScopes = token.scope.split(/\s+/).filter(Boolean);
   if (tokenScopes.some((item) => !resourceScopes.has(item))) {
     throw oauthError(400, "invalid_scope", "Scope not valid for this resource");
@@ -676,7 +713,11 @@ export function createMemoryMcpOAuthStore(): McpOAuthStore {
     },
     async markAuthorizationCodeUsed(codeHash, usedAt) {
       const code = codes.get(codeHash);
-      if (!code || code.usedAt || code.expiresAt.getTime() <= usedAt.getTime()) {
+      if (
+        !code ||
+        code.usedAt ||
+        code.expiresAt.getTime() <= usedAt.getTime()
+      ) {
         return false;
       }
       code.usedAt = usedAt;

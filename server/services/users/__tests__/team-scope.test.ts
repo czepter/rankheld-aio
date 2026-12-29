@@ -276,20 +276,61 @@ describe("team query parameter on /api/user/* endpoints", () => {
     ]);
   });
 
-  it("treats empty ?team= as unscoped and rejects repeated ?team= params with 400", async () => {
-    const usage = await usageHandler(makeGetEvent("/api/user/usage?team="));
-    expect(usage).toEqual({ trackedKeywords: 26, pages: 194 });
+  it("rejects empty, invalid, overlong, repeated, array and object team params with 400", async () => {
+    const invalidQueries = [
+      "?team=",
+      "?team",
+      "?team=%20%20",
+      "?team=bad!@%23",
+      `?team=${"a".repeat(65)}`,
+      "?team=a&team=b",
+      "?team[]=a&team[]=b",
+      "?team[x]=1",
+      "?team%5B%5D=a",
+      "?team%5Bx%5D=1",
+    ];
 
+    for (const query of invalidQueries) {
+      await expect(
+        activityHandler(makeGetEvent(`/api/user/activity${query}`)),
+        `activity ${query}`,
+      ).rejects.toMatchObject({ statusCode: 400 });
+      await expect(
+        usageHandler(makeGetEvent(`/api/user/usage${query}`)),
+        `usage ${query}`,
+      ).rejects.toMatchObject({ statusCode: 400 });
+      await expect(
+        notificationsHandler(makeGetEvent(`/api/user/notifications${query}`)),
+        `notifications ${query}`,
+      ).rejects.toMatchObject({ statusCode: 400 });
+    }
+    expect(mocks.findTeamAccessByCuid).not.toHaveBeenCalled();
+  });
+
+  it("still returns 404 for syntactically valid foreign, unknown or disabled teams", async () => {
     await expect(
-      activityHandler(makeGetEvent("/api/user/activity?team=a&team=b")),
-    ).rejects.toMatchObject({ statusCode: 400 });
+      activityHandler(makeGetEvent("/api/user/activity?team=team-50mm")),
+    ).rejects.toMatchObject({ statusCode: 404 });
     await expect(
-      usageHandler(makeGetEvent("/api/user/usage?team=a&team=b")),
-    ).rejects.toMatchObject({ statusCode: 400 });
+      usageHandler(makeGetEvent("/api/user/usage?team=team-50mm")),
+    ).rejects.toMatchObject({ statusCode: 404 });
     await expect(
       notificationsHandler(
-        makeGetEvent("/api/user/notifications?team=a&team=b"),
+        makeGetEvent("/api/user/notifications?team=team-50mm"),
       ),
-    ).rejects.toMatchObject({ statusCode: 400 });
+    ).rejects.toMatchObject({ statusCode: 404 });
+
+    mocks.isTeamsEnabled.mockResolvedValue(false);
+    await expect(
+      activityHandler(makeGetEvent("/api/user/activity?team=team-czepter")),
+    ).rejects.toMatchObject({ statusCode: 404 });
+    await expect(
+      usageHandler(makeGetEvent("/api/user/usage?team=team-czepter")),
+    ).rejects.toMatchObject({ statusCode: 404 });
+    await expect(
+      notificationsHandler(
+        makeGetEvent("/api/user/notifications?team=team-czepter"),
+      ),
+    ).rejects.toMatchObject({ statusCode: 404 });
   });
 });

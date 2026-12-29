@@ -830,7 +830,7 @@ const GHOST =
               />
             </label>
             <div
-              class="max-sm:w-full max-sm:[&>div]:grid max-sm:[&>div]:grid-cols-4"
+              class="max-sm:w-full max-sm:[&>div]:flex max-sm:[&>div]:w-full max-sm:[&>div]:flex-wrap max-sm:[&>div>button]:flex-auto max-sm:[&>div>button]:px-2"
             >
               <RhSegmented
                 :model-value="scope"
@@ -1075,7 +1075,7 @@ const GHOST =
                   ? t('research.shared.keywordContains')
                   : t('research.domain.filters.url')
               "
-              class="max-sm:flex-1"
+              class="max-sm:basis-full"
             />
             <button
               type="button"

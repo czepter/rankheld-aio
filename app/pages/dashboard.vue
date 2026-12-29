@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import type { UserActivityResponse } from "~~/shared/types/user-activity";
 import type { UserUsageResponse } from "~~/shared/types/user-usage";
-import { PROJECTS_DATA_KEY } from "~/composables/useProjectData";
+import {
+  PROJECTS_DATA_KEY,
+  useProjectList,
+} from "~/composables/useProjectData";
 import { useTeams } from "~/composables/useTeams";
-import { inTeam } from "~/utils/teams";
 import { openCreatedProject } from "~/utils/open-created-project";
 import { displayDomain } from "~/utils/prototype-format";
 import {
@@ -30,18 +32,19 @@ definePageMeta({
   title: "nav.groups.properties",
 });
 
-const { projects, projectsStatus } = await useProjectData();
-const projectsState = computed(() =>
-  sectionState(projectsStatus.value, projects.value),
-);
-
-/* The team chosen in the sidebar narrows the list. */
+/* The team chosen in the sidebar narrows the list server-side via ?team=. */
 const teamList = useTeams();
 await teamList.ready;
 const team = teamList.selected;
 const teamCuid = computed(() => team.value?.cuid ?? null);
 const teamQuery = () => (teamCuid.value ? { team: teamCuid.value } : undefined);
-const listed = computed(() => inTeam(projects.value, team.value));
+const projectList = await useProjectList(teamCuid);
+const projects = computed(() => projectList.data.value.projects);
+const projectsStatus = computed(() => projectList.status.value);
+const projectsState = computed(() =>
+  sectionState(projectsStatus.value, projects.value),
+);
+const listed = projects;
 const { t, locale } = useI18n();
 const formatCount = localeNumber({});
 
@@ -185,7 +188,12 @@ const createProject = async () => {
     });
     const path = localePath(`/project/${result.project.id}`);
     await openCreatedProject({
-      reloadProjects: () => refreshNuxtData(PROJECTS_DATA_KEY),
+      reloadProjects: async () => {
+        await Promise.all([
+          projectList.refresh(),
+          refreshNuxtData(PROJECTS_DATA_KEY),
+        ]);
+      },
       isListed: () =>
         projects.value.some((project) => project.id === result.project.id),
       open: ({ fullLoad }) =>

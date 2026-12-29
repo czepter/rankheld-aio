@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { detectSecureCookie } from "~/composables/useSecureCookie";
 import { authErrorKey } from "~/utils/auth-error";
 
 definePageMeta({
@@ -22,6 +23,7 @@ const localePath = useLocalePath();
 const pendingEmailCookie = useCookie<string | null>("vep_email", {
   maxAge: 60 * 10,
   sameSite: "lax",
+  secure: detectSecureCookie(),
 });
 const sessionEmail = ref("");
 // Address sources, in priority order: the reactive session, the explicit
@@ -44,6 +46,7 @@ const errorKey = ref("auth.errors.generic");
 const sentCookie = useCookie<string | null>("vep_sent", {
   maxAge: 60 * 10,
   sameSite: "lax",
+  secure: detectSecureCookie(),
 });
 
 async function send() {
@@ -58,15 +61,12 @@ async function send() {
   // Better Auth swallows the send hook's errors — this one awaits SMTP and
   // reports the real outcome.
   try {
-    const result = await $fetch<{ ok: boolean; sent: boolean }>(
-      "/api/resend-verification",
-      {
-        method: "POST",
-        body: { email: email.value, callbackURL: localePath("/dashboard") },
-      },
-    );
+    await $fetch<{ ok: true }>("/api/resend-verification", {
+      method: "POST",
+      body: { email: email.value, callbackURL: localePath("/dashboard") },
+    });
     sentCookie.value = "1";
-    state.value = result.sent ? "sent" : "notSent";
+    state.value = "sent";
   } catch (error) {
     state.value = "error";
     errorKey.value = authErrorKey(

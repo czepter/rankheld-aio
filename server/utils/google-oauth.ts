@@ -1,6 +1,10 @@
 import crypto from "crypto";
 
 import {
+  hasUsableTokenEncryptionKey,
+  resolveTokenEncryptionKeys,
+} from "#server/infra/token-encryption-key";
+import {
   parseOAuthLocale,
   type OAuthLocale,
 } from "~~/shared/utils/oauth-locale";
@@ -186,14 +190,31 @@ export function readOAuthStateLocale(
   }
 }
 
+function decryptWithHexKey(
+  iv: Buffer,
+  authTag: Buffer,
+  ciphertext: string,
+  hexKey: string,
+): string {
+  const key = Buffer.from(hexKey, "hex");
+  const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
+  decipher.setAuthTag(authTag);
+  let decrypted = decipher.update(ciphertext, "hex", "utf8");
+  decrypted += decipher.final("utf8");
+  return decrypted;
+}
+
 /**
- * AES-256-GCM token encryption. GSC_TOKEN_ENC_KEY encrypts the stored tokens of
- * every provider (Search Console, Analytics, Bing), not only Google's.
+ * AES-256-GCM token encryption. Encrypts the stored tokens of every provider
+ * (Search Console, Analytics, Bing). Uses a valid 64-hex
+ * `GSC_TOKEN_ENC_KEY_LEGACY` when present so existing installations keep their
+ * key (and rollbacks stay readable); otherwise uses `GSC_TOKEN_ENC_KEY`
+ * (64-hex or first 64 chars of 128-hex).
  */
 export async function encryptToken(token: string): Promise<string> {
-  const encKeyEnv = process.env.GSC_TOKEN_ENC_KEY;
-  if (!encKeyEnv) throw new Error("GSC_TOKEN_ENC_KEY not configured");
-  const key = Buffer.from(encKeyEnv, "hex");
+  const { encryptKey } = resolveTokenEncryptionKeys();
+  if (!encryptKey) throw new Error("GSC_TOKEN_ENC_KEY not configured");
+  const key = Buffer.from(encryptKey, "hex");
   const iv = crypto.randomBytes(16);
   const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
   let encrypted = cipher.update(token, "utf8", "hex");
@@ -203,28 +224,30 @@ export async function encryptToken(token: string): Promise<string> {
 }
 
 export async function decryptToken(encrypted: string): Promise<string> {
-  const encKeyEnv = process.env.GSC_TOKEN_ENC_KEY;
-  if (!encKeyEnv) throw new Error("GSC_TOKEN_ENC_KEY not configured");
-  const key = Buffer.from(encKeyEnv, "hex");
+  const { encryptKey, decryptFallbackKey } = resolveTokenEncryptionKeys();
+  if (!encryptKey) throw new Error("GSC_TOKEN_ENC_KEY not configured");
   const [ivHex, authTagHex, ciphertext] = encrypted.split(":");
   if (!ivHex || !authTagHex || !ciphertext) {
     throw new Error("Invalid encrypted token format");
   }
   const iv = Buffer.from(ivHex, "hex");
   const authTag = Buffer.from(authTagHex, "hex");
-  const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
-  decipher.setAuthTag(authTag);
-  let decrypted = decipher.update(ciphertext, "hex", "utf8");
-  decrypted += decipher.final("utf8");
-  return decrypted;
+  try {
+    return decryptWithHexKey(iv, authTag, ciphertext, encryptKey);
+  } catch (primaryError) {
+    if (decryptFallbackKey) {
+      return decryptWithHexKey(iv, authTag, ciphertext, decryptFallbackKey);
+    }
+    throw primaryError;
+  }
 }
 
-/** Both OAuth flows need the same three env values. */
+/** Both OAuth flows need the same client, state secret, and encryption key. */
 export function isGoogleOAuthConfigured(): boolean {
   return Boolean(
     process.env.GOOGLE_CLIENT_ID &&
     process.env.GOOGLE_CLIENT_SECRET &&
     process.env.OAUTH_STATE_SECRET &&
-    process.env.GSC_TOKEN_ENC_KEY,
+    hasUsableTokenEncryptionKey(),
   );
 }

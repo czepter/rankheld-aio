@@ -1,4 +1,8 @@
 import type { NuxtApp } from "#app";
+import {
+  detectSecureCookie,
+  shouldUseSecureCookie,
+} from "~/composables/useSecureCookie";
 import { useSessionCheck } from "~/composables/useSessionCheck";
 import { apiError } from "~/utils/analytics-ui";
 import {
@@ -7,6 +11,8 @@ import {
   type Team,
   type TeamChoices,
 } from "~/utils/teams";
+
+export { shouldUseSecureCookie };
 
 export const TEAMS_DATA_KEY = "teams";
 const CHOICE_COOKIE = "rankheld_team";
@@ -29,6 +35,7 @@ export function useTeamChoice() {
     maxAge: 60 * 60 * 24 * 365,
     sameSite: "lax",
     path: "/",
+    secure: detectSecureCookie(),
   });
   /* One state for the app: two `useCookie` refs do not follow each other. */
   const choices = useState<TeamChoices>(

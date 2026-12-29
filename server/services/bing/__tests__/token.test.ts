@@ -56,7 +56,7 @@ describe("bing token lifecycle", () => {
     process.env.BING_CLIENT_ID = "client";
     process.env.BING_CLIENT_SECRET = "secret";
     process.env.OAUTH_STATE_SECRET = "state-secret";
-    process.env.GSC_TOKEN_ENC_KEY = "k".repeat(64);
+    process.env.GSC_TOKEN_ENC_KEY = "a".repeat(64);
     process.env.BETTER_AUTH_URL = "https://app.test";
     mocks.set.mockResolvedValue("OK");
     mocks.evalScript.mockResolvedValue(1);
@@ -191,12 +191,10 @@ describe("bing token lifecycle", () => {
 
   it("waits for the lock holder and returns its token", async () => {
     mocks.set.mockResolvedValue(null);
-    mocks.findById
-      .mockResolvedValueOnce(connection(10))
-      .mockResolvedValueOnce({
-        ...connection(3000),
-        accessTokenEncrypted: "enc(holder-access)",
-      });
+    mocks.findById.mockResolvedValueOnce(connection(10)).mockResolvedValueOnce({
+      ...connection(3000),
+      accessTokenEncrypted: "enc(holder-access)",
+    });
 
     const token = await getValidAccessToken(connection(10));
 
@@ -249,7 +247,7 @@ describe("exchangeCode", () => {
     process.env.BING_CLIENT_ID = "client";
     process.env.BING_CLIENT_SECRET = "secret";
     process.env.OAUTH_STATE_SECRET = "state-secret";
-    process.env.GSC_TOKEN_ENC_KEY = "k".repeat(64);
+    process.env.GSC_TOKEN_ENC_KEY = "a".repeat(64);
     process.env.BETTER_AUTH_URL = "https://app.test";
   });
 

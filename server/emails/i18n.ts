@@ -4,6 +4,14 @@
 
 export type EmailLocale = "de" | "en";
 
+/**
+ * Restricts any stored or user-supplied locale to the supported email locales.
+ * Falls back to `"en"` for unknown, empty, or malformed values.
+ */
+export function normalizeEmailLocale(value: unknown): EmailLocale {
+  return value === "de" ? "de" : "en";
+}
+
 export const emailStrings = {
   de: {
     common: {

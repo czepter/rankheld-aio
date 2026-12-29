@@ -13,7 +13,7 @@
 // Every element's default padding is zeroed here, so a template's spacing is
 // exactly the padding it writes, not MJML's 10px/25px default plus that.
 
-import { esc } from "../i18n";
+import { esc, normalizeEmailLocale } from "../i18n";
 import { COLORS, SANS, brand } from "./theme";
 
 export type LayoutArgs = {
@@ -23,7 +23,8 @@ export type LayoutArgs = {
 };
 
 export function layout({ locale, preview, body }: LayoutArgs): string {
-  return `<mjml lang="${locale}">
+  const safeLocale = normalizeEmailLocale(locale);
+  return `<mjml lang="${esc(safeLocale)}">
   <mj-head>
     <mj-title>${esc(preview)}</mj-title>
     <mj-preview>${esc(preview)}</mj-preview>

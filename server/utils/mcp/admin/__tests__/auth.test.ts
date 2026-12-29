@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { signMcpAccessToken } from "#server/utils/mcp/token";
 import {
   AdminMcpAuthError,
@@ -7,6 +7,21 @@ import {
   requireAdminMcpToken,
   type AdminMcpAuthDeps,
 } from "../auth";
+
+const { timingSafeEqualSpy } = vi.hoisted(() => ({
+  timingSafeEqualSpy: vi.fn(),
+}));
+
+vi.mock("node:crypto", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:crypto")>();
+  return {
+    ...actual,
+    timingSafeEqual(a: NodeJS.ArrayBufferView, b: NodeJS.ArrayBufferView) {
+      timingSafeEqualSpy(a, b);
+      return actual.timingSafeEqual(a, b);
+    },
+  };
+});
 
 const ORIGINAL = process.env.ADMIN_MCP_TOKEN;
 afterEach(() => {
@@ -51,6 +66,17 @@ describe("admin mcp auth", () => {
   it("throws 401 for a missing header", () => {
     process.env.ADMIN_MCP_TOKEN = "s3cret";
     expect(() => requireAdminMcpToken(undefined)).toThrow(AdminMcpAuthError);
+  });
+
+  it("compares static tokens via fixed-length SHA-256 digests without early length exit (N-3)", () => {
+    process.env.ADMIN_MCP_TOKEN = "much-longer-admin-mcp-secret";
+    timingSafeEqualSpy.mockClear();
+
+    expect(() => requireAdminMcpToken("Bearer x")).toThrow(AdminMcpAuthError);
+    expect(timingSafeEqualSpy).toHaveBeenCalledTimes(1);
+    const [left, right] = timingSafeEqualSpy.mock.calls[0] as [Buffer, Buffer];
+    expect(left.byteLength).toBe(32);
+    expect(right.byteLength).toBe(32);
   });
 });
 

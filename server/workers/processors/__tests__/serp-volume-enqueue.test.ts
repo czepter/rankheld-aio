@@ -552,6 +552,18 @@ describe("processSerpVolumeEnqueue", () => {
         volumeFreshSince(
           {
             actualData: false,
+            dateUpdate: "2026-12-10",
+            lastYear: 2026,
+            lastMonth: 11,
+          },
+          now,
+        ),
+      ).toBeUndefined();
+
+      expect(
+        volumeFreshSince(
+          {
+            actualData: true,
             dateUpdate: "2026-02-31",
             lastYear: null,
             lastMonth: null,
@@ -563,7 +575,7 @@ describe("processSerpVolumeEnqueue", () => {
       expect(
         volumeFreshSince(
           {
-            actualData: false,
+            actualData: true,
             dateUpdate: null,
             lastYear: null,
             lastMonth: null,
@@ -600,7 +612,61 @@ describe("processSerpVolumeEnqueue", () => {
       );
     });
 
-    it("skips fetchVolumeStatus for explicit on-add serpKeywordIds", async () => {
+    it("skips scheduled runs when date_update is missing instead of falling back to month start", async () => {
+      const selectPending = vi.fn(async () => [makeUnit(1, "seo tool")]);
+      const enqueueVolumeDetailed = vi.fn();
+
+      const result = await processSerpVolumeEnqueue(
+        { data: { triggeredBy: "daily-cron" } },
+        {
+          selectPendingVolumeUnits: selectPending,
+          planBatch: admitAllPlanBatch,
+          provider: {
+            enqueueVolume: vi.fn(),
+            enqueueVolumeDetailed,
+            fetchVolumeStatus: async () => ({
+              actualData: true,
+              dateUpdate: null,
+              lastYear: 2026,
+              lastMonth: 11,
+            }),
+          },
+        },
+      );
+
+      expect(result).toEqual({ enqueued: 0, unconfirmed: 0, deferred: 0 });
+      expect(selectPending).not.toHaveBeenCalled();
+      expect(enqueueVolumeDetailed).not.toHaveBeenCalled();
+    });
+
+    it("skips scheduled runs when Google Ads actualData is false", async () => {
+      const selectPending = vi.fn(async () => [makeUnit(1, "seo tool")]);
+      const enqueueVolumeDetailed = vi.fn();
+
+      const result = await processSerpVolumeEnqueue(
+        { data: { triggeredBy: "daily-cron" } },
+        {
+          selectPendingVolumeUnits: selectPending,
+          planBatch: admitAllPlanBatch,
+          provider: {
+            enqueueVolume: vi.fn(),
+            enqueueVolumeDetailed,
+            fetchVolumeStatus: async () => ({
+              actualData: false,
+              dateUpdate: "2026-12-10",
+              lastYear: 2026,
+              lastMonth: 11,
+            }),
+          },
+        },
+      );
+
+      expect(result).toEqual({ enqueued: 0, unconfirmed: 0, deferred: 0 });
+      expect(selectPending).not.toHaveBeenCalled();
+      expect(enqueueVolumeDetailed).not.toHaveBeenCalled();
+    });
+
+    it("uses epoch freshness (first-fetch only) for explicit on-add serpKeywordIds instead of month start", async () => {
       const selectPending = vi.fn(async () => []);
       const fetchVolumeStatus = vi.fn();
 
@@ -616,7 +682,34 @@ describe("processSerpVolumeEnqueue", () => {
       );
 
       expect(fetchVolumeStatus).not.toHaveBeenCalled();
-      expect(selectPending).toHaveBeenCalledWith([42], undefined);
+      expect(selectPending).toHaveBeenCalledWith([42], new Date(0));
+    });
+
+    it("checks fetchVolumeStatus for deferred follow-up jobs with serpKeywordIds", async () => {
+      const selectPending = vi.fn(async () => []);
+      const fetchVolumeStatus = vi.fn(async () => ({
+        actualData: true,
+        dateUpdate: "2026-12-10",
+        lastYear: 2026,
+        lastMonth: 11,
+      }));
+
+      await processSerpVolumeEnqueue(
+        { data: { serpKeywordIds: [42], followUp: 1 } },
+        {
+          selectPendingVolumeUnits: selectPending,
+          provider: {
+            enqueueVolume: vi.fn(),
+            fetchVolumeStatus,
+          },
+        },
+      );
+
+      expect(fetchVolumeStatus).toHaveBeenCalledTimes(1);
+      expect(selectPending).toHaveBeenCalledWith(
+        [42],
+        new Date("2026-12-10T00:00:00.000Z"),
+      );
     });
 
     it("propagates fetchVolumeStatus failures instead of falling back to stale monthStart", async () => {

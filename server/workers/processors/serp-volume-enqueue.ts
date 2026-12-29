@@ -62,8 +62,20 @@ type VolumeProvider = {
 };
 
 /**
- * Turn DataForSEO's `google_ads/status.date_update` (YYYY-MM-DD) into a UTC
- * freshness cutoff for `selectPendingVolumeUnits`.
+ * Freshness cutoff used for explicit on-add first-fetch jobs: any existing
+ * `keyword_search_volume` row (fetched at or after Unix epoch) satisfies it, so
+ * on-add fetches only brand-new keywords that have never been measured yet and
+ * never re-bills already-measured keywords before Google Ads publishes new data.
+ */
+export const FIRST_FETCH_ONLY_SINCE = new Date(0);
+
+/**
+ * Turn DataForSEO's `google_ads/status` (`actual_data` + `date_update`) into a
+ * UTC freshness cutoff for `selectPendingVolumeUnits`.
+ *
+ * Returns `undefined` when `actualData` is false or `dateUpdate` is missing or
+ * invalid — callers must skip scheduled refreshes instead of falling back to
+ * the calendar-month start.
  *
  * Clamped to the start of today (UTC) so a future date from upstream clock
  * skew can never produce `freshSince > now`, which would otherwise re-select
@@ -73,6 +85,9 @@ export function volumeFreshSince(
   status: VolumeDatasetStatus,
   now: Date = new Date(),
 ): Date | undefined {
+  if (!status.actualData) {
+    return undefined;
+  }
   if (!status.dateUpdate || !/^\d{4}-\d{2}-\d{2}$/.test(status.dateUpdate)) {
     return undefined;
   }
@@ -218,9 +233,15 @@ export async function processSerpVolumeEnqueue(
 
   const ids = job.data?.serpKeywordIds;
   const explicitIds = Array.isArray(ids) && ids.length > 0;
+  const isOnAdd = explicitIds && !job.data?.followUp;
 
   let freshSince: Date | undefined;
-  if (!explicitIds && provider.fetchVolumeStatus) {
+  if (isOnAdd) {
+    // Explicit on-add jobs only fetch units that have no volume row yet; they
+    // never fall back to calendar-month start (which would re-bill already
+    // measured keywords in the first days of a month before Google Ads updates).
+    freshSince = FIRST_FETCH_ONLY_SINCE;
+  } else if (provider.fetchVolumeStatus) {
     let status: VolumeDatasetStatus;
     try {
       status = await provider.fetchVolumeStatus();
@@ -231,8 +252,11 @@ export async function processSerpVolumeEnqueue(
     if (!freshSince) {
       log.warn(
         { status },
-        "google_ads/status returned no valid date_update; falling back to calendar-month freshness",
+        status.actualData
+          ? "google_ads/status returned no valid date_update; skipping scheduled search-volume refresh"
+          : "google_ads/status reports actual_data=false; skipping scheduled search-volume refresh",
       );
+      return { enqueued: 0, unconfirmed: 0, deferred: 0 };
     }
   }
 

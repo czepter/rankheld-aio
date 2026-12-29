@@ -3,6 +3,7 @@
 
 import { APIError, createAuthMiddleware } from "better-auth/api";
 
+import { normalizeEmailLocale } from "#server/emails/i18n";
 import {
   admitRegistration,
   completeRegistration,
@@ -60,12 +61,44 @@ export const afterSignUp = createAuthMiddleware(async (ctx) => {
 
 /** The door for every way Better Auth may create a user. */
 export async function beforeUserCreate(
-  _user: unknown,
+  user: Record<string, unknown>,
   context: unknown,
-): Promise<void> {
+): Promise<{ data: Record<string, unknown> } | undefined> {
   if (!admissionOf(context) && (await isInvitationRequired())) {
     throw refusal();
   }
+  if (user && typeof user === "object" && "locale" in user) {
+    return {
+      data: {
+        ...user,
+        locale:
+          user.locale === undefined
+            ? undefined
+            : normalizeEmailLocale(user.locale),
+      },
+    };
+  }
+  return undefined;
+}
+
+/** Normalizes user-editable locale values on profile updates. */
+export async function beforeUserUpdate(
+  user: Record<string, unknown>,
+): Promise<{ data: Record<string, unknown> } | undefined> {
+  if (
+    user &&
+    typeof user === "object" &&
+    "locale" in user &&
+    user.locale !== undefined
+  ) {
+    return {
+      data: {
+        ...user,
+        locale: normalizeEmailLocale(user.locale),
+      },
+    };
+  }
+  return undefined;
 }
 
 /** Runs in the sign-up transaction: a throw here removes the user again. */

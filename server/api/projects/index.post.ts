@@ -10,11 +10,11 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 401 });
   }
 
-  const body = await readBody<{
-    name?: string;
-    rootUrl?: string;
-    url?: string;
-  }>(event);
+  const raw = await readBody(event).catch(() => undefined);
+  const body =
+    raw && typeof raw === "object" && !Array.isArray(raw)
+      ? (raw as { name?: string; rootUrl?: string; url?: string })
+      : {};
 
   try {
     return await createProject(session.user.id, body);

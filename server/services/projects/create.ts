@@ -24,6 +24,8 @@ function normalizeRootUrl(value: string): string {
   return url.toString().replace(/\/$/, "");
 }
 
+export const PROJECT_NAME_MAX = 120;
+
 export type CreateProjectInput = {
   name?: string;
   rootUrl?: string;
@@ -52,7 +54,18 @@ export async function createProject(
     throw new ServiceError(400, "Invalid rootUrl");
   }
 
-  const name = input.name?.trim() || new URL(rootUrl).hostname;
+  if (input.name !== undefined && typeof input.name !== "string") {
+    throw new ServiceError(400, "Invalid project name");
+  }
+  const trimmedName = input.name?.trim() ?? "";
+  if (trimmedName.length > PROJECT_NAME_MAX) {
+    throw new ServiceError(
+      400,
+      `Project name must be at most ${PROJECT_NAME_MAX} characters`,
+    );
+  }
+  const name =
+    trimmedName || new URL(rootUrl).hostname.slice(0, PROJECT_NAME_MAX);
 
   // New projects start with the account's preferred SERP location and
   // language, when it has set them.

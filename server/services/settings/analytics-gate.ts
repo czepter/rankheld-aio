@@ -1,3 +1,4 @@
+import { hasUsableTokenEncryptionKey } from "#server/infra/token-encryption-key";
 import * as analyticsDailyRepo from "#server/repositories/analytics-daily.repo";
 import * as analyticsSourceRepo from "#server/repositories/analytics-source.repo";
 import { isActiveAdminUser } from "#server/services/auth/admin-access";
@@ -10,9 +11,9 @@ import {
   type AnalyticsProviderId,
 } from "~~/shared/utils/analytics-sources";
 
-/** Tokens can only be stored with the encryption key set. */
+/** Tokens can only be stored with a usable encryption key set. */
 export function isTokenStorageConfigured(): boolean {
-  return Boolean(process.env.GSC_TOKEN_ENC_KEY);
+  return hasUsableTokenEncryptionKey();
 }
 
 /** Whether this instance can connect the source at all. */
