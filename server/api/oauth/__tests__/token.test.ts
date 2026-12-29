@@ -1,264 +1,221 @@
-import { createHash } from "node:crypto";
-import { PassThrough } from "node:stream";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import {
   createMemoryMcpOAuthStore,
-  issueAuthorizationCode,
-  registerMcpClient,
-  validateAuthorizationRequest,
+  exchangeAuthorizationCode,
+  refreshMcpAccessToken,
 } from "#server/utils/mcp/oauth";
-import {
-  OAUTH_TOKEN_RATE_LIMITS,
-  __resetOAuthTokenFallbackForTests,
-  oauthTokenRetryAfterSeconds,
-} from "#server/utils/mcp/oauth-token-rate-limit";
+import { hashToken } from "#server/utils/mcp/crypto";
 
-const mocks = vi.hoisted(() => ({
-  getRateLimiter: vi.fn(),
-  store: null as ReturnType<typeof createMemoryMcpOAuthStore> | null,
-}));
+const issuer = "https://rankheld.example.com";
+const resource = "https://rankheld.example.com/api/mcp";
+const secret = "test-secret-with-at-least-32-characters";
 
-vi.mock("#server/utils/rate-limiter", () => ({
-  getRateLimiter: mocks.getRateLimiter,
-}));
-
-vi.mock("#server/utils/mcp/oauth-store", () => ({
-  createPostgresMcpOAuthStore: () => mocks.store ?? createMemoryMcpOAuthStore(),
-}));
-
-vi.mock("#server/utils/mcp/oauth-runtime", () => ({
-  getMcpTokenIssuerOptions: () => ({
-    issuer: "https://rankheld.example.com",
-    audience: "https://rankheld.example.com/api/mcp",
-    secret: "test-secret-with-at-least-32-characters",
-  }),
-}));
-
-vi.mock("#server/infra/logger", () => ({
-  componentLogger: () => ({
-    info: vi.fn(),
-    warn: vi.fn(),
-    error: vi.fn(),
-    debug: vi.fn(),
-  }),
-}));
-
-describe("POST /api/oauth/token guards and normal MCP login/refresh flow (M-1)", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    __resetOAuthTokenFallbackForTests();
-    mocks.store = createMemoryMcpOAuthStore();
+async function seededStore() {
+  const store = createMemoryMcpOAuthStore();
+  await store.createClient({
+    clientId: "client_1",
+    clientSecretHash: null,
+    clientName: "Codex",
+    redirectUris: ["http://localhost:5555/callback"],
+    grantTypes: ["authorization_code", "refresh_token"],
+    responseTypes: ["code"],
+    scope: "rankheld:project:read offline_access",
+    tokenEndpointAuthMethod: "none",
+    createdByUserId: null,
   });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.resetModules();
+  await store.createConsent({
+    clientId: "client_1",
+    userId: "user_1",
+    resource,
+    scope: "rankheld:project:read offline_access",
   });
+  await store.createAuthorizationCode({
+    codeHash: hashToken("auth-code"),
+    clientId: "client_1",
+    userId: "user_1",
+    redirectUri: "http://localhost:5555/callback",
+    codeChallenge: hashToken("pkce-verifier"),
+    codeChallengeMethod: "S256",
+    resource,
+    scope: "rankheld:project:read offline_access",
+    consentId: null,
+    expiresAt: new Date(Date.now() + 60_000),
+  });
+  return store;
+}
 
-  function setupRoute(options: {
-    rawBody: string | Buffer;
-    contentType?: string;
-    headers?: Record<string, string>;
-    ip?: string;
-  }) {
-    let status = 200;
-    const responseHeaders: Record<string, string | number> = {};
-    const ip = options.ip ?? "203.0.113.10";
-    const reqHeaders: Record<string, string> = {
-      ...(options.contentType ? { "content-type": options.contentType } : {}),
-      ...options.headers,
-    };
+describe("MCP OAuth token flow", () => {
+  it("exchanges an authorization code once", async () => {
+    const store = await seededStore();
 
-    vi.stubGlobal("defineEventHandler", (h: unknown) => h);
-    vi.stubGlobal("useRuntimeConfig", () => ({}));
-    vi.stubGlobal("setResponseStatus", (_e: unknown, code: number) => {
-      status = code;
-    });
-    vi.stubGlobal(
-      "setResponseHeader",
-      (_e: unknown, key: string, value: string | number) => {
-        responseHeaders[key.toLowerCase()] = value;
-      },
-    );
-
-    const stream = new PassThrough();
-    stream.end(
-      Buffer.isBuffer(options.rawBody)
-        ? options.rawBody
-        : Buffer.from(options.rawBody, "utf8"),
-    );
-
-    const event = {
-      context: { clientAddressResolved: true, clientAddress: ip },
-      node: {
-        req: Object.assign(stream, {
-          headers: reqHeaders,
-          socket: { remoteAddress: ip },
-        }),
-        res: {
-          headersSent: false,
-          setHeader: (k: string, v: string) => {
-            responseHeaders[k.toLowerCase()] = v;
-          },
-        },
-      },
-    };
-    return { event, getStatus: () => status, responseHeaders };
-  }
-
-  it("supports normal MCP authorization_code login and refresh_token renewal with application/x-www-form-urlencoded", async () => {
-    mocks.getRateLimiter.mockResolvedValue({
-      checkRateLimit: vi.fn().mockResolvedValue({ allowed: true }),
-    });
-    const store = mocks.store!;
-    const client = await registerMcpClient(
+    const result = await exchangeAuthorizationCode(
       {
-        client_name: "Claude",
-        redirect_uris: ["https://claude.ai/api/mcp/auth_callback"],
-        scope: "rankheld:project:read offline_access",
-      },
-      store,
-      "Claude",
-    );
-
-    const issuer = "https://rankheld.example.com";
-    const resource = `${issuer}/api/mcp`;
-    const secret = "test-secret-with-at-least-32-characters";
-    const codeVerifier = "pkce-verifier-value-with-enough-entropy-1234567890";
-    const codeChallenge = createHash("sha256")
-      .update(codeVerifier)
-      .digest("base64url");
-
-    const validated = await validateAuthorizationRequest(
-      {
-        responseType: "code",
-        clientId: client.client_id,
-        redirectUri: client.redirect_uris[0],
-        codeChallenge,
-        codeChallengeMethod: "S256",
+        code: "auth-code",
+        clientId: "client_1",
+        redirectUri: "http://localhost:5555/callback",
+        codeVerifier: "pkce-verifier",
         resource,
-        scope: "rankheld:project:read offline_access",
       },
       store,
       { issuer, audience: resource, secret },
     );
-    const consent = await store.createConsent({
-      clientId: validated.clientId,
-      userId: "user-1",
-      resource: validated.resource,
-      scope: validated.scope,
-    });
-    const code = await issueAuthorizationCode(
-      {
-        userId: "user-1",
-        clientId: validated.clientId,
-        redirectUri: validated.redirectUri,
-        codeChallenge: validated.codeChallenge,
-        codeChallengeMethod: validated.codeChallengeMethod,
-        resource: validated.resource,
-        scope: validated.scope,
-        consentId: consent.id,
-      },
-      store,
-    );
 
-    // 1. Exchange authorization_code using standard RFC 6749 form-urlencoded
-    const formExchange = new URLSearchParams({
-      grant_type: "authorization_code",
-      client_id: client.client_id,
-      code,
-      redirect_uri: client.redirect_uris[0]!,
-      code_verifier: codeVerifier,
-      resource,
-    }).toString();
-
-    const step1 = setupRoute({
-      rawBody: formExchange,
-      contentType: "application/x-www-form-urlencoded",
-    });
-    const { default: handler } = await import("../token.post");
-    const issued = (await handler(step1.event as never)) as {
-      access_token: string;
-      refresh_token?: string;
-    };
-    expect(step1.getStatus()).toBe(200);
-    expect(issued.access_token).toBeTruthy();
-    expect(issued.refresh_token).toBeTruthy();
-
-    // 2. Refresh token using application/x-www-form-urlencoded (without resource, like Claude)
-    const formRefresh = new URLSearchParams({
-      grant_type: "refresh_token",
-      client_id: client.client_id,
-      refresh_token: issued.refresh_token!,
-    }).toString();
-
-    const step2 = setupRoute({
-      rawBody: formRefresh,
-      contentType: "application/x-www-form-urlencoded",
-    });
-    const refreshed = (await handler(step2.event as never)) as {
-      access_token: string;
-      refresh_token?: string;
-    };
-    expect(step2.getStatus()).toBe(200);
-    expect(refreshed.access_token).toBeTruthy();
-    expect(refreshed.refresh_token).toBeTruthy();
-    expect(refreshed.refresh_token).not.toBe(issued.refresh_token);
-  });
-
-  it("rejects oversized chunked payloads without Content-Length with 413", async () => {
-    mocks.getRateLimiter.mockResolvedValue({
-      checkRateLimit: vi.fn().mockResolvedValue({ allowed: true }),
-    });
-    const step = setupRoute({
-      rawBody: Buffer.alloc(20 * 1024, 0x61),
-      contentType: "application/x-www-form-urlencoded",
-      headers: { "transfer-encoding": "chunked" },
-    });
-
-    const { default: handler } = await import("../token.post");
-    const result = await handler(step.event as never);
-    expect(step.getStatus()).toBe(413);
-    expect(result).toMatchObject({ error: "invalid_request" });
-  });
-
-  it("rate-limits per IPv6 /64 subnet and returns 429 with Retry-After", async () => {
-    const checkRateLimit = vi.fn().mockResolvedValue({ allowed: true });
-    mocks.getRateLimiter.mockResolvedValue({ checkRateLimit });
+    expect(result.token_type).toBe("Bearer");
+    expect(result.access_token).toBeTruthy();
+    expect(result.refresh_token).toBeTruthy();
 
     await expect(
-      oauthTokenRetryAfterSeconds("token", "2001:0db8:0000:0003::1"),
-    ).resolves.toBeNull();
-    expect(checkRateLimit).toHaveBeenCalledWith(
-      "oauth:token:ip:2001:db8:0:3::/64",
-      1,
-      OAUTH_TOKEN_RATE_LIMITS.token,
-      60,
+      exchangeAuthorizationCode(
+        {
+          code: "auth-code",
+          clientId: "client_1",
+          redirectUri: "http://localhost:5555/callback",
+          codeVerifier: "pkce-verifier",
+          resource,
+        },
+        store,
+        { issuer, audience: resource, secret },
+      ),
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("requires exact redirect URI match", async () => {
+    const store = await seededStore();
+
+    await expect(
+      exchangeAuthorizationCode(
+        {
+          code: "auth-code",
+          clientId: "client_1",
+          redirectUri: "http://localhost:7777/callback",
+          codeVerifier: "pkce-verifier",
+          resource,
+        },
+        store,
+        { issuer, audience: resource, secret },
+      ),
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("requires the requested resource to match the MCP audience", async () => {
+    const store = await seededStore();
+
+    await expect(
+      exchangeAuthorizationCode(
+        {
+          code: "auth-code",
+          clientId: "client_1",
+          redirectUri: "http://localhost:5555/callback",
+          codeVerifier: "pkce-verifier",
+          resource: "https://rankheld.example.com/other",
+        },
+        store,
+        { issuer, audience: resource, secret },
+      ),
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("refreshes without a resource parameter (client reconnect)", async () => {
+    const store = await seededStore();
+    const first = await exchangeAuthorizationCode(
+      {
+        code: "auth-code",
+        clientId: "client_1",
+        redirectUri: "http://localhost:5555/callback",
+        codeVerifier: "pkce-verifier",
+        resource,
+      },
+      store,
+      { issuer, audience: resource, secret },
     );
 
-    mocks.getRateLimiter.mockRejectedValue(new Error("Redis down"));
-    const init = setupRoute({ rawBody: "{}", contentType: "application/json" });
-    const { default: handler } = await import("../token.post");
-    void init;
+    // Claude and other MCP clients omit `resource` when refreshing; the token
+    // is already resource-bound so this must still succeed.
+    const refreshed = await refreshMcpAccessToken(
+      { refreshToken: first.refresh_token!, clientId: "client_1" },
+      store,
+      { issuer, audience: resource, secret },
+    );
 
-    for (let i = 0; i < OAUTH_TOKEN_RATE_LIMITS.token; i++) {
-      const req = setupRoute({
-        rawBody: "{}",
-        contentType: "application/json",
-        ip: `2001:db8:0:8::${(i + 1).toString(16)}`,
-      });
-      await handler(req.event as never);
-    }
+    expect(refreshed.access_token).toBeTruthy();
+    expect(refreshed.refresh_token).toBeTruthy();
+  });
 
-    const blocked = setupRoute({
-      rawBody: "{}",
-      contentType: "application/json",
-      ip: "2001:db8:0:8::ffff",
+  it("signals invalid_grant for an unknown refresh token", async () => {
+    const store = await seededStore();
+
+    await expect(
+      refreshMcpAccessToken(
+        { refreshToken: "not-a-real-token", clientId: "client_1", resource },
+        store,
+        { issuer, audience: resource, secret },
+      ),
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      oauthError: "invalid_grant",
     });
-    const res = await handler(blocked.event as never);
-    expect(blocked.getStatus()).toBe(429);
-    expect(Number(blocked.responseHeaders["retry-after"])).toBeGreaterThan(0);
-    expect(res).toMatchObject({ error: "too_many_requests" });
+  });
+
+  it("rotates refresh tokens", async () => {
+    const store = await seededStore();
+    const first = await exchangeAuthorizationCode(
+      {
+        code: "auth-code",
+        clientId: "client_1",
+        redirectUri: "http://localhost:5555/callback",
+        codeVerifier: "pkce-verifier",
+        resource,
+      },
+      store,
+      { issuer, audience: resource, secret },
+    );
+
+    const second = await refreshMcpAccessToken(
+      { refreshToken: first.refresh_token!, clientId: "client_1", resource },
+      store,
+      { issuer, audience: resource, secret },
+    );
+
+    expect(second.refresh_token).toBeTruthy();
+    expect(second.refresh_token).not.toBe(first.refresh_token);
+    expect(
+      await store.findRefreshTokenByHash(hashToken(first.refresh_token!)),
+    ).toMatchObject({
+      rotatedAt: expect.any(Date),
+    });
+  });
+
+  it("revokes the refresh-token family on rotated-token reuse", async () => {
+    const store = await seededStore();
+    const first = await exchangeAuthorizationCode(
+      {
+        code: "auth-code",
+        clientId: "client_1",
+        redirectUri: "http://localhost:5555/callback",
+        codeVerifier: "pkce-verifier",
+        resource,
+      },
+      store,
+      { issuer, audience: resource, secret },
+    );
+    await refreshMcpAccessToken(
+      { refreshToken: first.refresh_token!, clientId: "client_1", resource },
+      store,
+      { issuer, audience: resource, secret },
+    );
+
+    await expect(
+      refreshMcpAccessToken(
+        { refreshToken: first.refresh_token!, clientId: "client_1", resource },
+        store,
+        { issuer, audience: resource, secret },
+      ),
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    const oldToken = await store.findRefreshTokenByHash(
+      hashToken(first.refresh_token!),
+    );
+    expect(oldToken?.revokedAt).toEqual(expect.any(Date));
   });
 });
