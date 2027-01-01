@@ -1,7 +1,13 @@
 import { useSessionCheck } from "~/composables/useSessionCheck";
+import { AUTH_PRIVATE_NO_STORE } from "~~/shared/utils/auth-cache-routes";
 
 // Requires an authenticated session. Redirects to /login otherwise.
 export default defineNuxtRouteMiddleware(async (to) => {
+  const event = useRequestEvent();
+  if (event?.node?.res && !event.node.res.headersSent) {
+    event.node.res.setHeader("cache-control", AUTH_PRIVATE_NO_STORE);
+  }
+
   if (isVisualPrototypeMode(to.query)) return;
 
   const headers = import.meta.server

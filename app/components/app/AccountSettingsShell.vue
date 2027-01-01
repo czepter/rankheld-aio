@@ -13,7 +13,6 @@ defineProps<{
 }>();
 
 const route = useRoute();
-const router = useRouter();
 const localePath = useLocalePath();
 const { t } = useI18n();
 const { user, signOut } = useAuth();
@@ -72,7 +71,7 @@ const isActive = (item: SettingsNavItem) =>
 
 const onSignOut = async () => {
   await signOut();
-  await router.push(localePath("/"));
+  await navigateTo(localePath("/login"), { replace: true, external: true });
 };
 </script>
 

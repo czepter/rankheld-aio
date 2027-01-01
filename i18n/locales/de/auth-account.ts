@@ -16,6 +16,8 @@ export default {
       passwordMismatch: "Die Passwörter stimmen nicht überein.",
       tooManyRequests:
         "Zu viele Versuche. Bitte warte kurz und versuche es erneut.",
+      tooManySignInAttempts:
+        "Zu viele fehlgeschlagene Anmeldeversuche. Bitte warte einige Minuten oder setze dein Passwort zurück.",
       emailRequired: "Bitte gib deine E-Mail-Adresse ein.",
       emailInvalid: "Bitte gib eine gültige E-Mail-Adresse ein.",
       passwordRequired: "Bitte gib ein Passwort ein.",
@@ -120,6 +122,8 @@ export default {
       missingToken: "Reset-Token fehlt oder ist ungültig.",
       linkExpired: "Dieser Link ist abgelaufen oder wurde schon benutzt.",
       requestNew: "Neuen Link anfordern",
+      revokeNotice:
+        "Beim Zurücksetzen des Passworts werden alle aktiven Sitzungen beendet sowie alle API-Schlüssel und verbundenen MCP-Clients widerrufen.",
     },
   },
   account: {
@@ -287,6 +291,8 @@ export default {
       heading: "Passwort",
       current: "Aktuelles Passwort",
       submit: "Passwort aktualisieren",
+      revokeNotice:
+        "Beim Ändern des Passworts werden alle anderen Sitzungen beendet sowie alle API-Schlüssel und verbundenen MCP-Clients widerrufen.",
     },
   },
   invite: {

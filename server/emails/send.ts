@@ -250,7 +250,13 @@ export async function sendEmail<T extends TemplateName>(args: {
     process.env.NUXT_MAIL_FROM ??
     "App <noreply@example.com>";
 
-  log.debug({ template: args.template, to: args.to, from }, "sending email");
+  const redactSensitiveMeta = args.template === "PasswordReset";
+  log.debug(
+    redactSensitiveMeta
+      ? { template: args.template, from }
+      : { template: args.template, to: args.to, from },
+    "sending email",
+  );
   try {
     const info = await getTransporter().sendMail({
       from,
@@ -259,21 +265,38 @@ export async function sendEmail<T extends TemplateName>(args: {
       html,
     });
     log.info(
-      {
-        template: args.template,
-        to: args.to,
-        messageId: info.messageId ?? null,
-        accepted: info.accepted ?? [],
-        rejected: info.rejected ?? [],
-        response: info.response ?? null,
-      },
+      redactSensitiveMeta
+        ? { template: args.template, messageId: info.messageId ?? null }
+        : {
+            template: args.template,
+            to: args.to,
+            messageId: info.messageId ?? null,
+            accepted: info.accepted ?? [],
+            rejected: info.rejected ?? [],
+            response: info.response ?? null,
+          },
       "email sent",
     );
   } catch (error) {
-    log.error(
-      { err: error, template: args.template, to: args.to },
-      "email send failed",
-    );
+    if (redactSensitiveMeta) {
+      const extra = error as { code?: unknown; responseCode?: unknown } | null;
+      log.error(
+        {
+          template: args.template,
+          errorName: error instanceof Error ? error.name : typeof error,
+          ...(typeof extra?.code === "string" ? { errorCode: extra.code } : {}),
+          ...(typeof extra?.responseCode === "number"
+            ? { responseCode: extra.responseCode }
+            : {}),
+        },
+        "email send failed",
+      );
+    } else {
+      log.error(
+        { err: error, template: args.template, to: args.to },
+        "email send failed",
+      );
+    }
     throw error;
   }
 }

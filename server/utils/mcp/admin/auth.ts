@@ -3,9 +3,10 @@ import type { AdminPrincipal } from "#server/utils/mcp/sdk/principal";
 import { ADMIN_MCP_SCOPE } from "#server/utils/mcp/metadata";
 import { hasScope, parseScopes } from "#server/utils/mcp/scope";
 import { verifyMcpAccessToken } from "#server/utils/mcp/token";
-import type {
-  McpOAuthStore,
-  McpTokenIssuerOptions,
+import {
+  predatesConsent,
+  type McpOAuthStore,
+  type McpTokenIssuerOptions,
 } from "#server/utils/mcp/oauth";
 
 export class AdminMcpAuthError extends Error {
@@ -137,14 +138,14 @@ export async function authenticateAdminMcpRequest(
   const client = await deps.store.findClient(claims.client_id);
   if (!client || client.revokedAt) throw invalid();
 
-  // Revoking the connector on the account page deletes the consent; honour it
-  // immediately instead of letting an already-issued access token run out.
+  // Revoking the connector or changing the password ends the consent; honour
+  // it immediately instead of letting an already-issued access token run out.
   const consent = await deps.store.findActiveConsent(
     claims.client_id,
     claims.sub,
     deps.tokenOptions.audience,
   );
-  if (!consent) throw invalid();
+  if (!consent || predatesConsent(claims.iat, consent)) throw invalid();
 
   // Authenticated, but no longer (or never) an operator. 403 rather than 401:
   // refreshing the token cannot fix this.

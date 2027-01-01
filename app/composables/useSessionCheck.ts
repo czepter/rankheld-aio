@@ -46,7 +46,10 @@ export function useSessionCheck(): () => Promise<SessionData | null> {
     let answer: Awaited<ReturnType<typeof authClient.getSession>>;
     try {
       answer = await authClient.getSession({
-        fetchOptions: headers ? { headers } : undefined,
+        fetchOptions: {
+          ...(headers ? { headers } : {}),
+          cache: "no-store",
+        },
       });
     } catch (cause) {
       throw sessionUnavailable(cause);

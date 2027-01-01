@@ -215,4 +215,40 @@ describe("RateLimiter", () => {
       (await rateLimiter.getStatus("user-never-used", 10, 100)).remaining,
     ).toBe(10);
   });
+
+  it("stops a fixed window at the limit, however many calls arrive at once", async () => {
+    const results = await Promise.all(
+      Array.from({ length: 25 }, () =>
+        rateLimiter.consumeFixedWindow("fixed-parallel", 10, 900),
+      ),
+    );
+
+    expect(results.filter((r) => r.allowed)).toHaveLength(10);
+  });
+
+  it("does not extend a fixed window while it is blocked", async () => {
+    for (let i = 0; i < 2; i++) {
+      await rateLimiter.consumeFixedWindow("fixed-ttl", 2, 900);
+    }
+    await redis.expire("gsc:rate-limit:fixed-ttl", 100);
+
+    const blocked = await rateLimiter.consumeFixedWindow("fixed-ttl", 2, 900);
+
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.retryAfter).toBeLessThanOrEqual(100);
+    expect(await redis.ttl("gsc:rate-limit:fixed-ttl")).toBeLessThanOrEqual(
+      100,
+    );
+  });
+
+  it("releases one fixed-window slot and drops the key at zero", async () => {
+    await rateLimiter.consumeFixedWindow("fixed-release", 2, 900);
+    await rateLimiter.consumeFixedWindow("fixed-release", 2, 900);
+
+    await rateLimiter.releaseFixedWindow("fixed-release");
+    expect(await redis.get("gsc:rate-limit:fixed-release")).toBe("1");
+
+    await rateLimiter.releaseFixedWindow("fixed-release");
+    expect(await redis.exists("gsc:rate-limit:fixed-release")).toBe(0);
+  });
 });

@@ -230,6 +230,7 @@ export async function insertConsent(values: {
   userId: string;
   resource: string;
   scope: string;
+  createdAt: Date;
 }): Promise<McpOauthConsentRow> {
   const rows = await db.insert(mcpOauthConsents).values(values).returning();
   return rows[0]!;
@@ -309,7 +310,10 @@ export async function updateActiveConsentScope(
   });
 }
 
-/** Revokes every consent and refresh token a user holds, across all clients. */
+/**
+ * Revokes every consent, refresh token and open authorization code a user
+ * holds, across all clients.
+ */
 export async function revokeAllForUser(
   userId: string,
   revokedAt: Date,
@@ -331,6 +335,15 @@ export async function revokeAllForUser(
         and(
           eq(mcpOauthRefreshTokens.userId, userId),
           isNull(mcpOauthRefreshTokens.revokedAt),
+        ),
+      );
+    await tx
+      .update(mcpOauthAuthorizationCodes)
+      .set({ usedAt: revokedAt })
+      .where(
+        and(
+          eq(mcpOauthAuthorizationCodes.userId, userId),
+          isNull(mcpOauthAuthorizationCodes.usedAt),
         ),
       );
   });

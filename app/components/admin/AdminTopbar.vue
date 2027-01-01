@@ -2,7 +2,6 @@
 const { locale, locales } = useI18n();
 const localePath = useLocalePath();
 const { user, signOut } = useAuth();
-const router = useRouter();
 const route = useRoute();
 
 /* Pages already declare their title in definePageMeta; reuse it rather than
@@ -30,7 +29,7 @@ const initials = computed(() => {
 
 const onSignOut = async () => {
   await signOut();
-  await router.push(localePath("/"));
+  await navigateTo(localePath("/login"), { replace: true, external: true });
 };
 </script>
 

@@ -310,8 +310,12 @@ async function logIn() {
       return;
     }
     const key = authErrorKey(result.error, "signIn");
-    if (key === "auth.errors.tooManyRequests") await showError(t(key), null);
-    else await showError(t("invite.signInFailed"), "password");
+    if (
+      key === "auth.errors.tooManyRequests" ||
+      key === "auth.errors.tooManySignInAttempts"
+    ) {
+      await showError(t(key), null);
+    } else await showError(t("invite.signInFailed"), "password");
     return;
   }
   await readSession();
