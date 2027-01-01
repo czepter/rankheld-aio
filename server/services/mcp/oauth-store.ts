@@ -150,6 +150,9 @@ export function createPostgresMcpOAuthStore(): McpOAuthStore {
         userId: input.userId,
         resource: input.resource,
         scope: input.scope,
+        // Compared with the `iat` of access tokens, so it has to come from the
+        // same clock, not from the database default.
+        createdAt: new Date(),
       });
       return toConsentRecord(row);
     },

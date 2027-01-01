@@ -3,7 +3,11 @@ import type { ApiKeyGrant } from "#server/services/mcp/api-keys";
 import { MCP_API_KEY_PREFIX } from "~~/shared/utils/mcp-api-keys";
 
 import { scopesForResourcePath, type McpScope } from "./metadata";
-import type { McpOAuthStore, McpTokenIssuerOptions } from "./oauth";
+import {
+  predatesConsent,
+  type McpOAuthStore,
+  type McpTokenIssuerOptions,
+} from "./oauth";
 import { parseScopes } from "./scope";
 import { verifyMcpAccessToken } from "./token";
 
@@ -116,14 +120,18 @@ export async function requireMcpBearerAuth(
       );
     }
 
-    // A revoked consent or banned account must cut off an already-issued
-    // access token, not wait for it to expire.
+    // A revoked consent, a newer consent replacing a revoked one, or a banned
+    // account must cut off an already-issued access token, not wait for expiry.
     const consent = await store.findActiveConsent(
       claims.client_id,
       claims.sub,
       tokenOptions.audience,
     );
-    if (!consent || !(await isActiveUser(claims.sub))) {
+    if (
+      !consent ||
+      predatesConsent(claims.iat, consent) ||
+      !(await isActiveUser(claims.sub))
+    ) {
       throw mcpAuthError(
         401,
         "MCP access revoked",

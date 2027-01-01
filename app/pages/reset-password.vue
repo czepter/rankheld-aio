@@ -135,6 +135,9 @@ const onSubmit = handleSubmit(async (values) => {
         class="flex flex-col gap-4"
         @submit="onSubmit"
       >
+        <p class="text-sm text-muted-foreground">
+          {{ $t("auth.resetPassword.revokeNotice") }}
+        </p>
         <VeeField v-slot="{ field, errors }" name="password">
           <Field :data-invalid="!!errors.length">
             <FieldLabel for="reset-password">

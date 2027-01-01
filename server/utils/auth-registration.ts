@@ -37,17 +37,24 @@ const admissionOf = (context: unknown): RegistrationAdmission | undefined =>
   (context as { registrationAdmission?: RegistrationAdmission } | null)
     ?.registrationAdmission;
 
-export const beforeSignUp = createAuthMiddleware(async (ctx) => {
+export async function handleBeforeSignUp(ctx: {
+  path: string;
+  body?: unknown;
+}): Promise<
+  { context: { registrationAdmission: RegistrationAdmission } } | undefined
+> {
   if (ctx.path !== SIGN_UP) return;
   const admission = await admitRegistration(
     (ctx.body as { invitationToken?: unknown } | undefined)?.invitationToken,
   );
   if (!admission) throw refusal();
   return { context: { registrationAdmission: admission } };
-});
+}
+
+export const beforeSignUp = createAuthMiddleware(handleBeforeSignUp);
 
 /** A claim that did not lead to an account is given back at once. */
-export const afterSignUp = createAuthMiddleware(async (ctx) => {
+export async function handleAfterSignUp(ctx: { path: string }): Promise<void> {
   if (ctx.path !== SIGN_UP) return;
   const admission = admissionOf(ctx);
   if (!admission) return;
@@ -57,7 +64,9 @@ export const afterSignUp = createAuthMiddleware(async (ctx) => {
     /* The lease runs out by itself; the answer stays as it is. */
     log.error({ err }, "failed to release an invitation claim");
   }
-});
+}
+
+export const afterSignUp = createAuthMiddleware(handleAfterSignUp);
 
 /** The door for every way Better Auth may create a user. */
 export async function beforeUserCreate(

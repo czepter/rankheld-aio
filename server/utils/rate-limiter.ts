@@ -11,6 +11,12 @@ export interface RateLimitResult {
   resetAt: number;
 }
 
+export interface FixedWindowResult {
+  allowed: boolean;
+  remaining: number;
+  retryAfter: number;
+}
+
 /**
  * Rate limiter using Redis with token bucket algorithm.
  * Prevents GSC API quota exhaustion using Lua script for atomic operations.
@@ -61,9 +67,51 @@ else
 end
 `;
 
+// Lua script for atomic fixed-window consume (no refill until window expires,
+// retries while blocked never extend TTL)
+const FIXED_WINDOW_CONSUME_SCRIPT = `
+local key = KEYS[1]
+local limit = tonumber(ARGV[1])
+local window = tonumber(ARGV[2])
+
+local current = tonumber(redis.call('GET', key) or '0')
+if current >= limit then
+  local ttl = redis.call('TTL', key)
+  if ttl < 0 then
+    redis.call('EXPIRE', key, window)
+    ttl = window
+  end
+  return { 0, 0, ttl }
+end
+
+local next_val = redis.call('INCR', key)
+if next_val == 1 then
+  redis.call('EXPIRE', key, window)
+end
+local ttl = redis.call('TTL', key)
+if ttl < 0 then
+  redis.call('EXPIRE', key, window)
+  ttl = window
+end
+return { 1, math.max(0, limit - next_val), ttl }
+`;
+
+// Lua script for atomic decrement of a fixed-window counter (deletes at 0)
+const FIXED_WINDOW_RELEASE_SCRIPT = `
+local key = KEYS[1]
+local current = tonumber(redis.call('GET', key) or '0')
+if current <= 1 then
+  redis.call('DEL', key)
+  return 0
+end
+return redis.call('DECR', key)
+`;
+
 export class RateLimiter {
   private redis: Redis;
   private scriptSha: string | null = null;
+  private fixedWindowConsumeSha: string | null = null;
+  private fixedWindowReleaseSha: string | null = null;
 
   constructor(redis: Redis) {
     this.redis = redis;
@@ -80,13 +128,19 @@ export class RateLimiter {
   }
 
   /**
-   * Initialize the rate limiter by loading the Lua script
+   * Initialize the rate limiter by loading the Lua scripts
    */
   async initialize(): Promise<void> {
     try {
-      const sha = await this.redis.script("LOAD", RATE_LIMIT_SCRIPT);
+      const [sha, fixedConsumeSha, fixedReleaseSha] = await Promise.all([
+        this.redis.script("LOAD", RATE_LIMIT_SCRIPT),
+        this.redis.script("LOAD", FIXED_WINDOW_CONSUME_SCRIPT),
+        this.redis.script("LOAD", FIXED_WINDOW_RELEASE_SCRIPT),
+      ]);
       this.scriptSha = String(sha);
-      log.debug({ sha: this.scriptSha }, "rate limiter Lua script loaded");
+      this.fixedWindowConsumeSha = String(fixedConsumeSha);
+      this.fixedWindowReleaseSha = String(fixedReleaseSha);
+      log.debug({ sha: this.scriptSha }, "rate limiter Lua scripts loaded");
     } catch (error) {
       log.error({ err: error }, "failed to load the rate limiter Lua script");
       throw new Error("Failed to initialize rate limiter", { cause: error });
@@ -242,6 +296,70 @@ export class RateLimiter {
       last_refill_at: String(nowSeconds),
     });
     await this.redis.expire(key, window);
+  }
+
+  /**
+   * Atomically checks and increments a fixed-window counter. Once `limit` is
+   * reached, further calls return `allowed: false` until the window TTL
+   * expires without extending the TTL.
+   */
+  async consumeFixedWindow(
+    bucketKey: string,
+    limit: number,
+    windowSeconds: number,
+  ): Promise<FixedWindowResult> {
+    if (!this.fixedWindowConsumeSha) {
+      throw new Error("Rate limiter not initialized");
+    }
+
+    const key = `gsc:rate-limit:${bucketKey}`;
+    try {
+      const result = await this.redis.evalsha(
+        this.fixedWindowConsumeSha,
+        1,
+        key,
+        limit.toString(),
+        windowSeconds.toString(),
+      );
+
+      if (Array.isArray(result) && result.length === 3) {
+        const [allowed, remaining, retryAfter] = result;
+        return {
+          allowed: allowed === 1,
+          remaining: Number(remaining),
+          retryAfter: Math.max(1, Number(retryAfter)),
+        };
+      }
+
+      throw new Error("Invalid fixed-window script response");
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("NOSCRIPT")) {
+        await this.initialize();
+        return this.consumeFixedWindow(bucketKey, limit, windowSeconds);
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Atomically decrements a fixed-window counter (deleting the key at zero).
+   * Used to release a reserved slot when a request does not end in a failure.
+   */
+  async releaseFixedWindow(bucketKey: string): Promise<void> {
+    if (!this.fixedWindowReleaseSha) {
+      throw new Error("Rate limiter not initialized");
+    }
+
+    const key = `gsc:rate-limit:${bucketKey}`;
+    try {
+      await this.redis.evalsha(this.fixedWindowReleaseSha, 1, key);
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("NOSCRIPT")) {
+        await this.initialize();
+        return this.releaseFixedWindow(bucketKey);
+      }
+      throw error;
+    }
   }
 
   /**

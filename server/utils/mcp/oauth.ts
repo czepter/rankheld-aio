@@ -66,6 +66,17 @@ export type ConsentRecord = {
   revokedAt: Date | null;
 };
 
+/**
+ * An access token from before the current consent belongs to one that has been
+ * revoked since, even if the user has authorized the same client again.
+ */
+export function predatesConsent(
+  issuedAtSeconds: number,
+  consent: Pick<ConsentRecord, "createdAt">,
+): boolean {
+  return issuedAtSeconds < Math.floor(consent.createdAt.getTime() / 1000);
+}
+
 export type ConsentWithClientInfo = ConsentRecord & {
   clientName: string;
   verifiedOrigin: string | null;

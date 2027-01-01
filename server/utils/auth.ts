@@ -18,17 +18,42 @@ import {
 
 import { normalizeEmailLocale } from "../emails/i18n";
 import { sendEmail } from "../emails/send";
+import {
+  afterAuthRequest,
+  beforeAuthRequest,
+  revokeBeforePasswordWrite,
+} from "./auth-hooks";
 import { buildTrustedOrigins } from "./auth-origins";
 import {
-  afterSignUp,
   beforeAccountCreate,
-  beforeSignUp,
   beforeUserCreate,
   beforeUserUpdate,
 } from "./auth-registration";
+import { clearSignInAccountRateLimit } from "./sign-in-rate-limit";
 import { componentLogger } from "#server/infra/logger";
 
 const log = componentLogger("auth");
+
+function safeMailErrorMeta(error: unknown): {
+  errorName: string;
+  errorCode?: string;
+  responseCode?: number;
+} {
+  if (!(error instanceof Error)) {
+    return { errorName: typeof error };
+  }
+  const meta: {
+    errorName: string;
+    errorCode?: string;
+    responseCode?: number;
+  } = { errorName: error.name || "Error" };
+  const extra = error as { code?: unknown; responseCode?: unknown };
+  if (typeof extra.code === "string") meta.errorCode = extra.code;
+  if (typeof extra.responseCode === "number") {
+    meta.responseCode = extra.responseCode;
+  }
+  return meta;
+}
 
 const baseURL = process.env.BETTER_AUTH_URL ?? "http://localhost:9999";
 
@@ -67,16 +92,28 @@ export const auth = betterAuth({
     enabled: true,
     requireEmailVerification,
     revokeSessionsOnPasswordReset: true,
+    onPasswordReset: async ({ user }: { user: { email: string } }) => {
+      await clearSignInAccountRateLimit(user.email);
+    },
     sendResetPassword: async (data: {
       user: { email: string; name: string; locale?: "de" | "en" };
       url: string;
     }) => {
-      await sendEmail({
-        template: "PasswordReset",
-        to: data.user.email,
-        locale: normalizeEmailLocale(data.user.locale),
-        props: { name: data.user.name, link: data.url, expiresInHours: 1 },
-      });
+      void Promise.resolve()
+        .then(() =>
+          sendEmail({
+            template: "PasswordReset",
+            to: data.user.email,
+            locale: normalizeEmailLocale(data.user.locale),
+            props: { name: data.user.name, link: data.url, expiresInHours: 1 },
+          }),
+        )
+        .catch((error: unknown) => {
+          log.error(
+            { template: "PasswordReset", ...safeMailErrorMeta(error) },
+            "failed to send password reset email",
+          );
+        });
     },
   },
 
@@ -154,10 +191,18 @@ export const auth = betterAuth({
     },
   },
 
-  hooks: { before: beforeSignUp, after: afterSignUp },
+  hooks: { before: beforeAuthRequest, after: afterAuthRequest },
 
   databaseHooks: {
-    account: { create: { before: beforeAccountCreate } },
+    account: {
+      create: {
+        before: async (account, context) => {
+          await revokeBeforePasswordWrite(account, context);
+          return beforeAccountCreate(account, context);
+        },
+      },
+      update: { before: revokeBeforePasswordWrite },
+    },
     user: {
       create: {
         before: beforeUserCreate,

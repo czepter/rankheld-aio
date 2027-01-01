@@ -115,7 +115,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   process.env.ADMIN_MCP_TOKEN = "s3cret";
   findClientMock.mockResolvedValue({ clientId: "mcp_client", revokedAt: null });
-  findActiveConsentMock.mockResolvedValue({ id: 1 });
+  findActiveConsentMock.mockResolvedValue({ id: 1, createdAt: new Date(0) });
   isActiveAdminUserMock.mockResolvedValue(true);
   stubH3();
 });

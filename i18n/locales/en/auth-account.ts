@@ -15,6 +15,8 @@ export default {
       resetFailed: "Password reset failed",
       passwordMismatch: "Passwords do not match.",
       tooManyRequests: "Too many attempts. Please wait a moment and try again.",
+      tooManySignInAttempts:
+        "Too many failed sign-in attempts. Please wait a few minutes or reset your password.",
       emailRequired: "Please enter your email address.",
       emailInvalid: "Please enter a valid email address.",
       passwordRequired: "Please enter a password.",
@@ -116,6 +118,8 @@ export default {
       missingToken: "Reset token is missing or invalid.",
       linkExpired: "This link has expired or has already been used.",
       requestNew: "Request a new link",
+      revokeNotice:
+        "Resetting your password signs out all active sessions and revokes all API keys and connected MCP clients.",
     },
   },
   account: {
@@ -283,6 +287,8 @@ export default {
       heading: "Password",
       current: "Current password",
       submit: "Update password",
+      revokeNotice:
+        "Changing your password signs out all other sessions and revokes all API keys and connected MCP clients.",
     },
   },
   invite: {

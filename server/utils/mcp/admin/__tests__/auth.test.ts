@@ -90,7 +90,7 @@ describe("authenticateAdminMcpRequest", () => {
     return {
       store: {
         findClient: async () => ({ clientId: "c1", revokedAt: null }),
-        findActiveConsent: async () => ({ id: 1 }),
+        findActiveConsent: async () => ({ id: 1, createdAt: new Date(0) }),
       } as unknown as AdminMcpAuthDeps["store"],
       tokenOptions: { issuer, audience, secret },
       metadataUrl,

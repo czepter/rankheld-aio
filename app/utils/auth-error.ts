@@ -33,7 +33,12 @@ export function authErrorKey(
 ): string {
   const code = error?.code ?? "";
 
-  if (error?.status === 429) return "auth.errors.tooManyRequests";
+  if (error?.status === 429) {
+    if (code === "TOO_MANY_SIGN_IN_ATTEMPTS") {
+      return "auth.errors.tooManySignInAttempts";
+    }
+    return "auth.errors.tooManyRequests";
+  }
   if (
     context === "signIn" &&
     (WRONG_CREDENTIALS.has(code) || error?.status === 401)

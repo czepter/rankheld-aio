@@ -6,7 +6,6 @@ const { general } = storeToRefs(useLinkGroupsStore());
 const { locale, locales } = useI18n();
 const localePath = useLocalePath();
 const { user, isAuthenticated, isAdmin, signOut } = useAuth();
-const router = useRouter();
 
 const availableLocales = computed(() =>
   locales.value.filter(({ code }) => code !== locale.value),
@@ -25,7 +24,7 @@ const initials = computed(() => {
 
 const onSignOut = async () => {
   await signOut();
-  await router.push(localePath("/"));
+  await navigateTo(localePath("/login"), { replace: true, external: true });
 };
 </script>
 

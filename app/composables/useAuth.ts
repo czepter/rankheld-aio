@@ -10,6 +10,14 @@ import { authClient } from "~/lib/auth-client";
 export function useAuth() {
   const session = authClient.useSession();
 
+  const signOut: typeof authClient.signOut = async (...args) => {
+    const result = await authClient.signOut(...args);
+    if (typeof clearNuxtData === "function") {
+      clearNuxtData();
+    }
+    return result;
+  };
+
   return {
     session,
     client: authClient,
@@ -23,6 +31,6 @@ export function useAuth() {
     isPending: computed(() => session.value.isPending),
     signUp: authClient.signUp,
     signIn: authClient.signIn,
-    signOut: authClient.signOut,
+    signOut,
   };
 }

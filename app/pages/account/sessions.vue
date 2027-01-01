@@ -5,13 +5,12 @@ definePageMeta({
   title: "account.sessions.pageTitle",
 });
 
-const router = useRouter();
 const localePath = useLocalePath();
 const { user, signOut } = useAuth();
 
 const onSignOut = async () => {
   await signOut();
-  await router.push(localePath("/"));
+  await navigateTo(localePath("/login"), { replace: true, external: true });
 };
 </script>
 

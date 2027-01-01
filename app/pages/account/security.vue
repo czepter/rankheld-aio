@@ -65,6 +65,9 @@ const submitPw = pwForm.handleSubmit(async (values) => {
     <Card>
       <CardHeader>
         <CardTitle>{{ $t("account.password.heading") }}</CardTitle>
+        <CardDescription>
+          {{ $t("account.password.revokeNotice") }}
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <form id="account-password-form" @submit="submitPw">
